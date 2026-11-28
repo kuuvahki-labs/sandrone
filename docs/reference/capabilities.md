@@ -145,6 +145,21 @@ Base64，且解码后恰好 32 字节。字段缺失或非法时，节点在 sha
 `tls.reality.public_key` 隔离，不会让单个无效 Reality 节点阻断整批 renderer 或
 probe core，也不会由目标客户端退化成普通 TLS。
 
+Reality 的 `tls.reality.support_x25519mlkem768` 是可选布尔值，控制客户端是否
+保留 X25519MLKEM768 key share；未声明与显式 `false`、`true` 分别保存，不为旧节点
+自动开启。VLESS URI 的 `support-x25519mlkem768` 与 Mihomo
+`reality-opts.support-x25519mlkem768` 双向映射，包括 Mihomo xHTTP 下载连接的
+Reality 配置；JSON nodes 与脚本 envelope 保存该字段。当前 sing-box `v1.14.4`
+会移除该 key share，显式 `true` 因连接和安全语义不等价而跳过节点并产生
+`render_node_skipped`，显式 `false` 可按其既有行为省略。URI 不支持其它协议或
+xHTTP 下载连接中的该开关，遇到显式设置时跳过节点。新版本 Xray 服务端可能要求
+该 key share，不能将测活核心不支持误报为远端节点不可达。
+
+上述 Mihomo 开关语义见锁定的
+[v1.19.33 实现](https://github.com/MetaCubeX/mihomo/blob/v1.19.33/component/tls/reality.go)，
+sing-box 行为见
+[v1.14.4 实现](https://github.com/SagerNet/sing-box/blob/v1.14.4/common/tls/reality_client.go)。
+
 VLESS URI 的 `pqv` 与 `spx` 分别映射到 canonical
 `tls.reality.mldsa65_verify` 和 `tls.reality.spider_x`，URI parser/renderer 会双向
 保留。`mldsa65_verify` 必须是无 padding 的 URL-safe Base64，解码后恰好 1952

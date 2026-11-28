@@ -171,7 +171,7 @@ func supportedFieldNames(format string, nodeType domain.NodeType) []string {
 	case "uri-list":
 		return uriSupportedFieldNames(nodeType)
 	case "json-nodes":
-		return append(legacyProtocolFieldNames(nodeType), "dialer.udp_relay", "tags", "meta", "raw", "warnings", "source_format")
+		return append(legacyProtocolFieldNames(nodeType), "tls.reality.support_x25519mlkem768", "dialer.udp_relay", "tags", "meta", "raw", "warnings", "source_format")
 	default:
 		return nil
 	}
@@ -218,11 +218,11 @@ func mihomoSupportedFieldNames(nodeType domain.NodeType) []string {
 	case domain.NodeTypeAnyTLS:
 		return fields(commonNodeFields(), "password", "tls", "anytls.idle_session_check_interval", "anytls.idle_session_timeout", "anytls.min_idle_session", "dialer.tfo")
 	case domain.NodeTypeVMess:
-		return fields(commonNodeFields(), "uuid", "cipher", "alter_id", "tls", "transport", "packet_encoding", "dialer.udp_relay", "dialer.tfo")
+		return fields(commonNodeFields(), "uuid", "cipher", "alter_id", "tls", "tls.reality.support_x25519mlkem768", "transport", "packet_encoding", "dialer.udp_relay", "dialer.tfo")
 	case domain.NodeTypeVLESS:
-		return fields(commonNodeFields(), "uuid", "flow", "encryption", "tls", "reality", "transport", "packet_encoding", "dialer.udp_relay", "dialer.tfo")
+		return fields(commonNodeFields(), "uuid", "flow", "encryption", "tls", "reality", "tls.reality.support_x25519mlkem768", "transport.xhttp.download_settings.tls.reality.support_x25519mlkem768", "transport", "packet_encoding", "dialer.udp_relay", "dialer.tfo")
 	case domain.NodeTypeTrojan:
-		return fields(commonNodeFields(), "password", "tls", "reality", "transport", "dialer.udp_relay", "dialer.tfo")
+		return fields(commonNodeFields(), "password", "tls", "reality", "tls.reality.support_x25519mlkem768", "transport", "dialer.udp_relay", "dialer.tfo")
 	case domain.NodeTypeHysteria:
 		return fields(commonNodeFields(), "tls", "hysteria.protocol", "hysteria.server_ports", "hysteria.hop_interval", "hysteria.up", "hysteria.down", "hysteria.up_mbps", "hysteria.down_mbps", "hysteria.auth", "hysteria.auth_str", "hysteria.obfs", "hysteria.obfs_password", "dialer.tfo")
 	case domain.NodeTypeHysteria2:
@@ -286,7 +286,7 @@ func uriSupportedFieldNames(nodeType domain.NodeType) []string {
 	case domain.NodeTypeVMess:
 		return fields(commonNodeFields(), "uuid", "cipher", "alter_id", "tls", "transport")
 	case domain.NodeTypeVLESS:
-		return fields(commonNodeFields(), "uuid", "flow", "encryption", "tls", "reality", "tls.reality.mldsa65_verify", "tls.reality.spider_x", "transport", "packet_encoding")
+		return fields(commonNodeFields(), "uuid", "flow", "encryption", "tls", "reality", "tls.reality.support_x25519mlkem768", "tls.reality.mldsa65_verify", "tls.reality.spider_x", "transport", "packet_encoding")
 	case domain.NodeTypeTrojan:
 		return fields(commonNodeFields(), "password", "tls", "transport")
 	case domain.NodeTypeHysteria:

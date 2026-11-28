@@ -87,6 +87,9 @@ func applyMihomoTLS(out map[string]any, node domain.NodeIR, sniKey string) {
 		if node.TLS.Reality.ShortID != "" {
 			reality["short-id"] = node.TLS.Reality.ShortID
 		}
+		if node.TLS.Reality.SupportX25519MLKEM768 != nil {
+			reality["support-x25519mlkem768"] = *node.TLS.Reality.SupportX25519MLKEM768
+		}
 		out["reality-opts"] = reality
 	}
 }
@@ -379,10 +382,14 @@ func applyMihomoDownloadTLS(out map[string]any, tls *domain.TLSOptions) {
 		out["ech-opts"] = ech
 	}
 	if tls.Reality != nil {
-		out["reality-opts"] = map[string]any{
+		reality := map[string]any{
 			"public-key": tls.Reality.PublicKey,
 			"short-id":   tls.Reality.ShortID,
 		}
+		if tls.Reality.SupportX25519MLKEM768 != nil {
+			reality["support-x25519mlkem768"] = *tls.Reality.SupportX25519MLKEM768
+		}
+		out["reality-opts"] = reality
 	}
 }
 

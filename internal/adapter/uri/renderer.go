@@ -56,6 +56,15 @@ func (r *Renderer) RenderWithReport(_ context.Context, nodes []domain.NodeIR, _ 
 }
 
 func nodeToURI(node domain.NodeIR) (string, []domain.Warning, error) {
+	if node.TLS != nil && node.TLS.Reality != nil && node.TLS.Reality.SupportX25519MLKEM768 != nil && node.Type != domain.NodeTypeVLESS {
+		return "", nil, domain.NewError(domain.CodeRenderFailed, "URI profile cannot express tls.reality.support_x25519mlkem768 for this node type")
+	}
+	if node.Transport != nil && node.Transport.XHTTP != nil && node.Transport.XHTTP.DownloadSettings != nil {
+		tls := node.Transport.XHTTP.DownloadSettings.TLS
+		if tls != nil && tls.Reality != nil && tls.Reality.SupportX25519MLKEM768 != nil {
+			return "", nil, domain.NewError(domain.CodeRenderFailed, "URI xHTTP download settings cannot express tls.reality.support_x25519mlkem768")
+		}
+	}
 	switch node.Type {
 	case domain.NodeTypeShadowsocks:
 		return renderSSURI(node)
@@ -423,6 +432,9 @@ func applyURIQueryTLS(q url.Values, node domain.NodeIR) {
 		}
 		if node.TLS.Reality.ShortID != "" {
 			q.Set("sid", node.TLS.Reality.ShortID)
+		}
+		if node.Type == domain.NodeTypeVLESS && node.TLS.Reality.SupportX25519MLKEM768 != nil {
+			q.Set("support-x25519mlkem768", strconv.FormatBool(*node.TLS.Reality.SupportX25519MLKEM768))
 		}
 		if node.Type == domain.NodeTypeVLESS && node.TLS.Reality.MLDSA65Verify != "" {
 			q.Set("pqv", node.TLS.Reality.MLDSA65Verify)

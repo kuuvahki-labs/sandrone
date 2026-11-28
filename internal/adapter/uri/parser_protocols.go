@@ -47,6 +47,13 @@ func parseVLESS(raw string) (domain.NodeIR, *domain.SourceInfo, error) {
 		"type": true, "net": true, "transport": true, "host": true, "authority": true, "path": true, "wspath": true, "wsPath": true, "ws-path": true, "obfs-uri": true, "serviceName": true, "service_name": true,
 	}
 	applyWebSocketEarlyDataQuery(node.Transport, values, known)
+	if node.TLS != nil && node.TLS.Reality != nil {
+		value, consumed := preferredQueryBool(values, "support-x25519mlkem768")
+		if consumed["support-x25519mlkem768"] {
+			node.TLS.Reality.SupportX25519MLKEM768 = &value
+		}
+		mergeKnownQueryKeys(known, consumed)
+	}
 	if node.Transport != nil && node.Transport.Type == "xhttp" {
 		known["mode"] = true
 		known["extra"] = true

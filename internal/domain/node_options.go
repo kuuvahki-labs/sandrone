@@ -83,11 +83,12 @@ type ECHOptions struct {
 }
 
 type RealityOptions struct {
-	Enabled       bool   `json:"enabled,omitzero" yaml:"enabled,omitempty"`
-	PublicKey     string `json:"public_key,omitempty" yaml:"public_key,omitempty"`
-	ShortID       string `json:"short_id,omitempty" yaml:"short_id,omitempty"`
-	MLDSA65Verify string `json:"mldsa65_verify,omitempty" yaml:"mldsa65_verify,omitempty"`
-	SpiderX       string `json:"spider_x,omitempty" yaml:"spider_x,omitempty"`
+	SupportX25519MLKEM768 *bool  `json:"support_x25519mlkem768,omitzero" yaml:"support_x25519mlkem768,omitempty"`
+	Enabled               bool   `json:"enabled,omitzero" yaml:"enabled,omitempty"`
+	PublicKey             string `json:"public_key,omitempty" yaml:"public_key,omitempty"`
+	ShortID               string `json:"short_id,omitempty" yaml:"short_id,omitempty"`
+	MLDSA65Verify         string `json:"mldsa65_verify,omitempty" yaml:"mldsa65_verify,omitempty"`
+	SpiderX               string `json:"spider_x,omitempty" yaml:"spider_x,omitempty"`
 }
 
 type UDPOverTCPOptions struct {

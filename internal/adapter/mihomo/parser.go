@@ -84,6 +84,9 @@ func parseMihomoProxy(proxy map[string]any, nodeIndex int) (domain.NodeIR, []dom
 	if node.Type == "" {
 		return node, nil, domain.NewError(domain.CodeParseFailed, "unsupported mihomo proxy type")
 	}
+	if err := validateMihomoRealityPQ(proxy); err != nil {
+		return node, nil, err
+	}
 	if node.Name == "" {
 		node.Name = firstNonEmpty(node.Server, typ)
 	}
@@ -229,6 +232,7 @@ func parseMihomoTLS(node *domain.NodeIR, proxy map[string]any) {
 			PublicKey: shared.StringValue(reality["public-key"]),
 			ShortID:   shared.StringValue(reality["short-id"]),
 		}
+		node.TLS.Reality.SupportX25519MLKEM768, _ = mihomoRealityPQ(reality)
 	}
 }
 

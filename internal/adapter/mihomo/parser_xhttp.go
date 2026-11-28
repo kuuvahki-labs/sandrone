@@ -79,6 +79,7 @@ func parseMihomoDownloadTLS(values map[string]any) *domain.TLSOptions {
 	if reality := shared.AnyMapValue(values["reality-opts"]); reality != nil {
 		tls.Enabled = true
 		tls.Reality = &domain.RealityOptions{Enabled: true, PublicKey: shared.StringValue(reality["public-key"]), ShortID: shared.StringValue(reality["short-id"])}
+		tls.Reality.SupportX25519MLKEM768, _ = mihomoRealityPQ(reality)
 	}
 	return tls
 }

@@ -3,6 +3,7 @@ package domain_test
 import (
 	"encoding/json/v2"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -126,4 +127,21 @@ func TestNodeJSONPreservesExplicitEmptyDownloadOverrides(t *testing.T) {
 	var decoded domain.XHTTPDownloadSettings
 	require.NoError(t, json.Unmarshal(body, &decoded))
 	require.Equal(t, options, decoded)
+}
+
+func TestRealityPQPresenceSurvivesJSONAndChangesConnectionKey(t *testing.T) {
+	keys := map[string]bool{}
+	for _, value := range []*bool{nil, new(false), new(true)} {
+		node := domain.NodeIR{TLS: &domain.TLSOptions{Reality: &domain.RealityOptions{SupportX25519MLKEM768: value}}}
+		body, err := json.Marshal(node)
+		require.NoError(t, err)
+		var decoded domain.NodeIR
+		require.NoError(t, json.Unmarshal(body, &decoded))
+		require.Equal(t, value, decoded.TLS.Reality.SupportX25519MLKEM768)
+		require.Equal(t, value != nil, strings.Contains(string(body), "support_x25519mlkem768"))
+		key, err := domain.NodeConnectionKey(node)
+		require.NoError(t, err)
+		require.False(t, keys[key], "PQ policy must be part of probe/cache connection identity")
+		keys[key] = true
+	}
 }

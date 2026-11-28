@@ -166,6 +166,20 @@ func TestRealityExtendedFieldCapabilitiesMatchTargetSemantics(t *testing.T) {
 	}
 }
 
+func TestRealityPQCapabilitiesMatchTargetSemantics(t *testing.T) {
+	const field = "tls.reality.support_x25519mlkem768"
+	for _, format := range []string{"uri-list", "base64", "mihomo-proxies", "shadowrocket-proxies", "json-nodes"} {
+		for _, direction := range []shared.Direction{shared.DirectionParse, shared.DirectionRender} {
+			capability := shared.CapabilityFor(format, direction, []domain.NodeType{domain.NodeTypeVLESS}, false)
+			require.Contains(t, irFields(capability.Fields), field, "%s %s", format, direction)
+			require.NotContains(t, irFields(capability.Lossy), field)
+		}
+	}
+	capability := shared.CapabilityFor("sing-box-outbounds", shared.DirectionRender, []domain.NodeType{domain.NodeTypeVLESS}, false)
+	require.NotContains(t, irFields(capability.Fields), field)
+	require.NotContains(t, irFields(capability.Lossy), field, "connection-critical true must skip the node")
+}
+
 func TestFieldRefsCoverTargetSpecificFieldsAndRawOnlyCatalog(t *testing.T) {
 	fields := shared.FieldRefs("mihomo-proxies", []domain.NodeType{
 		domain.NodeTypeShadowsocks,

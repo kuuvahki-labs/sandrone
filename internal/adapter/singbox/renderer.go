@@ -65,6 +65,9 @@ func (r *Renderer) RenderWithReport(_ context.Context, nodes []domain.NodeIR, _ 
 }
 
 func nodeToSingBox(node domain.NodeIR) (map[string]any, bool, map[string]bool, []domain.Warning, error) {
+	if field := singBoxUnsupportedRealityMLKEMField(node); field != "" {
+		return nil, false, nil, nil, domain.NewError(domain.CodeRenderFailed, field+" requires X25519MLKEM768 key exchange that sing-box cannot express")
+	}
 	if field := singBoxUnsupportedECHDNSField(node); field != "" {
 		return nil, false, nil, nil, domain.NewError(domain.CodeRenderFailed, field+" requires a custom ECH DNS transport that sing-box cannot express")
 	}
@@ -104,6 +107,19 @@ func nodeToSingBox(node domain.NodeIR) (map[string]any, bool, map[string]bool, [
 	default:
 		return nil, false, nil, nil, domain.WrapError(domain.CodeRenderFailed, "unsupported node type", fmt.Errorf("%s", node.Type))
 	}
+}
+
+func singBoxUnsupportedRealityMLKEMField(node domain.NodeIR) string {
+	if tls := node.TLS; tls != nil && tls.Reality != nil && tls.Reality.SupportX25519MLKEM768 != nil && *tls.Reality.SupportX25519MLKEM768 {
+		return "tls.reality.support_x25519mlkem768"
+	}
+	if node.Transport != nil && node.Transport.XHTTP != nil && node.Transport.XHTTP.DownloadSettings != nil {
+		tls := node.Transport.XHTTP.DownloadSettings.TLS
+		if tls != nil && tls.Reality != nil && tls.Reality.SupportX25519MLKEM768 != nil && *tls.Reality.SupportX25519MLKEM768 {
+			return "transport.xhttp.download_settings.tls.reality.support_x25519mlkem768"
+		}
+	}
+	return ""
 }
 
 func singBoxUnsupportedECHDNSField(node domain.NodeIR) string {
