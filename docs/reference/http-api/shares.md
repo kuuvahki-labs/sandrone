@@ -111,10 +111,14 @@ Web 为勾选的参数名添加 `arg.` 前缀，并对名称和值做 URL 编码
 | `shadowrocket-proxies` | `application/yaml` | `.yaml` |
 | `json-nodes` | `application/json` | `.json` |
 
-文件 share 忽略 `format`，始终执行目标文件当前定义的处理链。所有
-`arg.<name>=<value>` query 都只进入本次请求的 `args`：文件 share 可在
-file-stage processor 中消费它们，订阅 share 可在订阅的 node-stage processor
-中消费它们；参数不会写回资源。processor 与脚本字段分别见
+对 sing-box 和 Mihomo 文件分享，`/s/mobile/mobile.json?arg.subscription=B`
+让这次生成只使用已登记订阅 `B` 的节点。去掉该参数或留空会恢复文件原来配置的订阅。
+例如文件原配订阅 A，分享的「链接参数」填 `subscription=B`：默认复制的链接和二维码使用 B。
+在详情里取消勾选这一项后，两者都使用 A；再次勾选即可切回 B。
+
+文件 share 忽略 `format`，始终执行目标文件当前定义的处理链。
+各类分享都会把 `arg.<name>=<value>` 作为本次请求的 `args` 传给处理链，
+参数不会写回资源。processor 与脚本字段分别见
 [Processor 参考](../processors.md)和[脚本 API](../scripting-api.md)，格式能力与
 有损边界见[能力参考](../capabilities.md)。
 
@@ -204,6 +208,9 @@ canonical 路径把该文件名 percent-encode 为单个 path segment。订阅 s
 选择任一受支持的 `format`、提交 `arg.*`；
 `target_format` 只是默认值，不是格式 allowlist。Share 不授予列表、删除或其它
 管理权限。
+
+持有 sing-box 或 Mihomo 文件分享链接的人可以用 `arg.subscription` 选择任意已登记订阅，
+包括没有单独分享的订阅。这也适用于已有文件分享；`link_args` 中的候选值不限制选择范围。
 
 未启用 age 时，链接持有者直接取得明文。启用 age 时，链接持有者仍能取得
 密文，并看到 HTTP 状态、建议文件名和原内容类型；只有对应私钥

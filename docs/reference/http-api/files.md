@@ -63,6 +63,9 @@ path segment，`kind` 也必须显式使用 canonical 值，包括 `static`。�
 
 render 时，`arg.*` 会随请求上下文传给文件引用的订阅处理链和 file-stage
 处理链，并作为脚本 `input.args`。请求值覆盖脚本 `params.args` 中的同名键。
+对 sing-box 和 Mihomo 文件，`?arg.subscription=B` 还会让本次生成只使用已登记订阅
+`B` 的节点。省略参数或值为空时，按文件中 `config.subscriptions` 的原顺序取节点。
+指定的订阅不存在时返回 `404`。
 参数只影响本次结果，不影响 `mode=spec`、`mode=source` 或之后的请求；完整
 合并规则见 [JavaScript 脚本 API](../scripting-api.md)。
 

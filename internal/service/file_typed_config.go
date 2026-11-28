@@ -43,6 +43,9 @@ func (s *Service) resolveConfigFile(ctx context.Context, spec domain.FileSpec, r
 			return domain.FileDocument{}, nil, nil, domain.NewError(domain.CodeInvalidArgument, fmt.Sprintf("file kind %q does not allow subscriptions", spec.Kind))
 		}
 	} else {
+		if name := strings.TrimSpace(req.Request.Args["subscription"]); name != "" {
+			subscriptions = []string{name}
+		}
 		nodes, warnings, err := s.configNodes(ctx, subscriptions, req, state)
 		if err != nil {
 			return domain.FileDocument{}, nil, nil, err

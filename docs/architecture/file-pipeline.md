@@ -99,8 +99,8 @@ typed file 有显式 source 时，其正文作为 base；`source.type` 为空时
 
 ### Subscription materialization
 
-只有 descriptor 声明节点 renderer 时，service 才按 `config.subscriptions` 的
-声明顺序读取订阅。每个 subscription 通过与
+只有 descriptor 声明节点 renderer 时，service 才读取节点订阅。默认按
+`config.subscriptions` 的声明顺序读取；请求指定非空 `arg.subscription` 时只读取该订阅。每个 subscription 通过与
 preview 和直接 subscription render 相同的 canonical subscription execution
 完整执行来源解析、normalize、语义校验和 nodes-stage processors，结果节点按订阅
 顺序聚合。客户端 target 只传给随后的 node renderer，不改变订阅节点集合。

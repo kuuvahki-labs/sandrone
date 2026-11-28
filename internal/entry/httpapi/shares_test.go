@@ -410,6 +410,56 @@ func TestHTTPPublicSharePassesRequestArgs(t *testing.T) {
 	}
 }
 
+func TestHTTPFileShareSelectsSubscriptionPerRequest(t *testing.T) {
+	ctx := t.Context()
+	rt := testRuntime(t, app.Config{})
+	for _, name := range []string{"A", "B", "C"} {
+		require.NoError(t, rt.Service.PutSubscription(ctx, domain.Subscription{
+			Name: name, Type: domain.SubscriptionTypeLocal, Format: "uri-list",
+			Content: "ss://aes-128-gcm:fixture@example.com:8388#node-" + name,
+		}))
+	}
+	require.NoError(t, rt.Service.PutFile(ctx, domain.FileSpec{
+		Name: "client.json", Kind: domain.FileKindSingBox,
+		Source: domain.FileSource{Type: "inline", Content: "{}"},
+		Config: &domain.FileConfig{Subscriptions: []string{"A"}, Settings: []byte(`{"groups":[],"rules":[],"rule_sets":[]}`)},
+	}))
+	handler := httpapi.New(rt).Handler()
+	created := httptest.NewRecorder()
+	handler.ServeHTTP(created, httptest.NewRequest(http.MethodPost, "/v1/shares", bytes.NewBufferString(`{
+		"id":"client-share","target_kind":"file","target_name":"client.json","link_args":{"subscription":"B"}
+	}`)))
+	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
+
+	for _, tc := range []struct{ query, want string }{
+		{"?arg.subscription=B", "node-B"},
+		{"", "node-A"},
+		{"?arg.subscription=B", "node-B"},
+		{"?arg.subscription=C", "node-C"},
+	} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/s/client-share/client.json"+tc.query, nil))
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var output struct {
+			Outbounds []struct {
+				Type string `json:"type"`
+				Tag  string `json:"tag"`
+			} `json:"outbounds"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &output))
+		var nodes []string
+		for _, outbound := range output.Outbounds {
+			if outbound.Type == "shadowsocks" {
+				nodes = append(nodes, outbound.Tag)
+			}
+		}
+		require.Equal(t, []string{tc.want}, nodes, "query %q", tc.query)
+	}
+	missing := httptest.NewRecorder()
+	handler.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/s/client-share?arg.subscription=missing", nil))
+	require.Equal(t, http.StatusNotFound, missing.Code)
+}
+
 func TestHTTPPatchShareLinkArgs(t *testing.T) {
 	ctx := t.Context()
 	rt := testRuntime(t, app.Config{})

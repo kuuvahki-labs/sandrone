@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"encoding/json/v2"
+	"os"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -65,6 +66,45 @@ func TestServiceMihomoFileRendersExplicitConfig(t *testing.T) {
 	require.Contains(t, doc, "rule-providers")
 	rules := doc["rules"].([]any)
 	require.Equal(t, []any{"MATCH,Proxy"}, rules)
+}
+
+func TestServiceMihomoSubscriptionOverrideReplacesConfiguredList(t *testing.T) {
+	ctx := t.Context()
+	svc := service.New(service.WithFS(afero.NewMemMapFs()))
+	for _, name := range []string{"first", "second", "alternate"} {
+		require.NoError(t, svc.PutSubscription(ctx, domain.Subscription{
+			Name: name, Type: domain.SubscriptionTypeLocal, Format: "uri-list",
+			Content: "ss://aes-128-gcm:fixture@example.com:8388#" + name,
+		}))
+	}
+	spec := domain.FileSpec{Kind: domain.FileKindMihomo, Config: &domain.FileConfig{
+		Subscriptions: []string{"second", "first"},
+		Settings:      completeTypedSettings(t, map[string]any{}),
+	}}
+	render := func(name string) (*domain.FileResult, error) {
+		return svc.GetFile(ctx, domain.FileRequest{Spec: &spec, Request: domain.RequestInfo{
+			Args: map[string]string{"subscription": name},
+		}})
+	}
+	for _, tc := range []struct {
+		arg  string
+		want []string
+	}{
+		{"alternate", []string{"alternate"}},
+		{"", []string{"second", "first"}},
+	} {
+		result, err := render(tc.arg)
+		require.NoError(t, err)
+		var config struct{ Proxies []struct{ Name string } }
+		require.NoError(t, yaml.Unmarshal(result.Content, &config))
+		var names []string
+		for _, proxy := range config.Proxies {
+			names = append(names, proxy.Name)
+		}
+		require.Equal(t, tc.want, names)
+	}
+	_, err := render("missing")
+	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
 func TestServiceMihomoFileUsesExplicitGroupsRuleSetsAndRules(t *testing.T) {
