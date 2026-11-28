@@ -9,8 +9,10 @@ import (
 	"mime"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/metacubex/age"
 	"github.com/stretchr/testify/require"
@@ -35,6 +37,7 @@ func TestShareManagementAndPublicEndpoint(t *testing.T) {
 		"target_kind": "file",
 		"target_name": "default.yaml",
 		"content_type": "application/yaml",
+		"link_args": {"profile": " A&B=旅行 +# ", "blank": "", "arg.literal": "/"},
 		"meta": {"target": "mihomo"}
 	}`))
 	w := httptest.NewRecorder()
@@ -48,11 +51,17 @@ func TestShareManagementAndPublicEndpoint(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &createResult))
 	require.NotEmpty(t, createResult.Share.ID)
+	linkArgs := map[string]string{"profile": " A&B=旅行 +# ", "blank": "", "arg.literal": "/"}
+	require.Equal(t, linkArgs, createResult.Share.LinkArgs)
 
 	w = httptest.NewRecorder()
 	server.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/shares", nil))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Contains(t, w.Body.String(), createResult.Share.ID)
+	var listResult domain.ShareListResult
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &listResult))
+	require.Len(t, listResult.Shares, 1)
+	require.Equal(t, linkArgs, listResult.Shares[0].LinkArgs)
 	for _, field := range []string{`"valid_from"`, `"valid_until"`} {
 		require.NotContains(t, w.Body.String(), field)
 	}
@@ -61,6 +70,11 @@ func TestShareManagementAndPublicEndpoint(t *testing.T) {
 	server.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/shares/"+createResult.Share.ID, nil))
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Contains(t, w.Body.String(), `"target_name": "default.yaml"`)
+	var detailResult struct {
+		Share domain.Share `json:"share"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &detailResult))
+	require.Equal(t, linkArgs, detailResult.Share.LinkArgs)
 	for _, field := range []string{`"valid_from"`, `"valid_until"`} {
 		require.NotContains(t, w.Body.String(), field)
 	}
@@ -372,19 +386,81 @@ func TestHTTPPublicSharePassesRequestArgs(t *testing.T) {
 			Type:  "script",
 			Stage: domain.StageFile,
 			Params: params(t, map[string]any{
-				"source": inlineScriptSource("function main(input) { input.file.content = input.file.content + ':' + input.args.name; return input; }"),
+				"source": inlineScriptSource("function main(input) { input.file.content += ':' + input.args.name; return input; }"),
+				"args":   map[string]string{"name": "default"},
 			}),
 		}},
 	}))
-	_, err := rt.Service.CreateShare(ctx, domain.ShareCreateRequest{ID: "file-share", TargetKind: "file", TargetName: "args.txt"})
+	_, err := rt.Service.CreateShare(ctx, domain.ShareCreateRequest{
+		ID: "file-share", TargetKind: "file", TargetName: "args.txt", LinkArgs: map[string]string{"name": "candidate"},
+	})
 	require.NoError(t, err)
 	server := httpapi.New(rt)
 
-	w := httptest.NewRecorder()
-	server.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/s/file-share?format=json-nodes&arg.name=alice", nil))
-	require.Equal(t, http.StatusOK, w.Code)
-	requireInlineHTTPFilename(t, w.Header(), "args.txt")
-	require.Equal(t, "hello:alice", w.Body.String())
+	for _, tc := range []struct{ path, want string }{
+		{"/s/file-share", "hello:default"},
+		{"/s/file-share/args.txt?arg.name=", "hello:"},
+		{"/s/file-share?format=json-nodes&arg.name=" + url.QueryEscape(" A&B=旅行 +# "), "hello: A&B=旅行 +# "},
+	} {
+		w := httptest.NewRecorder()
+		server.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		require.Equal(t, http.StatusOK, w.Code)
+		requireInlineHTTPFilename(t, w.Header(), "args.txt")
+		require.Equal(t, tc.want, w.Body.String())
+	}
+}
+
+func TestHTTPPatchShareLinkArgs(t *testing.T) {
+	ctx := t.Context()
+	rt := testRuntime(t, app.Config{})
+	require.NoError(t, rt.Service.PutFile(ctx, domain.FileSpec{
+		Name: "client", Kind: domain.FileKindStatic, Source: domain.FileSource{Type: "inline", Content: "test"},
+	}))
+	identity, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	original, err := rt.Service.CreateShare(ctx, domain.ShareCreateRequest{
+		ID: "client", Name: "A client", TargetKind: "file", TargetName: "client",
+		ContentType: "text/plain", AgeRecipient: identity.Recipient().String(), Meta: map[string]string{"name": "preserve"},
+		ValidFrom: time.Now().UTC(), ValidUntil: time.Now().UTC().Add(time.Hour),
+	})
+	require.NoError(t, err)
+	server := httpapi.New(rt)
+	patch := func(body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		server.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodPatch, "/v1/shares/client", bytes.NewBufferString(body)))
+		return w
+	}
+	_, err = rt.Service.ListShares(ctx)
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		body string
+		args map[string]string
+	}{
+		{`{"link_args":{"blank":"","profile":" A&B=旅行 +# "}}`, map[string]string{"blank": "", "profile": " A&B=旅行 +# "}},
+		{`{"link_args":{}}`, nil},
+	} {
+		w := patch(tc.body)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var detail struct {
+			Share domain.Share `json:"share"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &detail))
+		want := original.Share
+		require.False(t, detail.Share.UpdatedAt.Before(want.UpdatedAt))
+		want.UpdatedAt = detail.Share.UpdatedAt
+		want.LinkArgs = tc.args
+		require.Equal(t, want, detail.Share)
+		list, err := rt.Service.ListShares(ctx)
+		require.NoError(t, err)
+		require.Equal(t, []domain.Share{want}, list.Shares)
+	}
+	for _, invalid := range []string{`{}`, `{"link_args":null}`, `{"link_args":[]}`, `{"link_args":{" x":""}}`, `{"link_args":{},"target_name":"other"}`} {
+		require.Equal(t, http.StatusBadRequest, patch(invalid).Code, invalid)
+	}
+	require.NoError(t, rt.Service.DeleteShare(ctx, "client"))
+	require.Equal(t, http.StatusNotFound, patch(`{"link_args":{}}`).Code)
+	_, err = rt.Service.GetShare(ctx, "client")
+	require.ErrorIs(t, err, os.ErrNotExist)
 }
 
 func TestHTTPDeleteSharePhysicallyDeletesPublicShare(t *testing.T) {

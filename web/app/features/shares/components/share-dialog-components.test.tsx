@@ -163,6 +163,27 @@ describe("share dialog context", () => {
     expect(await screen.findByRole("dialog", { name: "分享链接已创建" })).toBeInTheDocument();
   });
 
+  it("turns user-entered arguments into selectable links in the creation result", async () => {
+    const user = userEvent.setup();
+    const writeText = installClipboardMock();
+    const createShare = vi.fn().mockImplementation(async (payload) => ({
+      share: { ...createResponse.share, link_args: payload.link_args },
+    }));
+    renderDialog({ createShare, showNotice: vi.fn() });
+    await user.click(screen.getByRole("button", { name: "Open route share dialog" }));
+    await user.type(screen.getByRole("textbox", { name: "链接参数" }), "tailscale=1{enter}chain_proxy=0");
+    await user.click(screen.getByRole("button", { name: "保存分享链接" }));
+
+    const result = within(await screen.findByRole("dialog", { name: "分享链接已创建" }));
+    expect(createShare).toHaveBeenCalledWith(expect.objectContaining({ link_args: { tailscale: "1", chain_proxy: "0" } }));
+    expect(result.getByRole("checkbox", { name: "tailscale=1" })).toBeChecked();
+    await user.click(result.getByRole("checkbox", { name: "chain_proxy=0" }));
+    const expected = `${createdPublicUrl}&arg.tailscale=1`;
+    expect(result.getByText(expected)).toBeVisible();
+    await user.click(result.getByRole("button", { name: "复制链接" }));
+    expect(writeText).toHaveBeenCalledWith(expected);
+  });
+
   it("preserves link selections across clipboard success and fallback", async () => {
     const user = userEvent.setup();
     const writeText = installClipboardMock();

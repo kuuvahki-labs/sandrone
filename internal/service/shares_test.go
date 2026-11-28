@@ -558,7 +558,18 @@ func TestServiceCreateShareOverwritesDuplicateID(t *testing.T) {
 	require.NoError(t, svc.PutFile(ctx, domain.FileSpec{Name: "client", Kind: domain.FileKindStatic, Source: domain.FileSource{Type: "inline", Content: "ok"}}))
 	require.NoError(t, svc.PutFile(ctx, domain.FileSpec{Name: "replacement", Kind: domain.FileKindStatic, Source: domain.FileSource{Type: "inline", Content: "new"}}))
 
-	_, err := svc.CreateShare(ctx, domain.ShareCreateRequest{ID: "same", Name: "original", TargetKind: "file", TargetName: "client"})
+	original := domain.ShareCreateRequest{
+		ID: "same", Name: "original", TargetKind: "file", TargetName: "client", LinkArgs: map[string]string{"mode": "travel"},
+	}
+	_, err := svc.CreateShare(ctx, original)
+	require.NoError(t, err)
+	for _, invalid := range []string{"", " ", " mode", "mode\t"} {
+		req := original
+		req.LinkArgs = map[string]string{invalid: ""}
+		_, err = svc.CreateShare(ctx, req)
+		require.True(t, domain.IsCode(err, domain.CodeInvalidArgument))
+	}
+	backup, err := svc.ExportBackup(ctx)
 	require.NoError(t, err)
 	_, err = svc.CreateShare(ctx, domain.ShareCreateRequest{ID: "same", Name: "updated", TargetKind: "file", TargetName: "replacement"})
 	require.NoError(t, err)
@@ -567,9 +578,14 @@ func TestServiceCreateShareOverwritesDuplicateID(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "updated", stored.Name)
 	require.Equal(t, "replacement", stored.TargetName)
+	require.Empty(t, stored.LinkArgs)
 	rendered, err := svc.RenderShare(ctx, domain.ShareRenderRequest{ID: "same"})
 	require.NoError(t, err)
 	require.Equal(t, "new", string(rendered.Body))
+	require.NoError(t, svc.RestoreBackup(ctx, backup.Body))
+	restored, err := svc.GetShare(ctx, "same")
+	require.NoError(t, err)
+	require.Equal(t, original.LinkArgs, restored.LinkArgs)
 }
 
 func TestServiceCreateShareRejectsMissingTarget(t *testing.T) {

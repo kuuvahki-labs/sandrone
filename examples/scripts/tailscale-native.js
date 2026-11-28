@@ -3,7 +3,9 @@
  *
  * 这是一个可登记的 file-stage script，不属于客户端预设目录。复制或登记后，
  * 将它加入对应文件的 processor chain，并按需填写：
+ *   tailscale       字符串 "1" 启用；按请求启用可在文件 URL 加 ?arg.tailscale=1
  *   auth_key       可选，留空时由目标客户端提供交互式登录
+ *   subnets        sing-box 远端子网，可填 "192.168.8.0/24" 或 CIDR 数组
  *
  * Mihomo 和 sing-box 的 Tailscale 原生结构不同，本脚本通过客户端 adapter
  * 分别生成对应的 proxy/endpoint、MagicDNS 和路由规则。Shadowrocket 的原生
@@ -19,11 +21,12 @@ var ADAPTERS = {
 };
 
 function main(input, api) {
+    if (input.args?.tailscale !== "1") return input;
     requireFile(input);
     var adapter = ADAPTERS[input.file.kind];
     if (!adapter) throw new Error(SCRIPT_NAME + " does not support file kind: " + input.file.kind);
 
-    var args = readArgs(input.args || {});
+    var args = readArgs(input.args || {}, input.file.kind);
     var content = adapter.apply(input.file.content, args, api);
     if (content !== undefined) input.file.content = content;
     return input;
@@ -36,11 +39,21 @@ function requireFile(input) {
     }
 }
 
-function readArgs(args) {
+function readArgs(args, kind) {
     var value = args.auth_key;
-    if (value === undefined || value === null || value === "") return {authKey: ""};
+    if (value === undefined || value === null) value = "";
     if (typeof value !== "string") throw new Error(SCRIPT_NAME + " auth_key must be a string");
-    return {authKey: value};
+    var subnets = args.subnets;
+    if (subnets == null || subnets === "") subnets = [];
+    if (typeof subnets === "string") subnets = [subnets];
+    if (!Array.isArray(subnets)) throw new Error(SCRIPT_NAME + " subnets must be a CIDR or an array of CIDRs");
+    if (subnets.length && kind !== "sing-box") throw new Error(SCRIPT_NAME + " subnets requires a sing-box file");
+    var networks = subnets.map(function(cidr) {
+        var network = parseSubnet(typeof cidr === "string" ? cidr.trim() : cidr);
+        if (network.bits === 0) throw new Error(SCRIPT_NAME + " subnets cannot select an exit node with /0");
+        return formatSubnet(network);
+    });
+    return {authKey: value, subnets: Array.from(new Set(networks))};
 }
 
 /* Mihomo adapter */
@@ -222,10 +235,6 @@ function applySingBox(content, args, api) {
     );
     var tunIndex = singBoxSelectManagedTunIndex(inbounds);
     var selectedTun = inbounds[tunIndex];
-    var routeExclusions = singBoxOptionalStringArray(
-        selectedTun.route_exclude_address,
-        SCRIPT_NAME + " sing-box TUN route_exclude_address must be an array of strings"
-    );
     var endpoints = singBoxOptionalObjectArray(
         document.endpoints,
         SCRIPT_NAME + " sing-box endpoints must be an array of objects"
@@ -263,7 +272,7 @@ function applySingBox(content, args, api) {
     }
 
     endpoints.forEach(function(endpoint) {
-        if (endpoint.tag === "ts-ep" && !singBoxIsCompatibleNativeEndpoint(endpoint)) {
+        if (endpoint.tag === "ts-ep" && !singBoxIsCompatibleNativeEndpoint(endpoint, args.subnets.length > 0)) {
             throw new Error(SCRIPT_NAME + " sing-box found incompatible endpoint tag ts-ep");
         }
     });
@@ -280,14 +289,24 @@ function applySingBox(content, args, api) {
 
     var anchorIndex = singBoxFirstAnchorIndex(routeRules);
     if (anchorIndex < 0) throw new Error(SCRIPT_NAME + " sing-box cannot find a safe rule anchor");
-    var updatedRouteRules = routeRules.filter(function(rule) {
-        return !singBoxExactEqual(rule, SING_BOX_NATIVE_ROUTE_RULE);
-    });
-    var routeInsertionIndex = routeRules
-        .slice(0, anchorIndex)
-        .filter(function(rule) { return !singBoxExactEqual(rule, SING_BOX_NATIVE_ROUTE_RULE); })
-        .length;
-    updatedRouteRules.splice(routeInsertionIndex, 0, SING_BOX_NATIVE_ROUTE_RULE);
+    var nativeRule = args.subnets.length ? SING_BOX_NATIVE_PEERS_RULE : SING_BOX_NATIVE_ROUTE_RULE;
+    var subnetRule = {ip_cidr: args.subnets, action: "route", outbound: "ts-ep"};
+    var managedRules = [SING_BOX_NATIVE_ROUTE_RULE];
+    if (args.subnets.length) managedRules.push(nativeRule, subnetRule);
+    function keepRouteRule(rule) {
+        return !managedRules.some(function(managed) { return singBoxExactEqual(rule, managed); });
+    }
+    var updatedRouteRules = routeRules.filter(keepRouteRule);
+    var routeInsertionIndex = routeRules.slice(0, anchorIndex).filter(keepRouteRule).length;
+    updatedRouteRules.splice(routeInsertionIndex, 0, nativeRule);
+    if (args.subnets.length) {
+        // Keep leading access checks, sniff and resolve. Match the subnet before DNS hijack
+        // and all forwarding policies, including private/direct and Clash global mode.
+        var firstRoute = updatedRouteRules.findIndex(function(rule) {
+            return rule.outbound !== undefined || rule.action === "hijack-dns" || rule.action === "bypass";
+        });
+        updatedRouteRules.splice(firstRoute, 0, subnetRule);
+    }
 
     var fakeTags = new Set(dnsServers
         .filter(function(server) { return server.type === "fakeip" && typeof server.tag === "string"; })
@@ -301,15 +320,10 @@ function applySingBox(content, args, api) {
     retainedDNSRules.splice(fakeRuleIndex < 0 ? retainedDNSRules.length : fakeRuleIndex, 0, SING_BOX_NATIVE_DNS_RULE);
 
     var updatedInbounds = inbounds.slice();
-    updatedInbounds[tunIndex] = {
-        ...selectedTun,
-        route_exclude_address: routeExclusions.filter(function(value) {
-            return SING_BOX_TAILSCALE_RANGES.indexOf(value) < 0;
-        })
-    };
+    updatedInbounds[tunIndex] = singBoxNativeTun(selectedTun, args.subnets);
     var updated = {
         ...document,
-        endpoints: singBoxEnsureOneTaggedObject(endpoints, singBoxNativeEndpoint(args.authKey)),
+        endpoints: singBoxEnsureOneTaggedObject(endpoints, singBoxNativeEndpoint(args)),
         dns: {
             ...dns,
             servers: singBoxEnsureOneExactObject(dnsServers, SING_BOX_NATIVE_DNS_SERVER),
@@ -325,8 +339,7 @@ var SING_BOX_TAILSCALE_RANGES = ["100.64.0.0/10", "fd7a:115c:a1e0::/48"];
 var SING_BOX_NATIVE_ENDPOINT = {
     type: "tailscale",
     tag: "ts-ep",
-    ephemeral: false,
-    accept_routes: false
+    ephemeral: false
 };
 var SING_BOX_NATIVE_DNS_SERVER = {
     type: "tailscale",
@@ -336,19 +349,58 @@ var SING_BOX_NATIVE_DNS_SERVER = {
 };
 var SING_BOX_NATIVE_DNS_RULE = {preferred_by: "ts-dns", action: "route", server: "ts-dns"};
 var SING_BOX_NATIVE_ROUTE_RULE = {preferred_by: ["ts-ep"], action: "route", outbound: "ts-ep"};
+// With accept_routes enabled, preferred_by also matches other advertised subnets.
+// Keep native peer addresses and name-only MagicDNS lookups on the original path.
+var SING_BOX_NATIVE_PEERS_RULE = {
+    type: "logical", mode: "and", action: "route", outbound: "ts-ep",
+    rules: [
+        {preferred_by: ["ts-ep"]},
+        {type: "logical", mode: "or", rules: [
+            {ip_cidr: SING_BOX_TAILSCALE_RANGES},
+            {ip_cidr: ["0.0.0.0/0", "::/0"], invert: true}
+        ]}
+    ]
+};
 var SING_BOX_EXTERNAL_ROUTE_RULES = [
     {domain_suffix: ["tailscale.com"], outbound: "direct"},
     {ip_cidr: SING_BOX_TAILSCALE_RANGES, outbound: "direct"}
 ];
 
-function singBoxNativeEndpoint(authKey) {
+function singBoxNativeEndpoint(args) {
     return {
         ...SING_BOX_NATIVE_ENDPOINT,
-        ...(authKey ? {auth_key: authKey} : {})
+        accept_routes: args.subnets.length > 0,
+        ...(args.authKey ? {auth_key: args.authKey} : {})
     };
 }
 
-function singBoxIsCompatibleNativeEndpoint(endpoint) {
+function singBoxNativeTun(tun, subnets) {
+    var excluded = singBoxTunPrefixes(tun.route_exclude_address, "route_exclude_address").filter(function(cidr) {
+        return SING_BOX_TAILSCALE_RANGES.indexOf(cidr) < 0;
+    });
+    if (!subnets.length) return {...tun, route_exclude_address: excluded};
+
+    var included = singBoxTunPrefixes(tun.route_address, "route_address").slice();
+    // An absent include list means the default route for that address family.
+    // Keep it when adding a more specific route (as required by Apple clients).
+    var splitFamilies = new Set(included.map(function(cidr) { return parseSubnet(cidr).width; }));
+    subnets.forEach(function(cidr) {
+        var width = parseSubnet(cidr).width;
+        if (tun.auto_route && !splitFamilies.has(width) && !tun.route_address_set?.length) {
+            included.push(width === 32 ? "0.0.0.0/0" : "::/0");
+            splitFamilies.add(width);
+        }
+        if (included.indexOf(cidr) < 0) included.push(cidr);
+    });
+    return {...tun, auto_route: true, route_address: included, route_exclude_address: subtractSubnets(excluded, subnets)};
+}
+
+function singBoxTunPrefixes(value, field) {
+    if (typeof value === "string") return [value];
+    return singBoxOptionalStringArray(value, SCRIPT_NAME + " sing-box TUN " + field + " requires CIDRs");
+}
+
+function singBoxIsCompatibleNativeEndpoint(endpoint, acceptRoutes) {
     var expectedKeys = Object.hasOwn(endpoint, "auth_key")
         ? ["accept_routes", "auth_key", "ephemeral", "tag", "type"]
         : ["accept_routes", "ephemeral", "tag", "type"];
@@ -358,7 +410,7 @@ function singBoxIsCompatibleNativeEndpoint(endpoint) {
         && endpoint.type === SING_BOX_NATIVE_ENDPOINT.type
         && endpoint.tag === SING_BOX_NATIVE_ENDPOINT.tag
         && endpoint.ephemeral === SING_BOX_NATIVE_ENDPOINT.ephemeral
-        && endpoint.accept_routes === SING_BOX_NATIVE_ENDPOINT.accept_routes
+        && (endpoint.accept_routes === false || endpoint.accept_routes === acceptRoutes)
         && (!Object.hasOwn(endpoint, "auth_key") || typeof endpoint.auth_key === "string");
 }
 
@@ -479,4 +531,95 @@ function singBoxOptionalObject(value, message) {
 
 function singBoxIsObject(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/* CIDR arithmetic for TUN routes */
+
+function ipv4Octets(address) {
+    var octets = address.split(".");
+    if (octets.length !== 4 || !octets.every(function(octet) {
+        return /^(0|[1-9][0-9]{0,2})$/.test(octet) && Number(octet) < 256;
+    })) return null;
+    return octets.map(Number);
+}
+
+function parseSubnet(cidr) {
+    function invalid() { throw new Error(SCRIPT_NAME + " invalid CIDR: " + cidr); }
+    if (typeof cidr !== "string") invalid();
+    var parts = cidr.split("/");
+    if (parts.length !== 2 || !/^(0|[1-9][0-9]{0,2})$/.test(parts[1])) invalid();
+    var address = parts[0], bits = Number(parts[1]);
+    var width = address.includes(":") ? 128 : 32;
+    if (bits > width) invalid();
+
+    var value;
+    if (width === 32) {
+        var octets = ipv4Octets(address);
+        if (!octets) invalid();
+        value = BigInt(octets.reduce(function(acc, octet) { return acc * 256 + octet; }, 0));
+    } else {
+        // A dotted IPv4 tail occupies the last two IPv6 groups.
+        if (address.includes(".")) {
+            var tail = address.lastIndexOf(":") + 1;
+            var embedded = ipv4Octets(address.slice(tail));
+            if (!embedded) invalid();
+            address = address.slice(0, tail) + (embedded[0] * 256 + embedded[1]).toString(16)
+                + ":" + (embedded[2] * 256 + embedded[3]).toString(16);
+        }
+        var halves = address.split("::");
+        var left = halves[0] ? halves[0].split(":") : [];
+        var right = halves[1] ? halves[1].split(":") : [];
+        var missing = 8 - left.length - right.length;
+        if (halves.length > 2 || (halves.length === 2 ? missing < 1 : missing !== 0)) invalid();
+        var groups = left.concat(Array(missing).fill("0"), right);
+        if (!groups.every(function(group) { return /^[a-f0-9]{1,4}$/i.test(group); })) invalid();
+        value = BigInt("0x" + groups.map(function(group) { return group.padStart(4, "0"); }).join(""));
+    }
+    var hostBits = BigInt(width - bits);
+    return {address: (value >> hostBits) << hostBits, bits: bits, width: width};
+}
+
+function formatSubnet(subnet) {
+    var hex = subnet.address.toString(16).padStart(subnet.width / 4, "0");
+    if (subnet.width === 32) {
+        return hex.match(/../g).map(function(octet) { return parseInt(octet, 16); }).join(".") + "/" + subnet.bits;
+    }
+    var groups = hex.match(/..../g).map(function(group) { return parseInt(group, 16).toString(16); });
+    var start = 0, length = 1;
+    for (var index = 0; index < groups.length;) {
+        var end = index;
+        while (end < groups.length && groups[end] === "0") end++;
+        if (end - index > length) {
+            start = index;
+            length = end - index;
+        }
+        index = end + 1;
+    }
+    var address = length === 1 ? groups.join(":")
+        : groups.slice(0, start).join(":") + "::" + groups.slice(start + length).join(":");
+    return address + "/" + subnet.bits;
+}
+
+function containsSubnet(outer, inner) {
+    return outer.width === inner.width && outer.bits <= inner.bits
+        && ((outer.address ^ inner.address) >> BigInt(outer.width - outer.bits)) === 0n;
+}
+
+function subtractSubnets(exclusions, subnets) {
+    var targets = subnets.map(parseSubnet);
+    var result = [];
+    function retain(prefix, candidates, original) {
+        if (candidates.some(function(target) { return containsSubnet(target, prefix); })) return;
+        var inside = candidates.filter(function(target) { return containsSubnet(prefix, target); });
+        if (!inside.length) {
+            result.push(original || formatSubnet(prefix));
+            return;
+        }
+        var next = prefix.bits + 1;
+        var halfSize = 1n << BigInt(prefix.width - next);
+        retain({address: prefix.address, bits: next, width: prefix.width}, inside);
+        retain({address: prefix.address + halfSize, bits: next, width: prefix.width}, inside);
+    }
+    exclusions.forEach(function(cidr) { retain(parseSubnet(cidr), targets, cidr); });
+    return result;
 }

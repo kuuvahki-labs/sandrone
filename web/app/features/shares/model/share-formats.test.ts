@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { shareCopyFormats, shareUrlWithFormat } from "./share-formats";
+import { shareCopyFormats, shareUrlWithArgs, shareUrlWithFormat } from "./share-formats";
 
 describe("share formats", () => {
+  it("encodes only the selected argument values and preserves them when switching formats", () => {
+    const url = shareUrlWithArgs("/s/mobile/old.txt?arg.skip=1&format=base64#install", {
+      skip: "0", filter: "a+b & c=d", empty: "",
+    }, ["skip"]);
+    expect(shareUrlWithFormat(url, "uri-list", "new.txt")).toBe(
+      "/s/mobile/new.txt?format=uri-list&arg.filter=a%2Bb+%26+c%3Dd&arg.empty=#install",
+    );
+    expect(shareUrlWithArgs("/s/mobile", { tailscale: "1" }, ["tailscale"])).toBe("/s/mobile");
+  });
+
   it("exposes Base64 first and keeps json-nodes hidden", () => {
     expect(shareCopyFormats.map((entry) => entry.value)).toEqual([
       "base64",

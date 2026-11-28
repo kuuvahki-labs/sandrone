@@ -6,6 +6,7 @@
  *   2. 把新分组插入 target_group 的显式成员列表首位。
  *
  * ProcessorSpec.params.args：
+ *   filter_group   默认启用。URL 加 ?arg.filter_group=0 跳过，?arg.filter_group=1 启用
  *   filter         必填，节点名筛选表达式；普通关键字可直接填写
  *   target_group   必填，需要插入新分组的已有分组名
  *   group_name     可选，新分组名，默认“订阅筛选”
@@ -31,6 +32,7 @@ var ADAPTERS = {
 };
 
 function main(input, api) {
+    if (input?.args?.filter_group === "0") return input;
     requireFile(input);
     var adapter = ADAPTERS[input.file.kind];
     if (!adapter) {

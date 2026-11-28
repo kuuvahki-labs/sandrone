@@ -146,10 +146,21 @@ Mihomo、sing-box 的内建 Tailscale 选项只有关闭和外部共存：没有
 Shadowrocket 共存会把 Tailnet 流量旁路到物理网络，不支持同机双 VPN 共存语义；
 离开有 Tailnet 路由的 LAN 后，需要切换模式或重新配置。
 
+原生接管示例只在 `args.tailscale` 为字符串 `"1"` 时运行。按需启用时，在文件或分享链接上
+加 `?arg.tailscale=1`（已有查询参数时加 `&arg.tailscale=1`）。若希望默认启用，可在
+处理器的 `args` 里保存 `"tailscale":"1"`，单次请求加 `arg.tailscale=0` 即可关闭。
+
 原生接管示例在 processor `args` 中使用可编辑 `auth_key`。非空值会随文件配置保存并
 写入目标核心；空值则省略该字段，由目标核心提供交互式登录。认证由目标客户端完成。
-标准 `100.64.0.0/10` 与 `fd7a:115c:a1e0::/48` 不代表用户发布的 subnet routes；
-额外子网、Exit Node 或其他高级选项可按目标客户端语义编辑示例脚本。
+要让本机应用通过 sing-box TUN 访问远端子网，在这个脚本处理器的 `args` 中填写
+`{"subnets":"192.168.8.0/24"}`，然后用 `?arg.tailscale=1` 获取配置。也可在单次请求中使用
+`?arg.tailscale=1&arg.subnets=192.168.8.0%2F24`。多个 IPv4 或 IPv6 网段可在处理器参数中填 CIDR 数组。远端子网路由器
+须发布相应网段，Tailnet 已批准路由并允许访问。省略 `subnets` 时按原设置访问 Tailnet 节点。
+
+从原始配置重新生成文件，在客户端加载并开启 TUN 后，应用可以直接访问子网 IP。
+脚本开启 `ts-ep.accept_routes`，把指定网段路由到 `ts-ep`，并从 TUN 的
+`route_exclude_address` 中精确扣除它们。例如默认模板仍会绕过 `192.168.1.0/24`。
+`subnets` 适用于 sing-box；Mihomo 子网及 Exit Node 等选项仍需按客户端语义编辑示例脚本。
 
 sing-box 的固定目标 v1.14.4 在 route 与 DNS rule 都使用 `preferred_by` 匹配
 endpoint 提供的 MagicDNS 域名和 allowed IP。MagicDNS server 明确关闭

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json/v2"
 	"net/http"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -72,6 +73,22 @@ func (s *Server) getShare(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) deleteShare(w http.ResponseWriter, r *http.Request) {
 	s.deleteResource(w, r, "/v1/shares/", s.rt.Service.DeleteShare)
+}
+
+func (s *Server) updateShareLinkArgs(w http.ResponseWriter, r *http.Request) {
+	id, err := pathResourceName(r.URL.EscapedPath(), "/v1/shares/")
+	if err != nil {
+		writeError(w, err, http.StatusBadRequest)
+		return
+	}
+	var req struct {
+		LinkArgs map[string]string `json:"link_args"`
+	}
+	if !decodeJSON(w, r, &req, json.RejectUnknownMembers(true)) {
+		return
+	}
+	share, err := s.rt.Service.UpdateShareLinkArgs(r.Context(), id, req.LinkArgs)
+	writeResult(w, map[string]any{"share": share}, err)
 }
 
 func (s *Server) publicShare(w http.ResponseWriter, r *http.Request) {

@@ -82,6 +82,33 @@ describe("share actions", () => {
     }));
   });
 
+  it("sends custom parameters as literal strings for a file share", async () => {
+    const { client, createShare } = setupActions();
+    const form = new FormData();
+    form.set("target_kind", "file");
+    form.set("target", "client");
+    form.set("link_args", "enabled=1\r\ndisabled=0\r\n\r\nempty=\r\n标签= +&=#% \r\n__proto__=literal");
+
+    await createShare(form);
+
+    expect(client.createShare).toHaveBeenCalledWith(expect.objectContaining({
+      link_args: { enabled: "1", disabled: "0", empty: "", 标签: " +&=#% ", ["__proto__"]: "literal" },
+    }));
+  });
+
+  it.each([
+    ["ok=1\nmissing", "第 2 行需要填写"],
+    [" =value", "第 1 行需要填写"],
+    ["multiple=first\n multiple =second", "第 2 行的参数名“multiple”重复"],
+  ])("rejects malformed link parameters before submitting", async (input, error) => {
+    const { client, createShare } = setupActions();
+    const form = validShareForm();
+    form.set("link_args", input);
+
+    await expect(createShare(form)).rejects.toThrow(error);
+    expect(client.createShare).not.toHaveBeenCalled();
+  });
+
   it("propagates API errors without showing a success notice", async () => {
     const { client, createShare, showNotice } = setupActions();
     client.createShare.mockRejectedValue(new Error("create failed"));

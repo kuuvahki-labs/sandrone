@@ -118,11 +118,11 @@ func TestSandroneAPIScriptGETWithoutTokenOrBody(t *testing.T) {
 }
 
 func TestSandroneAPIScriptReadsBodyFromNamedFile(t *testing.T) {
-	var gotContentType, gotBody string
+	type request struct{ method, contentType, body string }
+	observed := make(chan request, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotContentType = r.Header.Get("Content-Type")
 		body, _ := io.ReadAll(r.Body)
-		gotBody = string(body)
+		observed <- request{r.Method, r.Header.Get("Content-Type"), string(body)}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
@@ -130,20 +130,16 @@ func TestSandroneAPIScriptReadsBodyFromNamedFile(t *testing.T) {
 	bodyPath := filepath.Join(t.TempDir(), "body with spaces.json")
 	require.NoError(t, os.WriteFile(bodyPath, []byte(`{"enabled":false}`), 0o600))
 
-	stdout, stderr, err := runSandroneAPIScript(
-		t,
-		[]string{"SANDRONE_URL=" + server.URL},
-		nil,
-		"PUT",
-		"/v1/settings",
-		bodyPath,
-	)
-
-	require.NoError(t, err)
-	require.Empty(t, stdout)
-	require.Empty(t, stderr)
-	require.Equal(t, "application/json", gotContentType)
-	require.JSONEq(t, `{"enabled":false}`, gotBody)
+	for _, method := range []string{http.MethodPut, http.MethodPatch} {
+		stdout, stderr, err := runSandroneAPIScript(t, []string{"SANDRONE_URL=" + server.URL}, nil, method, "/resource", bodyPath)
+		require.NoError(t, err)
+		require.Empty(t, stdout)
+		require.Empty(t, stderr)
+		got := <-observed
+		require.Equal(t, method, got.method)
+		require.Equal(t, "application/json", got.contentType)
+		require.JSONEq(t, `{"enabled":false}`, got.body)
+	}
 }
 
 func TestSandroneAPIScriptRejectsInvalidInputs(t *testing.T) {
@@ -165,7 +161,7 @@ func TestSandroneAPIScriptRejectsInvalidInputs(t *testing.T) {
 		{name: "query before authority", env: []string{"SANDRONE_URL=http://?base"}, args: []string{"GET", "/v1/status"}, wantDiagnostic: "SANDRONE_URL must be an absolute HTTP(S) URL"},
 		{name: "fragment before authority", env: []string{"SANDRONE_URL=http://#base"}, args: []string{"GET", "/v1/status"}, wantDiagnostic: "SANDRONE_URL must be an absolute HTTP(S) URL"},
 		{name: "relative path", env: []string{"SANDRONE_URL=http://example.com"}, args: []string{"GET", "v1/status"}, wantDiagnostic: "PATH must begin with /"},
-		{name: "unsupported method", env: []string{"SANDRONE_URL=http://example.com"}, args: []string{"PATCH", "/v1/status"}, wantDiagnostic: "unsupported HTTP method"},
+		{name: "unsupported method", env: []string{"SANDRONE_URL=http://example.com"}, args: []string{"TRACE", "/v1/status"}, wantDiagnostic: "unsupported HTTP method"},
 		{name: "URL carriage return", env: []string{"SANDRONE_URL=http://example.com\rspoofed"}, args: []string{"GET", "/v1/status"}, wantDiagnostic: "SANDRONE_URL must not contain CR or LF"},
 		{name: "URL line feed", env: []string{"SANDRONE_URL=http://example.com\nspoofed"}, args: []string{"GET", "/v1/status"}, wantDiagnostic: "SANDRONE_URL must not contain CR or LF"},
 		{name: "token carriage return", env: []string{"SANDRONE_URL=http://example.com", "SANDRONE_TOKEN=secret\rspoofed"}, args: []string{"GET", "/v1/status"}, wantDiagnostic: "SANDRONE_TOKEN must not contain CR or LF"},

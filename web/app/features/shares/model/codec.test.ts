@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { shareFromCreateResponse, sharesFromShareList } from "./codec";
+import { createTranslator } from "~/shared/i18n/context";
+
+import { decodeShareLinkArgs, shareFromCreateResponse, sharesFromShareList } from "./codec";
+import { formatLinkArgs, parseLinkArgs } from "./parse-link-args";
 
 describe("share model codec", () => {
+  it("preserves stored arguments that contain extra delimiters when editing", () => {
+    const args = { "custom=key": " first\r\nsecond=✓ ", empty: "" };
+    expect(decodeShareLinkArgs({ share: { id: "s1", link_args: args } })).toEqual(args);
+    expect(parseLinkArgs(formatLinkArgs(args), createTranslator("en-US"))).toEqual(args);
+    expect(decodeShareLinkArgs({ share: { id: "s1" } })).toEqual({});
+    expect(() => decodeShareLinkArgs({ share: { id: "s1", link_args: { value: false } } })).toThrow();
+  });
+
   it("maps a create response to the canonical default URL", () => {
     expect(shareFromCreateResponse({ share: {
       id: "sh_new",
@@ -12,8 +23,10 @@ describe("share model codec", () => {
       target_format: "mihomo-proxies",
       public_filename: "mobile.yaml",
       format_filenames: { "mihomo-proxies": "mobile.yaml" },
+      link_args: { enabled: "0", label: "a&b=c" },
     } }, "https://public.example/base/")).toEqual(expect.objectContaining({
       id: "sh_new",
+      linkArgs: { enabled: "0", label: "a&b=c" },
       publicUrl: "https://public.example/base/s/sh_new/mobile.yaml?format=mihomo-proxies",
     }));
   });
@@ -35,6 +48,7 @@ describe("share model codec", () => {
         target_kind: "file",
         target_name: "default.yaml",
         public_filename: "shadowrocket.conf",
+        link_args: { empty: "", ["__proto__"]: "literal" },
         created_at: "2026-07-01T01:02:03Z",
         updated_at: "2026-07-02T04:05:06Z",
       },
@@ -57,6 +71,7 @@ describe("share model codec", () => {
       expect.objectContaining({
         id: "sh_123",
         targetKind: "file",
+        linkArgs: { empty: "", ["__proto__"]: "literal" },
         createdAt: "2026-07-01T01:02:03Z",
         updatedAt: "2026-07-02T04:05:06Z",
         status: "valid",
@@ -101,6 +116,7 @@ describe("share model codec", () => {
 
     expect(share.publicUrl).toBe("https://example.com/s/legacy?format=uri-list");
     expect(share.formatFilenames).toEqual({});
+    expect(share.linkArgs).toBeUndefined();
   });
 
   it("derives share status from valid time range", () => {

@@ -11,12 +11,15 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 
 import type { CopyShareResult } from "~/features/shares/data/create-share-actions";
-import { shareCopyFormats } from "~/features/shares/model/share-formats";
+import { shareCopyFormats, shareUrlWithArgs } from "~/features/shares/model/share-formats";
 import type { ShareItem, ShareTarget } from "~/features/shares/model/types";
 import { useI18n } from "~/shared/i18n/context";
 import { AppDialog } from "~/shared/ui/dialogs";
 import { QrCodePanel } from "~/shared/ui/qr-code";
 import { hasSelectionWithin, selectContents } from "~/shared/ui/text-transfer";
+
+import { ShareLinkArgsField } from "./share-link-args-field";
+import { ShareLinkOptions } from "./share-link-options";
 
 interface ShareDialogProps {
   target: ShareTarget;
@@ -29,6 +32,7 @@ export function ShareDialog({ target, onClose, onCopy, onSubmit }: ShareDialogPr
   const { t } = useI18n();
   const [error, setError] = useState("");
   const [result, setResult] = useState<ShareItem | null>(null);
+  const [omittedArgs, setOmittedArgs] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const publicUrlElement = useRef<HTMLElement | null>(null);
 
@@ -46,15 +50,11 @@ export function ShareDialog({ target, onClose, onCopy, onSubmit }: ShareDialogPr
     }
   }
 
-  async function copyResult() {
-    if (result && !(await onCopy(result)).copied) {
-      selectContents(publicUrlElement.current);
-    }
-  }
-
   if (result) {
+    const url = shareUrlWithArgs(result.publicUrl, result.linkArgs, omittedArgs);
     return (
       <AppDialog title={t("messages.shareCreated")} onClose={onClose}>
+        <ShareLinkOptions args={result.linkArgs} omitted={omittedArgs} onChange={setOmittedArgs} />
         <Typography
           className="block cursor-text break-words select-text"
           component="code"
@@ -65,14 +65,16 @@ export function ShareDialog({ target, onClose, onCopy, onSubmit }: ShareDialogPr
             }
           }}
         >
-          {result.publicUrl}
+          {url}
         </Typography>
         <div className="mt-5 grid gap-3">
-          <QrCodePanel label={t("shares.qrcode.label", { name: result.title })} value={result.publicUrl} />
+          <QrCodePanel label={t("shares.qrcode.label", { name: result.title })} value={url} />
         </div>
         <DialogActions className="px-0 pb-0">
           <Button type="button" onClick={onClose}>{t("share.result.done")}</Button>
-          <Button type="button" variant="contained" onClick={() => { void copyResult(); }}>
+          <Button type="button" variant="contained" onClick={async () => {
+            if (!(await onCopy({ ...result, publicUrl: url })).copied) selectContents(publicUrlElement.current);
+          }}>
             {t("shares.actions.copy")}
           </Button>
         </DialogActions>
@@ -133,6 +135,7 @@ function ShareFields({ target }: { target: ShareTarget }) {
           <FormHelperText id="share-target-format-helper">{t("share.field.targetFormatHelper")}</FormHelperText>
         </FormControl>
       ) : null}
+      <ShareLinkArgsField />
       <TextField fullWidth multiline label={t("share.ageRecipient")} minRows={2} name="age_recipient" placeholder="age1..." />
       <div className="grid gap-2">
         <Typography component="div" variant="subtitle2">{t("share.duration.label")}</Typography>

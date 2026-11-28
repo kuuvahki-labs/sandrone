@@ -14,6 +14,16 @@ import (
 
 func applyExampleFileScript(t *testing.T, filename, kind, content string, args map[string]any) domain.FileProcessOutput {
 	t.Helper()
+	proc := buildExampleFileScript(t, filename, args)
+	out, err := proc.ApplyFile(t.Context(), domain.FileProcessInput{
+		File: domain.FileDocument{Kind: kind, Content: []byte(content)},
+	})
+	require.NoError(t, err)
+	return out
+}
+
+func buildExampleFileScript(t *testing.T, filename string, args map[string]any) domain.FileProcessor {
+	t.Helper()
 	registry := processor.NewRegistry()
 	registerScript(registry)
 	proc, err := registry.BuildFile(domain.ProcessorSpec{
@@ -25,12 +35,36 @@ func applyExampleFileScript(t *testing.T, filename, kind, content string, args m
 		}),
 	})
 	require.NoError(t, err)
+	return proc
+}
 
-	out, err := proc.ApplyFile(t.Context(), domain.FileProcessInput{
-		File: domain.FileDocument{Kind: kind, Content: []byte(content)},
-	})
-	require.NoError(t, err)
-	return out
+func TestExampleChainProxyAndFilterGroupRequestSwitches(t *testing.T) {
+	for _, tc := range []struct{ filename, key string }{
+		{"chain-proxy.js", "chain_proxy"},
+		{"subscription-filter-group.js", "filter_group"},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			input := domain.FileProcessInput{
+				File:    domain.FileDocument{Kind: "static", Content: []byte("  unchanged\n")},
+				Request: domain.RequestInfo{Args: map[string]string{tc.key: "0"}},
+			}
+			proc := buildExampleFileScript(t, tc.filename, map[string]any{tc.key: "1"})
+			out, err := proc.ApplyFile(t.Context(), input)
+			require.NoError(t, err)
+			require.Equal(t, input.File.Content, out.File.Content)
+			require.Empty(t, out.Warnings)
+
+			input.Request.Args[tc.key] = "1"
+			proc = buildExampleFileScript(t, tc.filename, map[string]any{tc.key: "0"})
+			_, err = proc.ApplyFile(t.Context(), input)
+			require.Error(t, err, "an enabled script must validate the unsupported file kind")
+
+			input.Request.Args = nil
+			proc = buildExampleFileScript(t, tc.filename, map[string]any{tc.key: 0})
+			_, err = proc.ApplyFile(t.Context(), input)
+			require.Error(t, err, "only the string zero disables the script")
+		})
+	}
 }
 
 func TestExampleMihomoChainProxyRewritesFinalFile(t *testing.T) {

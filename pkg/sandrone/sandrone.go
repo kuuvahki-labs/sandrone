@@ -315,6 +315,10 @@ func (e *Engine) GetShare(ctx context.Context, id string) (*Share, error) {
 	return e.service.GetShare(ctx, id)
 }
 
+func (e *Engine) UpdateShareLinkArgs(ctx context.Context, id string, args map[string]string) (*Share, error) {
+	return e.service.UpdateShareLinkArgs(ctx, id, args)
+}
+
 func (e *Engine) DeleteShare(ctx context.Context, id string) error {
 	return e.service.DeleteShare(ctx, id)
 }

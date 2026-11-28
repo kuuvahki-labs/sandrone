@@ -14,6 +14,7 @@ type Share struct {
 	ValidFrom    time.Time         `json:"valid_from,omitzero" yaml:"valid_from,omitempty"`
 	ValidUntil   time.Time         `json:"valid_until,omitzero" yaml:"valid_until,omitempty"`
 	AgeRecipient string            `json:"age_recipient,omitempty" yaml:"age_recipient,omitempty"`
+	LinkArgs     map[string]string `json:"link_args,omitempty" yaml:"link_args,omitempty"`
 	Meta         map[string]string `json:"meta,omitempty" yaml:"meta,omitempty"`
 }
 
@@ -27,6 +28,7 @@ type ShareCreateRequest struct {
 	ValidFrom    time.Time         `json:"valid_from,omitzero" yaml:"valid_from,omitempty"`
 	ValidUntil   time.Time         `json:"valid_until,omitzero" yaml:"valid_until,omitempty"`
 	AgeRecipient string            `json:"age_recipient,omitempty" yaml:"age_recipient,omitempty"`
+	LinkArgs     map[string]string `json:"link_args,omitempty" yaml:"link_args,omitempty"`
 	Meta         map[string]string `json:"meta,omitempty" yaml:"meta,omitempty"`
 }
 

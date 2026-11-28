@@ -22,6 +22,7 @@ HTTP 调用格式为 `scripts/sandrone-api.sh METHOD PATH [BODY_FILE|-]`。JSON 
 | 读取 FileSpec | `GET /v1/files/{name}?mode=spec` | `sandrone://files/{name}` |
 | 保存 FileSpec | `POST /v1/files` | `sandrone_put_file` |
 | render 文件 | `GET /v1/files/{name}?response=json` | `sandrone_get_file` |
+| 编辑分享链接的候选参数 | `PATCH /v1/shares/{id}`，正文如 `{"link_args":{"profile":"travel"}}` | 仅 HTTP |
 | 删除资源 | 对应资源的 `DELETE` 端点 | `sandrone_delete_subscription` / `sandrone_delete_file` |
 
 保存操作会覆盖同名完整定义；编辑时保留无关字段和 processor 顺序。按名称执行

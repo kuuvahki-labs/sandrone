@@ -24,6 +24,13 @@ Share 把一个现有文件或订阅暴露为公开、只读、按请求实时�
 
 返回一个 share 的管理信息，成功返回 `200`。
 
+### `PATCH /v1/shares/:id`
+
+用 `{"link_args":{"profile":"travel"}}` 替换已有分享的链接候选参数。
+此接口只接受 `link_args` 对象，`{"link_args":{}}` 清空候选项。
+成功返回 `200` 和与单项读取相同的 `{"share": ...}`，并更新 `updated_at`。
+分享不存在时返回 `404`。
+
 ### `DELETE /v1/shares/:id`
 
 物理删除 share，成功返回 `200`。删除 share 不删除其目标资源。
@@ -46,6 +53,9 @@ Share 把一个现有文件或订阅暴露为公开、只读、按请求实时�
   "target_kind": "subscription",
   "target_name": "default",
   "target_format": "mihomo-proxies",
+  "link_args": {
+    "profile": "travel"
+  },
   "meta": {
     "description": "mobile clients"
   }
@@ -65,6 +75,7 @@ Share 把一个现有文件或订阅暴露为公开、只读、按请求实时�
 | `valid_from` | 可选 RFC 3339 时间，闭区间起点 |
 | `valid_until` | 可选 RFC 3339 时间，开区间终点 |
 | `age_recipient` | 可选，只接受一个 age X25519 recipient 公钥 |
+| `link_args` | 可选字符串键值表，保存生成分享链接时可勾选的参数。键填原始参数名（如 `profile`），必须非空且无首尾空白。值按原文保存，允许空字符串。 |
 | `meta` | 可选字符串 map，随管理响应返回 |
 
 `valid_from` 和 `valid_until` 同时存在时，前者必须早于后者。`id`、`name` 和
@@ -78,6 +89,16 @@ GET /s/mobile?format=sing-box-outbounds
 GET /s/mobile/mobile.json?format=sing-box-outbounds
 GET /s/mobile?arg.profile=travel
 ```
+
+创建分享时可逐行填写 `参数名=值`；已有分享可在详情里点「编辑参数」修改。
+参数默认全部勾选。取消勾选会同步从显示的链接、复制结果和二维码中移除该参数，
+已保存的候选项仍可重新勾选。例如勾选 `chain_proxy=0` 会跳过链式代理脚本，
+取消该项则沿用处理器自身的设置。
+
+Web 为勾选的参数名添加 `arg.` 前缀，并对名称和值做 URL 编码。公开渲染只使用
+当前 URL 的查询参数。上例中，访问 `/s/mobile` 会使用处理链本身的配置，
+访问 `/s/mobile?arg.profile=travel` 才会向处理链传入 `profile=travel`。
+用相同 `id` 覆盖分享时，省略 `link_args` 或提交空对象可以清空已保存的候选参数。
 
 对订阅 share，`format` 覆盖保存的 `target_format`，可用值为：
 
@@ -109,6 +130,9 @@ file-stage processor 中消费它们，订阅 share 可在订阅的 node-stage p
     "target_kind": "subscription",
     "target_name": "default",
     "target_format": "mihomo-proxies",
+    "link_args": {
+      "profile": "travel"
+    },
     "public_filename": "mobile.yaml",
     "format_filenames": {
       "base64": "mobile.txt",

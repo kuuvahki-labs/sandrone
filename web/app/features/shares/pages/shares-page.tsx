@@ -11,9 +11,9 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 
 import { ManualCopyDialog } from "~/features/shares/components/manual-copy-dialog";
-import { ShareDetailsDialog } from "~/features/shares/components/share-details-dialog";
+import { ShareDetailsDialog, type ShareLinkArgsEditor } from "~/features/shares/components/share-details-dialog";
 import type { CopyShareResult } from "~/features/shares/data/create-share-actions";
-import { type ShareCopyFormat, shareCopyFormats } from "~/features/shares/model/share-formats";
+import { type ShareCopyFormat, shareCopyFormats, shareUrlWithArgs } from "~/features/shares/model/share-formats";
 import type { ShareItem } from "~/features/shares/model/types";
 import { type Translator, useI18n } from "~/shared/i18n/context";
 import { EmptyState } from "~/shared/ui/feedback";
@@ -26,6 +26,7 @@ import { hasSelectionWithin, selectContents } from "~/shared/ui/text-transfer";
 
 export interface SharesPageProps {
   items: ShareItem[];
+  linkArgsEditor?: ShareLinkArgsEditor;
   loaded?: boolean;
   onCopy: (item: ShareItem, format?: ShareCopyFormat) => Promise<CopyShareResult>;
   onCopyUrl: (url: string) => Promise<CopyShareResult>;
@@ -33,12 +34,18 @@ export interface SharesPageProps {
   onGenerateConvertLink: () => void;
 }
 
-export function SharesPage({ items, loaded = true, onCopy, onCopyUrl, onDelete, onGenerateConvertLink }: SharesPageProps) {
+export function SharesPage({ items, linkArgsEditor, loaded = true, onCopy, onCopyUrl, onDelete, onGenerateConvertLink }: SharesPageProps) {
   const { t } = useI18n();
   const [manualCopyUrl, setManualCopyUrl] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [queryFocused, setQueryFocused] = useState(false);
-  const [selectedShare, setSelectedShare] = useState<ShareItem | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [omittedById, setOmittedById] = useState<ReadonlyMap<string, string[]>>(() => new Map());
+  const links = useMemo(() => items.map((item) => ({
+    ...item,
+    publicUrl: shareUrlWithArgs(item.publicUrl, item.linkArgs, omittedById.get(item.id)),
+  })), [items, omittedById]);
+  const selectedShare = links.find((item) => item.id === selectedId);
   const [statusFilter, setStatusFilter] = useState<ShareStatusFilter>("all");
   const [targetFilter, setTargetFilter] = useState<ShareTargetFilter>("all");
   const validCount = items.filter((item) => item.status === "valid").length;
@@ -47,7 +54,7 @@ export function SharesPage({ items, loaded = true, onCopy, onCopyUrl, onDelete, 
   const fileCount = items.filter((item) => item.targetKind === "file").length;
   const filteredItems = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    return items.filter((item) => {
+    return links.filter((item) => {
       if (!shareMatchesStatusFilter(item, statusFilter)) return false;
       if (targetFilter !== "all" && item.targetKind !== targetFilter) return false;
       if (!normalized) return true;
@@ -61,7 +68,7 @@ export function SharesPage({ items, loaded = true, onCopy, onCopyUrl, onDelete, 
         item.targetKind ? t(`shares.details.targetKind.${item.targetKind}`) : "",
       ].some((value) => String(value ?? "").toLowerCase().includes(normalized));
     });
-  }, [items, query, statusFilter, t, targetFilter]);
+  }, [links, query, statusFilter, t, targetFilter]);
   return (
     <section className="grid gap-6">
       <PageHeader
@@ -173,7 +180,7 @@ export function SharesPage({ items, loaded = true, onCopy, onCopyUrl, onDelete, 
               primaryLabel={t("shares.actions.viewDetails")}
               subtitle={item.targetKind === "subscription" && item.targetFormat ? `${item.targetName} · ${item.targetFormat}` : item.targetName}
               title={item.title}
-              onPrimaryAction={() => setSelectedShare(item)}
+              onPrimaryAction={() => setSelectedId(item.id)}
             />
           ))}
         </List>
@@ -182,8 +189,12 @@ export function SharesPage({ items, loaded = true, onCopy, onCopyUrl, onDelete, 
       ) : null}
       {selectedShare ? (
         <ShareDetailsDialog
+          key={selectedShare.id}
+          editor={linkArgsEditor}
           item={selectedShare}
-          onClose={() => setSelectedShare(null)}
+          omitted={omittedById.get(selectedShare.id) ?? []}
+          onChangeOmitted={(keys) => setOmittedById((current) => new Map(current).set(selectedShare.id, keys))}
+          onClose={() => setSelectedId(null)}
           onCopy={() => onCopy(selectedShare)}
         />
       ) : null}

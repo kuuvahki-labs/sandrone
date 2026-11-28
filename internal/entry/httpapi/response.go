@@ -51,7 +51,7 @@ func reportWarnings(report domain.Report) []domain.Warning {
 	return report.Warnings
 }
 
-func decodeJSON[T any](w http.ResponseWriter, r *http.Request, out *T) bool {
+func decodeJSON[T any](w http.ResponseWriter, r *http.Request, out *T, options ...json.Options) bool {
 	defer func() { _ = r.Body.Close() }()
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<20))
 	if err != nil {
@@ -62,7 +62,7 @@ func decodeJSON[T any](w http.ResponseWriter, r *http.Request, out *T) bool {
 		writeError(w, domain.NewError(domain.CodeInvalidArgument, "request body is required"), http.StatusBadRequest)
 		return false
 	}
-	if err := json.Unmarshal(body, out); err != nil {
+	if err := json.Unmarshal(body, out, options...); err != nil {
 		writeError(w, domain.WrapError(domain.CodeInvalidArgument, "invalid JSON body", err), http.StatusBadRequest)
 		return false
 	}

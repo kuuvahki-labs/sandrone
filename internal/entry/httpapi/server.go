@@ -206,6 +206,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /v1/shares", s.listShares)
 	s.mux.HandleFunc("POST /v1/shares", s.createShare)
 	s.mux.HandleFunc("GET /v1/shares/", s.getShare)
+	s.mux.HandleFunc("PATCH /v1/shares/", s.updateShareLinkArgs)
 	s.mux.HandleFunc("DELETE /v1/shares/", s.deleteShare)
 	s.mux.HandleFunc("GET /s/", s.publicShare)
 	if s.mcpHandler != nil {

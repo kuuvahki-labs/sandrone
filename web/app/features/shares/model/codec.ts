@@ -18,6 +18,17 @@ export function sharesFromShareList(list: unknown, publicBaseUrl = ""): ShareIte
     .filter((item): item is ShareItem => item !== null);
 }
 
+export function decodeShareLinkArgs(response: unknown): Record<string, string> {
+  const share = asRecord(asRecord(response).share);
+  if (!stringField(share.id)) throw new Error("Invalid share detail response");
+  const args = share.link_args;
+  if (args === undefined || args === null) return {};
+  if (typeof args !== "object" || Array.isArray(args) || Object.values(args).some((value) => typeof value !== "string")) {
+    throw new Error("Invalid share link parameters");
+  }
+  return stringMapField(args);
+}
+
 function shareItemFromRecord(item: Record<string, unknown>, publicBaseUrl: string): ShareItem | null {
   const base = publicBaseUrl.trim().replace(/\/+$/, "");
   const id = stringField(item.id);
@@ -46,6 +57,7 @@ function shareItemFromRecord(item: Record<string, unknown>, publicBaseUrl: strin
     validFrom,
     validUntil,
     ageRecipient,
+    linkArgs: item.link_args ? stringMapField(item.link_args) : undefined,
     createdAt,
     updatedAt,
     status: shareStatus(validFrom, validUntil),
@@ -75,9 +87,6 @@ function shareStatus(
 }
 
 function stringMapField(value: unknown): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const [key, item] of Object.entries(asRecord(value))) {
-    if (typeof item === "string") result[key] = item;
-  }
-  return result;
+  return Object.fromEntries(Object.entries(asRecord(value))
+    .filter((entry): entry is [string, string] => typeof entry[1] === "string"));
 }

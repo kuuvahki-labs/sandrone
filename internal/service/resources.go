@@ -169,6 +169,9 @@ func (s *Service) CreateShare(ctx context.Context, req domain.ShareCreateRequest
 	if err := validateShareTimeRange(req.ValidFrom, req.ValidUntil); err != nil {
 		return nil, err
 	}
+	if err := validateShareLinkArgs(req.LinkArgs); err != nil {
+		return nil, err
+	}
 	ageRecipient := strings.TrimSpace(req.AgeRecipient)
 	if ageRecipient != "" {
 		if _, err := age.ParseX25519Recipient(ageRecipient); err != nil {
@@ -200,6 +203,7 @@ func (s *Service) CreateShare(ctx context.Context, req domain.ShareCreateRequest
 		ValidFrom:    req.ValidFrom.UTC(),
 		ValidUntil:   req.ValidUntil.UTC(),
 		AgeRecipient: ageRecipient,
+		LinkArgs:     cloneStringMap(req.LinkArgs),
 		Meta:         cloneStringMap(req.Meta),
 	}
 	if err := s.metaStore.PutShare(ctx, share); err != nil {
@@ -248,6 +252,33 @@ func (s *Service) GetShare(ctx context.Context, id string) (*domain.Share, error
 	if err != nil {
 		return nil, err
 	}
+	return &share, nil
+}
+
+func validateShareLinkArgs(args map[string]string) error {
+	for name := range args {
+		if name == "" || strings.TrimSpace(name) != name {
+			return domain.NewError(domain.CodeInvalidArgument, "share link_args keys must be non-empty without surrounding whitespace")
+		}
+	}
+	return nil
+}
+
+func (s *Service) UpdateShareLinkArgs(ctx context.Context, id string, args map[string]string) (*domain.Share, error) {
+	if s.metaStore == nil {
+		return nil, storeUnavailable()
+	}
+	if args == nil {
+		return nil, domain.NewError(domain.CodeInvalidArgument, "link_args object is required")
+	}
+	if err := validateShareLinkArgs(args); err != nil {
+		return nil, err
+	}
+	share, err := s.metaStore.UpdateShareLinkArgs(ctx, id, cloneStringMap(args), s.now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	s.logResource(ctx, "update", "share", id)
 	return &share, nil
 }
 

@@ -3,9 +3,11 @@ package service_test
 import (
 	"context"
 	"encoding/json/v2"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -371,6 +373,7 @@ func TestServiceExampleScriptTailscaleNativeSingBoxGeneratesFullFile(t *testing.
 	}, dns["rules"])
 	inbounds := requireAnySlice(t, doc["inbounds"])
 	require.Equal(t, []any{"192.0.2.0/24"}, requireStringMap(t, inbounds[0])["route_exclude_address"])
+	require.NotContains(t, requireStringMap(t, inbounds[0]), "route_address")
 	route := requireStringMap(t, doc["route"])
 	require.Equal(t, "LockedRouteFinal", route["final"])
 	require.Equal(t, []any{
@@ -408,6 +411,175 @@ func TestServiceExampleScriptTailscaleNativeSingBoxRejectsCoexistenceRules(t *te
 	require.Error(t, err)
 	require.True(t, domain.IsCode(err, domain.CodeScriptRuntime), "got %v", err)
 	require.Contains(t, err.Error(), "sing-box requires removing the Tailscale coexistence processor first")
+}
+
+func TestServiceExampleScriptTailscaleNativeSingBoxSubnets(t *testing.T) {
+	script := exampleScriptRaw(t, "tailscale-native.js")
+	svc := service.New(service.WithFS(afero.NewMemMapFs()))
+	render := func(t *testing.T, subnets any, repeat bool, included ...string) (*domain.FileResult, error) {
+		t.Helper()
+		processor := tailscaleNativeExampleProcessor(t, script)
+		processor.Params["args"] = raw(t, map[string]any{"tailscale": "1", "subnets": subnets})
+		tun := map[string]any{
+			"type": "tun", "tag": "tun-in", "auto_route": true,
+			"route_exclude_address": []string{"192.168.0.0/16", "fd00::/8"},
+		}
+		if len(included) > 0 {
+			tun["route_address"] = included
+		}
+		spec := domain.FileSpec{
+			Name: "subnets.json",
+			Kind: domain.FileKindSingBox,
+			Source: domain.FileSource{Type: "inline", Content: string(raw(t, map[string]any{
+				"inbounds": []any{tun},
+				"route": map[string]any{"rules": []map[string]any{
+					{"clash_mode": "global", "outbound": "proxy"},
+				}},
+			}))},
+			Config: &domain.FileConfig{Settings: completeTypedSettings(t, map[string]any{
+				"rules": []map[string]any{{"ip_is_private": true, "outbound": "direct"}},
+			})},
+			Processors: []domain.ProcessorSpec{processor},
+		}
+		if repeat {
+			spec.Processors = append(spec.Processors, processor)
+		}
+		return svc.GetFile(t.Context(), domain.FileRequest{Spec: &spec})
+	}
+
+	t.Run("dual stack", func(t *testing.T) {
+		targets := []string{"192.168.8.0/24", "192.168.1.8/32", "fd12::1/128"}
+		included := []string{"198.51.100.0/24", "2001:db8:1::/64"}
+		first, err := render(t, targets, false, included...)
+		require.NoError(t, err)
+		repeated, err := render(t, targets, true, included...)
+		require.NoError(t, err)
+		require.JSONEq(t, string(first.Content), string(repeated.Content))
+
+		var doc struct {
+			Endpoints []struct {
+				Tag          string `json:"tag"`
+				AcceptRoutes bool   `json:"accept_routes"`
+			} `json:"endpoints"`
+			Inbounds []struct {
+				Included []netip.Prefix `json:"route_address"`
+				Excluded []netip.Prefix `json:"route_exclude_address"`
+			} `json:"inbounds"`
+			Route struct {
+				Rules []struct {
+					Outbound  string   `json:"outbound"`
+					CIDRs     []string `json:"ip_cidr"`
+					ClashMode string   `json:"clash_mode"`
+					Private   bool     `json:"ip_is_private"`
+				} `json:"rules"`
+			} `json:"route"`
+		}
+		require.NoError(t, json.Unmarshal(first.Content, &doc))
+		require.Len(t, doc.Endpoints, 1)
+		require.Equal(t, "ts-ep", doc.Endpoints[0].Tag)
+		require.True(t, doc.Endpoints[0].AcceptRoutes)
+		var routed []string
+		for _, rule := range doc.Route.Rules {
+			if rule.ClashMode != "" || rule.Private {
+				require.ElementsMatch(t, targets, routed, "target routes must precede generic policies")
+			}
+			if rule.Outbound == "ts-ep" {
+				routed = append(routed, rule.CIDRs...)
+			}
+		}
+		require.ElementsMatch(t, targets, routed)
+		require.Len(t, doc.Inbounds, 1)
+		tun := doc.Inbounds[0]
+		contains := func(prefixes []netip.Prefix, address string) bool {
+			addr := netip.MustParseAddr(address)
+			return slices.ContainsFunc(prefixes, func(prefix netip.Prefix) bool { return prefix.Contains(addr) })
+		}
+		for _, address := range []string{"192.168.8.0", "192.168.8.255", "192.168.1.8", "fd12::1"} {
+			require.True(t, contains(tun.Included, address), "include %s", address)
+			require.False(t, contains(tun.Excluded, address), "unexclude %s", address)
+		}
+		for _, address := range []string{"192.168.7.255", "192.168.9.0", "192.168.1.7", "192.168.1.9", "fd12::", "fd12::2"} {
+			require.True(t, contains(tun.Excluded, address), "preserve exclusion for %s", address)
+		}
+		require.True(t, contains(tun.Included, "198.51.100.1"))
+		require.True(t, contains(tun.Included, "2001:db8:1::1"))
+		require.False(t, contains(tun.Included, "203.0.113.1"))
+	})
+
+	t.Run("single CIDR", func(t *testing.T) {
+		scalar, err := render(t, "192.168.8.0/24", false)
+		require.NoError(t, err)
+		array, err := render(t, []string{"192.168.8.0/24"}, false)
+		require.NoError(t, err)
+		require.JSONEq(t, string(array.Content), string(scalar.Content))
+		doc := decodeSingBoxCommunityPresetResult(t, scalar.Content)
+		tun := requireStringMapWithField(t, requireAnySlice(t, doc["inbounds"]), "tag", "tun-in")
+		require.ElementsMatch(t, []any{"0.0.0.0/0", "192.168.8.0/24"}, tun["route_address"])
+	})
+
+	t.Run("invalid CIDR or type", func(t *testing.T) {
+		for _, subnets := range []any{"192.168.8.0/33", []string{"192.168.8.0/24", "fd12::/129"}, 8} {
+			result, err := render(t, subnets, false)
+			require.True(t, domain.IsCode(err, domain.CodeScriptRuntime), "subnets=%v: %v", subnets, err)
+			require.Nil(t, result)
+		}
+	})
+}
+
+func TestServiceExampleScriptTailscaleNativeSwitch(t *testing.T) {
+	svc := service.New(service.WithFS(afero.NewMemMapFs()))
+	script := exampleScriptRaw(t, "tailscale-native.js")
+	base := domain.FileSpec{
+		Name:   "tailscale-switch.json",
+		Kind:   domain.FileKindSingBox,
+		Source: domain.FileSource{Type: "inline", Content: `{"inbounds":[{"type":"tun","tag":"tun-in","auto_route":true}]}`},
+		Config: &domain.FileConfig{Settings: completeTypedSettings(t, map[string]any{
+			"rules": []map[string]any{{"ip_is_private": true, "outbound": "direct"}},
+		})},
+	}
+	original, err := svc.GetFile(t.Context(), domain.FileRequest{Spec: &base})
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		name    string
+		saved   any
+		request string
+		enabled bool
+	}{
+		{name: "missing"},
+		{name: "string zero", saved: "0"},
+		{name: "numeric one", saved: 1},
+		{name: "request enables", saved: "0", request: "1", enabled: true},
+		{name: "request disables", saved: "1", request: "0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			args := map[string]any{"subnets": "192.168.8.0/24"}
+			if tc.saved != nil {
+				args["tailscale"] = tc.saved
+			}
+			if !tc.enabled {
+				args["subnets"] = "invalid CIDR"
+				args["auth_key"] = 42
+			}
+			processor := tailscaleNativeExampleProcessor(t, script)
+			processor.Params["args"] = raw(t, args)
+			spec := base
+			spec.Processors = []domain.ProcessorSpec{processor}
+			req := domain.FileRequest{Spec: &spec}
+			if tc.request != "" {
+				req.Request.Args = map[string]string{"tailscale": tc.request}
+			}
+			result, err := svc.GetFile(t.Context(), req)
+			require.NoError(t, err)
+			if !tc.enabled {
+				require.JSONEq(t, string(original.Content), string(result.Content))
+				return
+			}
+			doc := decodeSingBoxCommunityPresetResult(t, result.Content)
+			endpoint := requireStringMapWithField(t, requireAnySlice(t, doc["endpoints"]), "tag", "ts-ep")
+			require.Equal(t, true, endpoint["accept_routes"])
+		})
+	}
 }
 
 func TestServiceCommunityPresetSingBoxTailscaleExternalGeneratesDistinctFullFile(t *testing.T) {
@@ -945,7 +1117,7 @@ func tailscaleNativeExampleProcessor(t *testing.T, script string, authKeys ...st
 		Stage: domain.StageFile,
 		Params: params(t, map[string]any{
 			"source": inlineScriptSource(script),
-			"args":   map[string]any{"auth_key": authKey},
+			"args":   map[string]any{"tailscale": "1", "auth_key": authKey},
 		}),
 	}
 }

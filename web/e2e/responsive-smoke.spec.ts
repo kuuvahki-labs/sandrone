@@ -253,6 +253,82 @@ const routes = [
   { project: "desktop", path: "/subscriptions/new?type=local", heading: "新建订阅", content: "内容", focus: true },
 ];
 
+test("share details apply the selected arguments to the link, clipboard and QR code", async ({ page, context }, testInfo) => {
+  const share = {
+    id: "sh_network", name: "网络订阅", target_kind: "subscription",
+    target_name: "provider", target_format: "base64", public_filename: "provider.txt",
+  };
+  let savedArgs: Record<string, string> = { tailscale: "1", chain_proxy: "0" };
+  let editableArgs: Record<string, string> = { ...savedArgs, filter_group: "1" };
+  let patch: unknown;
+  await page.route("**/v1/shares", (route) => route.fulfill({ json: { shares: [{ ...share, link_args: savedArgs }] } }));
+  await page.route("**/v1/shares/sh_network", async (route) => {
+    if (route.request().method() === "PATCH") {
+      const body = route.request().postDataJSON() as { link_args: Record<string, string> };
+      patch = body;
+      savedArgs = body.link_args;
+      editableArgs = savedArgs;
+    }
+    await route.fulfill({ json: { share: { ...share, link_args: editableArgs } } });
+  });
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const issues: string[] = [];
+  page.on("pageerror", (error) => issues.push(error.message));
+  page.on("console", (message) => {
+    if (["error", "warning"].includes(message.type())) issues.push(message.text());
+  });
+  await page.goto("/shares");
+  await expect(page).toHaveTitle("Sandrone");
+  await expect(page.getByRole("heading", { name: "分享", exact: true })).toBeVisible();
+  await expect(page.locator("vite-error-overlay")).toHaveCount(0);
+  const openDetails = page.getByRole("button", { name: "查看详情：网络订阅" });
+  await openDetails.click();
+  const dialog = page.getByRole("dialog", { name: "分享详情" });
+  const link = dialog.getByText(/^https:\/\/example\.com\/s\//);
+  const qr = dialog.getByRole("img", { name: "网络订阅 的分享链接二维码" });
+  const tailscale = dialog.getByRole("checkbox", { name: "tailscale=1" });
+  const chain = dialog.getByRole("checkbox", { name: "chain_proxy=0" });
+  await expect(tailscale).toBeChecked();
+  await expect(chain).toBeChecked();
+  await expect(qr).toBeVisible();
+  const initialUrl = new URL(await link.innerText());
+  expect(initialUrl.pathname).toBe("/s/sh_network/provider.txt");
+  expect(Object.fromEntries(initialUrl.searchParams)).toEqual({
+    format: "base64", "arg.tailscale": "1", "arg.chain_proxy": "0",
+  });
+  const initialQR = await qr.innerHTML();
+
+  await chain.uncheck();
+  const selectedUrl = new URL(initialUrl);
+  selectedUrl.searchParams.delete("arg.chain_proxy");
+  await expect(link).toHaveText(selectedUrl.href);
+  await expect.poll(() => qr.innerHTML()).not.toBe(initialQR);
+  await dialog.getByRole("button", { name: "复制链接" }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selectedUrl.href);
+  await page.screenshot({ path: testInfo.outputPath("share-link-parameters.png") });
+  await chain.check();
+  await expect(link).toHaveText(initialUrl.href);
+  await expect.poll(() => qr.innerHTML()).toBe(initialQR);
+
+  await Promise.all([
+    page.waitForResponse((response) => response.url().endsWith("/v1/shares/sh_network") && response.request().method() === "GET"),
+    dialog.getByRole("button", { name: "编辑参数" }).click(),
+  ]);
+  const editor = page.getByRole("textbox", { name: "链接参数" });
+  await expect(editor).toBeVisible();
+  expect((await editor.inputValue()).split("\n").sort()).toEqual(["chain_proxy=0", "filter_group=1", "tailscale=1"]);
+  await editor.fill("filter_group=0");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => patch).toEqual({ link_args: { filter_group: "0" } });
+  await page.reload();
+  await openDetails.click();
+  await expect(dialog.getByRole("checkbox", { name: "filter_group=0" })).toBeChecked();
+  expect(Object.fromEntries(new URL(await link.innerText()).searchParams)).toEqual({
+    format: "base64", "arg.filter_group": "0",
+  });
+  expect(issues).toEqual([]);
+});
+
 test("scheduled refresh targets stay compact and preserve selections through search and save", async ({ page }, testInfo) => {
   const issues: string[] = [];
   page.on("pageerror", (error) => issues.push(error.message));

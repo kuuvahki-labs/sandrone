@@ -13,12 +13,12 @@ import (
 )
 
 type MetaStore struct {
-	store     Store
+	store     Coordinator
 	summaries summaryCache
 }
 
 func NewMetaStore(store Store) *MetaStore {
-	return &MetaStore{store: store, summaries: summaryCache{now: time.Now}}
+	return &MetaStore{store: Coordinate(store), summaries: summaryCache{now: time.Now}}
 }
 
 func (s *MetaStore) PutSubscription(ctx context.Context, sub domain.Subscription) error {
@@ -83,6 +83,32 @@ func (s *MetaStore) PutShare(ctx context.Context, share domain.Share) error {
 
 func (s *MetaStore) GetShare(ctx context.Context, id string) (domain.Share, error) {
 	return s.readJSON[domain.Share](ctx, "shares", id)
+}
+
+func (s *MetaStore) UpdateShareLinkArgs(ctx context.Context, id string, args map[string]string, updatedAt time.Time) (domain.Share, error) {
+	var share domain.Share
+	key, err := resourceKey("shares", id)
+	if err != nil {
+		return share, err
+	}
+	defer s.summaries.invalidate(key)
+	err = s.store.Update(ctx, func(raw Store) error {
+		body, err := raw.Read(ctx, key)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(body, &share); err != nil {
+			return err
+		}
+		share.LinkArgs = args
+		share.UpdatedAt = updatedAt
+		body, err = marshalStoreJSON(share)
+		if err != nil {
+			return err
+		}
+		return raw.Write(ctx, key, body)
+	})
+	return share, err
 }
 
 func (s *MetaStore) ListShares(ctx context.Context) ([]domain.Share, error) {

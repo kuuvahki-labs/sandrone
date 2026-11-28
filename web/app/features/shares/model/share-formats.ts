@@ -17,6 +17,21 @@ export const shareCopyFormats: readonly ShareCopyFormatEntry[] = [
 ];
 
 export function shareUrlWithFormat(publicUrl: string, format: ShareCopyFormat, filename?: string): string {
+  return updateShareUrl(publicUrl, (params) => params.set("format", format), filename);
+}
+
+export function shareUrlWithArgs(publicUrl: string, args?: Record<string, string>, omitted: readonly string[] = []): string {
+  const entries = Object.entries(args ?? {});
+  if (!entries.length) return publicUrl;
+  return updateShareUrl(publicUrl, (params) => {
+    for (const [key, value] of entries) {
+      if (omitted.includes(key)) params.delete(`arg.${key}`);
+      else params.set(`arg.${key}`, value);
+    }
+  });
+}
+
+function updateShareUrl(publicUrl: string, update: (params: URLSearchParams) => void, filename?: string): string {
   const fragmentIndex = publicUrl.indexOf("#");
   const fragment = fragmentIndex >= 0 ? publicUrl.slice(fragmentIndex) : "";
   const urlWithoutFragment = fragmentIndex >= 0 ? publicUrl.slice(0, fragmentIndex) : publicUrl;
@@ -25,8 +40,9 @@ export function shareUrlWithFormat(publicUrl: string, format: ShareCopyFormat, f
   const path = filename ? publicSharePathWithFilename(currentPath, filename) : currentPath;
   const query = queryIndex >= 0 ? urlWithoutFragment.slice(queryIndex + 1) : "";
   const params = new URLSearchParams(query);
-  params.set("format", format);
-  return `${path}?${params.toString()}${fragment}`;
+  update(params);
+  const search = params.toString();
+  return `${path}${search ? `?${search}` : ""}${fragment}`;
 }
 
 function publicSharePathWithFilename(path: string, filename: string): string {

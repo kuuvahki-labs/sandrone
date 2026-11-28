@@ -12,7 +12,7 @@ path=$2
 body=${3-}
 
 case "$method" in
-  GET|POST|PUT|DELETE) ;;
+  GET|POST|PUT|PATCH|DELETE) ;;
   *)
     printf '%s\n' 'unsupported HTTP method' >&2
     exit 64

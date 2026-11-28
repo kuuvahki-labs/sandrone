@@ -1,4 +1,5 @@
 import { shareFromCreateResponse } from "~/features/shares/model/codec";
+import { parseLinkArgs } from "~/features/shares/model/parse-link-args";
 import { type ShareCopyFormat, shareUrlWithFormat } from "~/features/shares/model/share-formats";
 import type { ShareItem } from "~/features/shares/model/types";
 import type { ApiClient, ShareCreateRequest } from "~/shared/api/client";
@@ -44,6 +45,8 @@ export function createShareActions({
     if (validUntil) payload.valid_until = validUntil;
     const ageRecipient = String(form.get("age_recipient") ?? "").trim();
     if (ageRecipient) payload.age_recipient = ageRecipient;
+    const linkArgs = parseLinkArgs(String(form.get("link_args") ?? ""), t);
+    if (Object.keys(linkArgs).length) payload.link_args = linkArgs;
 
     const response = await client.createShare(payload);
     return shareFromCreateResponse(response, publicBaseUrl);
