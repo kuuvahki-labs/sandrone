@@ -11,7 +11,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 
 import { ManualCopyDialog } from "~/features/shares/components/manual-copy-dialog";
-import { ShareDetailsDialog, type ShareLinkArgsEditor } from "~/features/shares/components/share-details-dialog";
+import { type ShareArgsEditor, ShareDetailsDialog } from "~/features/shares/components/share-details-dialog";
 import type { CopyShareResult } from "~/features/shares/data/create-share-actions";
 import { type ShareCopyFormat, shareCopyFormats } from "~/features/shares/model/share-formats";
 import type { ShareItem } from "~/features/shares/model/types";
@@ -26,7 +26,7 @@ import { hasSelectionWithin, selectContents } from "~/shared/ui/text-transfer";
 
 export interface SharesPageProps {
   items: ShareItem[];
-  linkArgsEditor?: ShareLinkArgsEditor;
+  argsEditor?: ShareArgsEditor;
   loaded?: boolean;
   onCopy: (item: ShareItem, format?: ShareCopyFormat) => Promise<CopyShareResult>;
   onCopyUrl: (url: string) => Promise<CopyShareResult>;
@@ -34,7 +34,7 @@ export interface SharesPageProps {
   onGenerateConvertLink: () => void;
 }
 
-export function SharesPage({ items, linkArgsEditor, loaded = true, onCopy, onCopyUrl, onDelete, onGenerateConvertLink }: SharesPageProps) {
+export function SharesPage({ items, argsEditor, loaded = true, onCopy, onCopyUrl, onDelete, onGenerateConvertLink }: SharesPageProps) {
   const { t } = useI18n();
   const [manualCopyUrl, setManualCopyUrl] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -185,7 +185,7 @@ export function SharesPage({ items, linkArgsEditor, loaded = true, onCopy, onCop
       {selectedShare ? (
         <ShareDetailsDialog
           key={selectedShare.id}
-          editor={linkArgsEditor}
+          editor={argsEditor}
           item={selectedShare}
           onClose={() => setSelectedId(null)}
           onCopy={() => onCopy(selectedShare)}

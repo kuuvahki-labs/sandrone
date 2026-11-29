@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SubscriptionItem } from "~/features/subscriptions/model/types";
 import type { ApiClient } from "~/shared/api/client";
 import { createTranslator } from "~/shared/i18n/context";
+import { parametersFromValues } from "~/shared/parameters/model";
 
 import { createSubscriptionActions } from "./create-subscription-actions";
 
@@ -237,7 +238,7 @@ describe("subscription actions", () => {
         name: "入口重命名",
         type: "rename",
         stage: "nodes",
-        params: { mode: "prefix", value: "source-" },
+        params: parametersFromValues({ mode: "prefix", value: "source-" }),
       },
     ];
     const form = new FormData();
@@ -279,7 +280,7 @@ describe("subscription actions", () => {
           name: "入口重命名",
           type: "rename",
           stage: "nodes",
-          params: { mode: "prefix", value: "source-" },
+          params: parametersFromValues({ mode: "prefix", value: "source-" }),
         },
       ],
       meta: { owner: "ops", ui: "web" },

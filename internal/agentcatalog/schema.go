@@ -1,7 +1,11 @@
 // Package agentcatalog defines wire schemas for agent catalog contracts.
 package agentcatalog
 
-import "github.com/google/jsonschema-go/jsonschema"
+import (
+	"sort"
+
+	"github.com/google/jsonschema-go/jsonschema"
+)
 
 // SubscriptionSchema returns the closed wire schema for a stored subscription.
 func SubscriptionSchema() *jsonschema.Schema {
@@ -43,7 +47,7 @@ func processorSpecSchema() *jsonschema.Schema {
 		"stage":   enumSchema("nodes", "file"),
 		"name":    stringSchema(),
 		"enabled": {Type: "boolean"},
-		"params":  openObjectSchema(),
+		"params":  ParameterSchema(nil),
 	}, []string{"type"})
 }
 
@@ -151,4 +155,29 @@ func boundedIntegerSchema() *jsonschema.Schema {
 
 func falseSchema() *jsonschema.Schema {
 	return &jsonschema.Schema{Not: &jsonschema.Schema{}}
+}
+
+// ParameterSchema describes ordered parameter declarations; disabled values retain their JSON type.
+func ParameterSchema(values *jsonschema.Schema) *jsonschema.Schema {
+	item := closedObject(map[string]*jsonschema.Schema{"key": stringSchema(), "value": {}, "enabled": {Type: "boolean"}, "comment": stringSchema()}, []string{"key", "value", "enabled"})
+	item.Properties["key"].Pattern = `^\S(?:[\s\S]*\S)?$`
+	result := arraySchema(item)
+	if values == nil {
+		return result
+	}
+	disabled := any(false)
+	enabled := any(true)
+	item.OneOf = []*jsonschema.Schema{{Properties: map[string]*jsonschema.Schema{"enabled": {Const: &disabled}}}}
+	keys := make([]string, 0, len(values.Properties))
+	for key := range values.Properties {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		value := values.Properties[key]
+		name := any(key)
+		item.OneOf = append(item.OneOf, &jsonschema.Schema{Properties: map[string]*jsonschema.Schema{"key": {Const: &name}, "value": value, "enabled": {Const: &enabled}}})
+	}
+	result.Defs = values.Defs
+	return result
 }

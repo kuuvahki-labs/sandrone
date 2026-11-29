@@ -147,7 +147,7 @@ func TestScriptHTTPExecutionTimeout(t *testing.T) {
 		t.Run(core, func(t *testing.T) {
 			node, _ := nodeHTTPTestProxy(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
 			svc := New()
-			proc, err := svc.Registry().BuildNode(domain.ProcessorSpec{Type: "script", Stage: domain.StageNodes, Params: map[string]jsontext.Value{"timeout_ms": jsontext.Value(`30`), "content": jsontext.Value(strconv.Quote(fmt.Sprintf(`function main(input,api){ api.http.request(input.nodes,{url:"http://exit.invalid/",core:%q}); return input; }`, core)))}})
+			proc, err := svc.Registry().BuildNode(domain.ProcessorSpec{Type: "script", Stage: domain.StageNodes, Params: domain.Parameters[jsontext.Value]{{Key: "timeout_ms", Value: jsontext.Value(`30`), Enabled: true}, {Key: "content", Value: jsontext.Value(strconv.Quote(fmt.Sprintf(`function main(input,api){ api.http.request(input.nodes,{url:"http://exit.invalid/",core:%q}); return input; }`, core))), Enabled: true}}})
 			require.NoError(t, err)
 			_, err = proc.ApplyNodes(context.Background(), domain.NodeProcessInput{Nodes: []domain.NodeIR{node}})
 			require.True(t, domain.IsCode(err, domain.CodeScriptTimeout), "%v", err)
@@ -267,7 +267,7 @@ func TestScriptHTTPSelectsRequestedCore(t *testing.T) {
     input.nodes[0].name=result[0].body;
     return input;
    }`, options)
-			proc, err := svc.Registry().BuildNode(domain.ProcessorSpec{Type: "script", Stage: domain.StageNodes, Params: map[string]jsontext.Value{"content": jsontext.Value(strconv.Quote(source))}})
+			proc, err := svc.Registry().BuildNode(domain.ProcessorSpec{Type: "script", Stage: domain.StageNodes, Params: domain.Parameters[jsontext.Value]{{Key: "content", Value: jsontext.Value(strconv.Quote(source)), Enabled: true}}})
 			require.NoError(t, err)
 			result, err := proc.ApplyNodes(t.Context(), domain.NodeProcessInput{Nodes: []domain.NodeIR{node}})
 			require.NoError(t, err)

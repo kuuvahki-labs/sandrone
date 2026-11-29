@@ -2,16 +2,19 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { parameterValues } from "~/shared/parameters/model";
+import { parametersFromValues } from "~/shared/parameters/model";
 import { createProcessorDraftId } from "~/shared/processors/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
+import { parametersContaining } from "~/test/parameter-matchers";
 
 import { ProcessorEditorList } from "./processor-editor-list";
 
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-const existing: ProcessorDetail = { type: "script", stage: "file", params: { code: "existing" } };
+const existing: ProcessorDetail = { type: "script", stage: "file", params: parametersFromValues({ code: "existing" }) };
 const incoming: ProcessorDetail[] = [
-  { name: "Imported", type: "script", stage: "nodes", enabled: false, params: { code: "external", empty: [], nested: { keep: true } }, future: { value: 1 } },
-  { name: "Imported", type: "script", enabled: true, params: {} },
+  { name: "Imported", type: "script", stage: "nodes", enabled: false, params: parametersFromValues({ code: "external", empty: [], nested: { keep: true } }), future: { value: 1 } },
+  { name: "Imported", type: "script", enabled: true, params: parametersFromValues({}) },
 ];
 
 afterEach(() => {
@@ -38,7 +41,7 @@ describe("processor clipboard transfer", () => {
 
     const importedCard = screen.getAllByRole("group", { name: "处理器 Imported" })[0];
     fireEvent.change(within(importedCard).getByRole("textbox", { name: "Code" }), { target: { value: "edited" } });
-    expect(currentProcessors()[1]).toMatchObject({ stage: "nodes", enabled: false, future: { value: 1 }, params: { code: "edited", nested: { keep: true } } });
+    expect(currentProcessors()[1]).toMatchObject({ stage: "nodes", enabled: false, future: { value: 1 }, params: parametersContaining(parametersFromValues({ code: "edited", nested: { keep: true } })) });
   });
 
   it("appends to the latest list when editing continues during clipboard reading", async () => {
@@ -82,12 +85,27 @@ describe("processor clipboard transfer", () => {
   });
 });
 
+describe("parameter declarations in processor drafts", () => {
+  it("keeps disabled empty and null values with their comments when another typed control changes", () => {
+    const params = [
+      { key: "code", value: "existing", enabled: true },
+      { key: "empty", value: "", enabled: false, comment: "Keep this blank value" },
+      { key: "nullable", value: null, enabled: true, comment: "An explicit null" },
+      { key: "list", value: [], enabled: false, comment: "An empty list" },
+      { key: "object", value: {}, enabled: true, comment: "An empty object" },
+    ];
+    render(<Harness defaultValue={[{ type: "script", stage: "file", params }]} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Code" }), { target: { value: "changed" } });
+    expect(currentProcessors()[0].params).toEqual([{ ...params[0], value: "changed" }, ...params.slice(1)]);
+  });
+});
+
 describe("processor card disclosure", () => {
   it("collapses and expands each processor independently without losing its draft", async () => {
     const user = userEvent.setup();
     render(<Harness defaultValue={[
       existing,
-      { type: "script", stage: "file", params: { code: "second" } },
+      { type: "script", stage: "file", params: parametersFromValues({ code: "second" }) },
     ]} />);
 
     const cards = screen.getAllByRole("group", { name: "处理器 脚本" });
@@ -128,7 +146,7 @@ function Harness({ defaultValue = [existing], onDirty }: { defaultValue?: Proces
     defaultParams={() => ({ code: "new" })}
     defaultType="script"
     defaultValue={defaultValue}
-    paramsEditor={({ draft, onChange }) => <label>Code<input value={String(draft.params.code ?? "")} onChange={(event) => onChange({ code: event.target.value })} /></label>}
+    paramsEditor={({ draft, onChange }) => <label>Code<input value={String(parameterValues(draft.params).code ?? "")} onChange={(event) => onChange({ code: event.target.value })} /></label>}
     processorOptions={[{ value: "script", label: "脚本" }]}
     serializeDraft={(draft) => ({ type: draft.type, stage: "file", params: draft.params })}
     onDirty={onDirty}

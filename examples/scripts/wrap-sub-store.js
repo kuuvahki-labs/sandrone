@@ -18,7 +18,7 @@
  * 网络、缓存、持久化、lodash、ProxyUtils 节点转换、produceArtifact、Buffer、
  * require 等无等价能力的接口在调用时生成 warning，并保留输入文件。
  *
- * 包装阶段参数（通过本脚本 ProcessorSpec.params.args 传入）：
+ * 包装阶段参数（input.args）：
  *   arguments: object   写入生成脚本的默认 $arguments
  *
  * 生成脚本执行时，input.args 按同名键覆盖默认 $arguments。

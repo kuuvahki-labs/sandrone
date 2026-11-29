@@ -246,7 +246,18 @@ curl -X POST http://127.0.0.1:1137/v1/subscriptions \
       {
         "type": "rename",
         "stage": "nodes",
-        "params": {"mode": "prefix", "value": "test-"}
+        "params": [
+          {
+            "key": "mode",
+            "value": "prefix",
+            "enabled": true
+          },
+          {
+            "key": "value",
+            "value": "test-",
+            "enabled": true
+          }
+        ]
       }
     ]
   }'

@@ -5,14 +5,11 @@ import {
   cleanParams,
   createProcessorDraftId,
   customProcessorName,
-  keyValueTextToObject,
-  keyValueTextToReplacementPatch,
   linesToList,
   listToLines,
   listToText,
   numberInputValue,
   numberOrEmpty,
-  objectToKeyValueText,
   processorEnabledProperty,
   processorIsEnabled,
   stringValue,
@@ -49,8 +46,8 @@ describe("processor parameter helpers", () => {
   it("uses only custom processor names that differ from the type label", () => {
     const labelForType = (type: string) => type === "script" ? "脚本" : type;
 
-    expect(customProcessorName({ enabled: true, id: "1", name: " 自定义 ", type: "script", params: {} }, labelForType)).toBe("自定义");
-    expect(customProcessorName({ enabled: true, id: "2", name: "脚本", type: "script", params: {} }, labelForType)).toBe("");
+    expect(customProcessorName({ enabled: true, id: "1", name: " 自定义 ", type: "script", params: [] }, labelForType)).toBe("自定义");
+    expect(customProcessorName({ enabled: true, id: "2", name: "脚本", type: "script", params: [] }, labelForType)).toBe("");
   });
 
   it("defaults processors to enabled and only serializes the disabled override", () => {
@@ -81,40 +78,4 @@ describe("processor parameter helpers", () => {
     expect(numberOrEmpty("invalid")).toBe("");
   });
 
-  it("round-trips scalar and structured key-value params", () => {
-    const params = keyValueTextToObject([
-      "enabled=true",
-      "disabled=false",
-      "count=2",
-      'object={"name":"node"}',
-      "list=[1,2]",
-      "plain=value",
-      "ignored",
-    ].join("\n"));
-
-    expect(params).toEqual({
-      count: 2,
-      disabled: false,
-      enabled: true,
-      list: [1, 2],
-      object: { name: "node" },
-      plain: "value",
-    });
-    expect(objectToKeyValueText(params)).toBe([
-      "enabled=true",
-      "disabled=false",
-      "count=2",
-      'object={"name":"node"}',
-      "list=[1,2]",
-      "plain=value",
-    ].join("\n"));
-    expect(objectToKeyValueText(null)).toBe("");
-  });
-
-  it("replaces stale keys when parsing key-value text", () => {
-    expect(keyValueTextToReplacementPatch({ stale: "old" }, "next=value")).toEqual({
-      next: "value",
-      stale: undefined,
-    });
-  });
 });

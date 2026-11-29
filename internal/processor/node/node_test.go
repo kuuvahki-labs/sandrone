@@ -14,20 +14,28 @@ import (
 	"github.com/kuuvahki-labs/sandrone/internal/processor/node"
 )
 
-func raw(t *testing.T, v any) jsontext.Value {
+func params(t *testing.T, m map[string]any) domain.Parameters[jsontext.Value] {
 	t.Helper()
-	b, err := json.Marshal(v)
-	require.NoError(t, err)
-	return b
-}
-
-func params(t *testing.T, m map[string]any) map[string]jsontext.Value {
-	t.Helper()
-	out := map[string]jsontext.Value{}
+	out := domain.Parameters[jsontext.Value]{}
 	for k, v := range m {
-		out[k] = raw(t, v)
+		if k ==
+			"args" {
+			if values, ok := v.(map[string]any); ok {
+				entries := domain.Parameters[any]{}
+				for name, value := range values {
+					entries = append(entries, domain.Parameter[any]{Key: name,
+						Value: value, Enabled: true})
+				}
+				v = entries
+			}
+		}
+		b, err := json.Marshal(
+			v)
+		require.NoError(t, err)
+		out = append(out, domain.Parameter[jsontext.Value]{Key: k, Value: b, Enabled: true})
 	}
 	return out
+
 }
 
 func makeRegistry() *processor.Registry {

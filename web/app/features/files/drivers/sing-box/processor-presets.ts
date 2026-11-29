@@ -17,6 +17,9 @@ import singBoxFakeIPRuleSetGeodataScript from "~/features/files/processors/scrip
 import singBoxOutboundAdapterScript from "~/features/files/processors/scripts/sing-box-outbound-adapter.js?raw";
 import singBoxTailscaleExternalScript from "~/features/files/processors/scripts/sing-box-tailscale-external.js?raw";
 import type { Translator } from "~/shared/i18n/context";
+import { mergeParameterValues, parameterValues } from "~/shared/parameters/model";
+import { parametersFromValues } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
 
 export type SingBoxProcessorPresetID =
@@ -117,28 +120,28 @@ export const singBoxProcessorPresets: readonly FileProcessorPreset[] = [
     conflicts: [],
     build: (t) => outboundAdapterProcessor(t("processors.filePreset.singBox.outboundAdapter.label")),
     recognize: (processor) => {
-      if (processor.type !== "script" || !isRecord(processor.params)) return false;
-      const source = processor.params.source;
+      if (processor.type !== "script" || !isRecord(processorParameterValues(processor))) return false;
+      const source = processorParameterValues(processor).source;
       return isExactRecord(source, ["content", "type"])
         && source.type === "inline"
         && (source.content === singBoxOutboundAdapterScript
           || source.content === legacySingBoxOutboundAdapterScript);
     },
     isCurrent: (processor) => processor.type === "script"
-      && isRecord(processor.params)
-      && inlineSourceContent(processor.params.source) === singBoxOutboundAdapterScript,
+      && isRecord(processorParameterValues(processor))
+      && inlineSourceContent(processorParameterValues(processor).source) === singBoxOutboundAdapterScript,
     refresh: (processor) => ({
       ...processor,
       enabled: true,
       type: "script",
       stage: "file",
-      params: {
-        ...processor.params,
+      params: mergeParameterValues(processor.params, {
+        ...parameterValues(processor.params, true),
         source: { type: "inline", content: singBoxOutboundAdapterScript },
-      },
+      }),
     }),
     configurationNotices: (processor, settings) => {
-      const args = processor.params?.args;
+      const args = processorParameterValues(processor)?.args;
       const target = isRecord(args) ? args.default_outbound : undefined;
       if (typeof target !== "string" || !target.trim() || !isRecord(settings)) return [];
       const groups = Array.isArray(settings.groups) ? settings.groups : [];
@@ -177,7 +180,7 @@ export function defaultSingBoxProcessors(t: Translator, { namingLocale }: { nami
     .map((preset) => {
       const processor = preset.build(t);
       return preset.id === "outbound-adapter"
-        ? { ...processor, params: { ...processor.params, args: { default_outbound: configAnchorName(namingLocale) } } }
+        ? { ...processor, params: parametersFromValues({ ...processorParameterValues(processor), args: parametersFromValues({ default_outbound: configAnchorName(namingLocale) }) }) }
         : processor;
     });
 }
@@ -187,7 +190,7 @@ function outboundAdapterProcessor(name: string): ProcessorDetail {
     name,
     type: "script",
     stage: "file",
-    params: { source: { type: "inline", content: singBoxOutboundAdapterScript } },
+    params: parametersFromValues({ source: { type: "inline", content: singBoxOutboundAdapterScript } }),
   };
 }
 
@@ -215,13 +218,13 @@ function managedScriptProcessor(id: SingBoxScriptProcessorPresetID, name: string
     name,
     type: "script",
     stage: "file",
-    params: {
+    params: parametersFromValues({
       source: {
         type: "inline",
         content: MANAGED_SCRIPTS[id],
       },
-      args: managedScriptDefaultArgs(id),
-    },
+      args: parametersFromValues(managedScriptDefaultArgs(id)),
+    }),
   };
 }
 
@@ -265,11 +268,11 @@ function recognizeManagedScriptProcessor(
   id: SingBoxScriptProcessorPresetID,
   processor: Pick<ProcessorDetail, "type" | "params">,
 ): boolean {
-  if (processor.type !== "script" || !isRecord(processor.params)) return false;
-  const source = inlineSourceContent(processor.params.source);
+  if (processor.type !== "script" || !isRecord(processorParameterValues(processor))) return false;
+  const source = inlineSourceContent(processorParameterValues(processor).source);
   if (source === null) return false;
-  if (source === MANAGED_SCRIPTS[id]) return validManagedScriptArgs(id, processor.params.args);
-  return isLegacyTailscaleSource(id, source) && validLegacyTailscaleArgs(id, processor.params.args);
+  if (source === MANAGED_SCRIPTS[id]) return validManagedScriptArgs(id, processorParameterValues(processor).args);
+  return isLegacyTailscaleSource(id, source) && validLegacyTailscaleArgs(id, processorParameterValues(processor).args);
 }
 
 function isCurrentManagedScriptProcessor(
@@ -277,10 +280,10 @@ function isCurrentManagedScriptProcessor(
   processor: Pick<ProcessorDetail, "type" | "params">,
 ): boolean {
   return processor.type === "script"
-    && isRecord(processor.params)
-    && inlineSourceContent(processor.params.source) === MANAGED_SCRIPTS[id]
-    && isRecord(processor.params.args)
-    && processor.params.args.preset_id === id;
+    && isRecord(processorParameterValues(processor))
+    && inlineSourceContent(processorParameterValues(processor).source) === MANAGED_SCRIPTS[id]
+    && isRecord(processorParameterValues(processor).args)
+    && (processorParameterValues(processor).args as Record<string, unknown>).preset_id === id;
 }
 
 function validManagedScriptArgs(id: SingBoxScriptProcessorPresetID, value: unknown): boolean {

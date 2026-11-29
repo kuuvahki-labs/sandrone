@@ -419,7 +419,7 @@ func TestServiceExampleScriptTailscaleNativeSingBoxSubnets(t *testing.T) {
 	render := func(t *testing.T, subnets any, repeat bool, included ...string) (*domain.FileResult, error) {
 		t.Helper()
 		processor := tailscaleNativeExampleProcessor(t, script)
-		processor.Params["args"] = raw(t, map[string]any{"tailscale": "1", "subnets": subnets})
+		processor.Params = setParam(processor.Params, "args", params(t, map[string]any{"args": map[string]any{"tailscale": "1", "subnets": subnets}}).Values()["args"])
 		tun := map[string]any{
 			"type": "tun", "tag": "tun-in", "auto_route": true,
 			"route_exclude_address": []string{"192.168.0.0/16", "fd00::/8"},
@@ -543,12 +543,12 @@ func TestServiceExampleScriptTailscaleNativeSwitch(t *testing.T) {
 	t.Run("share enables subnet routing by default", func(t *testing.T) {
 		spec := base
 		processor := tailscaleNativeExampleProcessor(t, script)
-		delete(processor.Params, "args")
+		processor.Params = withoutParam(processor.Params, "args")
 		spec.Processors = []domain.ProcessorSpec{processor}
 		require.NoError(t, svc.PutFile(t.Context(), spec))
 		share, err := svc.CreateShare(t.Context(), domain.ShareCreateRequest{
 			TargetKind: "file", TargetName: spec.Name,
-			LinkArgs: map[string]string{"tailscale": "1", "subnets": "192.168.8.0/24"},
+			Args: domain.Parameters[string]{{Key: "tailscale", Value: "1", Enabled: true}, {Key: "subnets", Value: "192.168.8.0/24", Enabled: true}},
 		})
 		require.NoError(t, err)
 		bare, err := svc.RenderShare(t.Context(), domain.ShareRenderRequest{ID: share.ID})
@@ -561,7 +561,7 @@ func TestServiceExampleScriptTailscaleNativeSwitch(t *testing.T) {
 			"action": "route", "outbound": "ts-ep", "ip_cidr": []any{"192.168.8.0/24"},
 		})
 
-		_, err = svc.PatchShareLinkArgs(t.Context(), share.ID, domain.ShareLinkArgsPatch{LinkArgEnabled: map[string]bool{"tailscale": false}})
+		_, err = svc.UpdateShareArgs(t.Context(), share.ID, domain.Parameters[string]{{Key: "tailscale", Value: "1", Enabled: false}, {Key: "subnets", Value: "192.168.8.0/24", Enabled: true}})
 		require.NoError(t, err)
 		disabled, err := svc.RenderShare(t.Context(), domain.ShareRenderRequest{ID: share.ID})
 		require.NoError(t, err)
@@ -590,7 +590,7 @@ func TestServiceExampleScriptTailscaleNativeSwitch(t *testing.T) {
 				args["auth_key"] = 42
 			}
 			processor := tailscaleNativeExampleProcessor(t, script)
-			processor.Params["args"] = raw(t, args)
+			processor.Params = setParam(processor.Params, "args", params(t, map[string]any{"args": args}).Values()["args"])
 			spec := base
 			spec.Processors = []domain.ProcessorSpec{processor}
 			req := domain.FileRequest{Spec: &spec}

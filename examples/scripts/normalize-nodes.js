@@ -12,7 +12,7 @@
  * -> 写入 normalize.* 元数据。
  * 最终名称重复时默认保留排序后的第一个节点，直接删除其余节点；不会添加随机后缀。
  *
- * 常用参数（通过 ProcessorSpec.params.args 或请求参数传入）：
+ * 常用参数（input.args）：
  *   filter_info=true             过滤流量、到期、公告等信息节点
  *   include_regex=[]             至少匹配一个正则才保留，字符串或字符串数组
  *   exclude_regex=[]             匹配任一正则即删除，字符串或字符串数组

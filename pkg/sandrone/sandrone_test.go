@@ -281,20 +281,18 @@ func TestEngineRenderSubscriptionShareArgs(t *testing.T) {
 		Content: "ss://aes-128-gcm:fixture@example.com:8388#node",
 		Processors: []sandrone.ProcessorSpec{{
 			Type: "script", Stage: sandrone.StageNodes,
-			Params: map[string]jsontext.Value{
-				"content": jsontext.Value(strconv.Quote(`function main(input) {
+			Params: domain.Parameters[jsontext.Value]{{Key: "content", Value: jsontext.Value(strconv.Quote(`function main(input) {
   const args = input.args || {};
   const request = input.request;
   input.nodes[0].name = [args.label, args.profile, args.region, request.trace_id, request.meta?.client].join("-");
   return input;
-}`)),
+}`)), Enabled: true},
 			},
 		}},
 	}))
 	share, err := engine.CreateShare(ctx, sandrone.ShareCreateRequest{
 		TargetKind: "subscription", TargetName: "provider", TargetFormat: "uri-list",
-		LinkArgs:       map[string]string{"label": "saved", "profile": "work", "region": "east"},
-		LinkArgEnabled: map[string]bool{"label": false, "profile": false},
+		Args: sandrone.Parameters[string]{{Key: "label", Value: "saved", Enabled: false}, {Key: "profile", Value: "work", Enabled: false}, {Key: "region", Value: "east", Enabled: true}},
 	})
 	require.NoError(t, err)
 
@@ -311,11 +309,9 @@ func TestEngineRenderSubscriptionShareArgs(t *testing.T) {
 	bare, err := engine.RenderShare(ctx, sandrone.ShareRenderRequest{ID: share.ID})
 	require.NoError(t, err)
 	require.Contains(t, string(bare.Body), "#--east--")
-	_, err = engine.PatchShareLinkArgs(ctx, share.ID, sandrone.ShareLinkArgsPatch{LinkArgEnabled: map[string]bool{"profile": true}})
+	updated, err := engine.UpdateShareArgs(ctx, share.ID, sandrone.Parameters[string]{{Key: "label", Value: "new", Enabled: false}, {Key: "profile", Value: "work", Enabled: true}})
 	require.NoError(t, err)
-	updated, err := engine.UpdateShareLinkArgs(ctx, share.ID, map[string]string{"label": "new", "profile": "work"})
-	require.NoError(t, err)
-	require.Equal(t, map[string]bool{"label": false}, updated.LinkArgEnabled)
+	require.False(t, updated.Args[0].Enabled)
 	bare, err = engine.RenderShare(ctx, sandrone.ShareRenderRequest{ID: share.ID})
 	require.NoError(t, err)
 	require.Contains(t, string(bare.Body), "#-work---")
@@ -343,13 +339,12 @@ func TestEngineGetFileScriptProducesSubscriptionContent(t *testing.T) {
 		Processors: []sandrone.ProcessorSpec{{
 			Type:  "script",
 			Stage: sandrone.StageFile,
-			Params: map[string]jsontext.Value{
-				"content": jsontext.Value(strconv.Quote(`
+			Params: domain.Parameters[jsontext.Value]{{Key: "content", Value: jsontext.Value(strconv.Quote(`
 function main(input) {
   const produced = api.subscription.produce("nodes", { target: "mihomo-proxies" });
   input.file.content = input.file.content + produced.content;
   return input;
-}`)),
+}`)), Enabled: true},
 			},
 		}},
 	}

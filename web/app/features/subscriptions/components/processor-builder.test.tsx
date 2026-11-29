@@ -11,6 +11,7 @@ import {
   selectMuiOption,
 } from "~/features/subscriptions/test-data";
 import { UICapabilityProvider } from "~/shared/capabilities/context";
+import { parametersFromValues } from "~/shared/parameters/model";
 import type { ProcessorDetail, ResourceOption } from "~/shared/resources/types";
 
 function renderProcessorBuilder({
@@ -77,8 +78,8 @@ describe("ProcessorBuilder", () => {
     const onDirty = vi.fn();
     const { serializedProcessors } = renderProcessorBuilder({
       defaultValue: [
-        { name: "Paused rename", type: "rename", stage: "nodes", enabled: false, params: { mode: "prefix", value: "paused-" } },
-        { name: "Active sort", type: "sort", stage: "nodes", params: { by: "+name" } },
+        { name: "Paused rename", type: "rename", stage: "nodes", enabled: false, params: parametersFromValues({ mode: "prefix", value: "paused-" }) },
+        { name: "Active sort", type: "sort", stage: "nodes", params: parametersFromValues({ by: "+name" }) },
       ],
       onDirty,
     });
@@ -94,8 +95,8 @@ describe("ProcessorBuilder", () => {
     await user.click(activeToggle);
 
     expect(serializedProcessors()).toEqual([
-      { name: "Paused rename", type: "rename", stage: "nodes", params: { mode: "prefix", value: "paused-" } },
-      { name: "Active sort", type: "sort", stage: "nodes", enabled: false, params: { by: "+name" } },
+      { name: "Paused rename", type: "rename", stage: "nodes", params: parametersFromValues({ mode: "prefix", value: "paused-" }) },
+      { name: "Active sort", type: "sort", stage: "nodes", enabled: false, params: parametersFromValues({ by: "+name" }) },
     ]);
     expect(onDirty).toHaveBeenCalledTimes(2);
   });
@@ -104,8 +105,8 @@ describe("ProcessorBuilder", () => {
     const user = userEvent.setup();
     const { serializedProcessors } = renderProcessorBuilder({
       defaultValue: [
-        { name: "First", type: "filter", stage: "nodes", params: { action: "keep", field: "name", match: "regex", pattern: "first" } },
-        { name: "Second", type: "sort", stage: "nodes", params: { by: "+name" } },
+        { name: "First", type: "filter", stage: "nodes", params: parametersFromValues({ action: "keep", field: "name", match: "regex", pattern: "first" }) },
+        { name: "Second", type: "sort", stage: "nodes", params: parametersFromValues({ by: "+name" }) },
       ],
     });
 
@@ -130,7 +131,7 @@ describe("ProcessorBuilder", () => {
     expect(serializedProcessors()).toEqual([{
       type: "dedup",
       stage: "nodes",
-      params: { strategy: "name" },
+      params: parametersFromValues({ strategy: "name" }),
     }]);
 
     await selectMuiOption(user, strategy, "添加随机数字");
@@ -138,7 +139,7 @@ describe("ProcessorBuilder", () => {
     expect(serializedProcessors()).toEqual([{
       type: "dedup",
       stage: "nodes",
-      params: { strategy: "random_suffix" },
+      params: parametersFromValues({ strategy: "random_suffix" }),
     }]);
   });
 
@@ -150,7 +151,7 @@ describe("ProcessorBuilder", () => {
         {
           type: "probe",
           stage: "nodes",
-          params: {
+          params: parametersFromValues({
             method: "url_test",
             core: "sing-box",
             url: "https://www.gstatic.com/generate_204",
@@ -162,7 +163,7 @@ describe("ProcessorBuilder", () => {
             annotate: true,
             sort: "duration",
             fail_mode: "drop",
-          },
+          }),
         },
       ],
     });
@@ -176,7 +177,7 @@ describe("ProcessorBuilder", () => {
     const probeGroup = screen.getByRole("group", { name: "处理器 测活" });
     expect(within(probeGroup).getByRole("combobox", { name: "方式" })).toHaveTextContent("url_test");
     expect(within(probeGroup).getAllByRole("combobox")).toHaveLength(4);
-    expect(probeGroup).not.toHaveTextContent(/sing-box|mihomo/);
+    expect(within(probeGroup).queryByRole("combobox", { name: "核心" })).not.toBeInTheDocument();
     expect(within(probeGroup).getByRole("combobox", { name: "URL" })).toHaveValue("https://www.gstatic.com/generate_204");
     expect(within(probeGroup).getByRole("textbox", { name: "期望状态" })).toHaveValue("204");
     expect(within(probeGroup).getByRole("spinbutton", { name: "超时（秒）" })).toHaveValue(5);
@@ -192,12 +193,12 @@ describe("ProcessorBuilder", () => {
         name: "入口重命名",
         type: "rename",
         stage: "nodes",
-        params: { mode: "prefix", value: "source-" },
+        params: parametersFromValues({ mode: "prefix", value: "source-" }),
       },
       {
         type: "probe",
         stage: "nodes",
-        params: {
+        params: parametersFromValues({
           method: "url_test",
           core: "sing-box",
           url: "https://www.gstatic.com/generate_204",
@@ -209,14 +210,14 @@ describe("ProcessorBuilder", () => {
           annotate: true,
           sort: "duration",
           fail_mode: "drop",
-        },
+        }),
       },
     ]);
   });
 
   it("keeps legacy probe behavior defaults when persisted fields are missing", () => {
     const { serializedProcessors } = renderProcessorBuilder({
-      defaultValue: [{ type: "probe", stage: "nodes", params: {} }],
+      defaultValue: [{ type: "probe", stage: "nodes", params: parametersFromValues({}) }],
     });
 
     const probeGroup = screen.getByRole("group", { name: "处理器 测活" });
@@ -229,16 +230,16 @@ describe("ProcessorBuilder", () => {
   it("preserves the persisted position of quick settings", () => {
     const { serializedProcessors } = renderProcessorBuilder({
       defaultValue: [
-        { type: "rename", stage: "nodes", params: { mode: "prefix", value: "source-" } },
-        { type: "quick_settings", stage: "nodes", params: { udp: "enabled" } },
-        { type: "sort", stage: "nodes", params: { by: "+name" } },
+        { type: "rename", stage: "nodes", params: parametersFromValues({ mode: "prefix", value: "source-" }) },
+        { type: "quick_settings", stage: "nodes", params: parametersFromValues({ udp: "enabled" }) },
+        { type: "sort", stage: "nodes", params: parametersFromValues({ by: "+name" }) },
       ],
     });
 
     expect(serializedProcessors()).toEqual([
-      { type: "rename", stage: "nodes", params: { mode: "prefix", value: "source-" } },
-      { type: "quick_settings", stage: "nodes", params: { udp: "enabled" } },
-      { type: "sort", stage: "nodes", params: { by: "+name" } },
+      { type: "rename", stage: "nodes", params: parametersFromValues({ mode: "prefix", value: "source-" }) },
+      { type: "quick_settings", stage: "nodes", params: parametersFromValues({ udp: "enabled" }) },
+      { type: "sort", stage: "nodes", params: parametersFromValues({ by: "+name" }) },
     ]);
   });
 
@@ -253,7 +254,7 @@ describe("ProcessorBuilder", () => {
     const probeGroup = screen.getByRole("group", { name: "处理器 测活" });
     expect(within(probeGroup).getByRole("combobox", { name: "方式" })).toHaveTextContent("继承全局设置（当前：url_test）");
     expect(within(probeGroup).getAllByRole("combobox")).toHaveLength(4);
-    expect(probeGroup).not.toHaveTextContent(/sing-box|mihomo/);
+    expect(within(probeGroup).queryByRole("combobox", { name: "核心" })).not.toBeInTheDocument();
     expect(within(probeGroup).getByRole("checkbox", { name: "写入测活元数据" })).toBeChecked();
     expect(within(probeGroup).getByRole("combobox", { name: "失败处理" })).toHaveTextContent("丢弃");
     expect(within(probeGroup).queryByRole("textbox", { name: "NTP 服务器" })).not.toBeInTheDocument();
@@ -276,11 +277,11 @@ describe("ProcessorBuilder", () => {
       {
         type: "probe",
         stage: "nodes",
-        params: {
-          fail_mode: "drop",
+        params: parametersFromValues({
           annotate: true,
+          fail_mode: "drop",
           sort: "duration",
-        },
+        }),
       },
     ]);
   });
@@ -335,7 +336,7 @@ describe("ProcessorBuilder", () => {
     });
 
     expect(serializedProcessors()).toEqual([
-      { name: "按 server 过滤", type: "filter", stage: "nodes", params: { action: "drop", field: "server", match: "regex", pattern: "example\\.com" } },
+      { name: "按 server 过滤", type: "filter", stage: "nodes", params: parametersFromValues({ action: "drop", field: "server", match: "regex", pattern: "example\\.com" }) },
     ]);
 
     await selectMuiOption(user, newType, "名称处理");
@@ -346,8 +347,8 @@ describe("ProcessorBuilder", () => {
     expect(within(renameGroup).queryByRole("combobox", { name: /名称操作/ })).not.toBeInTheDocument();
 
     expect(serializedProcessors()).toEqual([
-      { name: "按 server 过滤", type: "filter", stage: "nodes", params: { action: "drop", field: "server", match: "regex", pattern: "example\\.com" } },
-      { type: "rename", stage: "nodes", params: { trim: true } },
+      { name: "按 server 过滤", type: "filter", stage: "nodes", params: parametersFromValues({ action: "drop", field: "server", match: "regex", pattern: "example\\.com" }) },
+      { type: "rename", stage: "nodes", params: parametersFromValues({ trim: true }) },
     ]);
 
     await selectMuiOption(user, newType, "快捷设置");
@@ -355,8 +356,8 @@ describe("ProcessorBuilder", () => {
     const quickSettingsGroup = screen.getByRole("group", { name: "处理器 快捷设置" });
     expect(within(quickSettingsGroup).getByText("处理器 3")).toBeInTheDocument();
     expect(serializedProcessors()).toEqual([
-      { name: "按 server 过滤", type: "filter", stage: "nodes", params: { action: "drop", field: "server", match: "regex", pattern: "example\\.com" } },
-      { type: "rename", stage: "nodes", params: { trim: true } },
+      { name: "按 server 过滤", type: "filter", stage: "nodes", params: parametersFromValues({ action: "drop", field: "server", match: "regex", pattern: "example\\.com" }) },
+      { type: "rename", stage: "nodes", params: parametersFromValues({ trim: true }) },
       { type: "quick_settings", stage: "nodes" },
     ]);
   });
@@ -368,19 +369,19 @@ describe("ProcessorBuilder", () => {
         {
           type: "script",
           stage: "nodes",
-          params: {
+          params: parametersFromValues({
             engine: "js",
-            args: { flag: true, in: "zh" },
+            args: parametersFromValues({ flag: true, in: "zh" }),
             id: "legacy-script",
             path: "rename.js",
             content: "return input;",
             timeout_ms: 5000,
-          },
+          }),
         },
         {
           type: "custom",
           stage: "nodes",
-          params: { enabled: true, threshold: 2 },
+          params: parametersFromValues({ enabled: true, threshold: 2 }),
         },
       ],
       scriptFiles: scriptFiles.map((file) => file.name === "rename.js" ? { ...file, title: "Rename Nodes" } : file),
@@ -399,7 +400,6 @@ describe("ProcessorBuilder", () => {
     expect(contentInput.closest(".md\\:col-span-2")).toBeInTheDocument();
     expect(within(scriptGroup).queryByRole("textbox", { name: "脚本路径" })).not.toBeInTheDocument();
     const argsInput = within(scriptGroup).getByRole("textbox", { name: "参数" });
-    expect(argsInput.closest("[data-highlighted-textarea]")).toHaveAttribute("data-highlighted-textarea", "text");
     expect(argsInput).toHaveValue("flag=true\nin=zh");
     expect(within(scriptGroup).getByRole("spinbutton", { name: "执行超时（秒）" })).toHaveValue(5);
     expect(within(scriptGroup).getByRole("spinbutton", { name: "执行超时（秒）" })).toHaveAttribute("placeholder", "3.5");
@@ -408,7 +408,6 @@ describe("ProcessorBuilder", () => {
     const customGroup = screen.getByRole("group", { name: "处理器 custom" });
     const paramsInput = within(customGroup).getByRole("textbox", { name: "参数键值" });
     expect(paramsInput).toHaveValue("enabled=true\nthreshold=2");
-    expect(paramsInput.closest("[data-highlighted-textarea]")).toHaveAttribute("data-highlighted-textarea", "text");
     fireEvent.change(paramsInput, { target: { value: "enabled=false\nthreshold=3" } });
 
     await user.click(within(scriptGroup).getByRole("button", { name: "文件" }));
@@ -425,15 +424,15 @@ describe("ProcessorBuilder", () => {
       {
         type: "script",
         stage: "nodes",
-        params: {
+        params: parametersFromValues({
           engine: "js",
-          args: { in: "zh", flag: true, threshold: 2 },
+          args: parametersFromValues({ in: "zh", flag: true, threshold: 2 }),
           id: "legacy-script",
-          source: { type: "file", name: "other.js" },
           timeout_ms: 5000,
-        },
+          source: { type: "file", name: "other.js" },
+        }),
       },
-      { type: "custom", stage: "nodes", params: { enabled: false, threshold: 3 } },
+      { type: "custom", stage: "nodes", params: parametersFromValues({ enabled: false, threshold: 3 }) },
     ]);
   });
 });

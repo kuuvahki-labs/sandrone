@@ -1,10 +1,10 @@
 /*
  * custom-hosts.js
  *
- * 把 params.args.hosts 中的“精确主机名 -> 单个 IP”映射写入 Mihomo、
+ * 把 hosts 参数中的“精确主机名 -> 单个 IP”映射写入 Mihomo、
  * sing-box 或 Shadowrocket。这是三端稳定的公共子集。
  *
- * params.args（Web 参数每行 key=value）：
+ * 参数（input.args）：
  *   hosts={"router.lan":"192.0.2.1","service.lan":"2001:db8::1"}
  *   sing_box_tag=custom-hosts       可选，本脚本使用的 DNS server tag
  *

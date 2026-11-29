@@ -6,6 +6,18 @@ import { shareEnUS } from "./shares.en-US";
 import { type TranslationKey } from "./zh-CN";
 
 export const enUS: Record<TranslationKey, string> = {
+  "parameters.editorMode": "{label} editor mode",
+  "parameters.text": "Text",
+  "parameters.form": "Form",
+  "parameters.invalid": "Invalid parameters",
+  "parameters.textHelp": "One key=value per line. # comments describe the next parameter; ! key=value disables it. Strings support JSON double quotes.",
+  "parameters.key": "Parameter name",
+  "parameters.jsonValueHelp": "Numbers, booleans, objects and arrays use JSON. Wrap strings in double quotes when needed.",
+  "parameters.value": "Value",
+  "parameters.comment": "Comment",
+  "parameters.enabled": "Enabled",
+  "parameters.remove": "Remove parameter: {key}",
+  "parameters.add": "Add parameter",
   ...codeEnUS,
   ...fileEnUS,
   ...processorEnUS,

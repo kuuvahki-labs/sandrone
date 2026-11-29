@@ -11,25 +11,30 @@ processors:
   - type: script
     stage: nodes
     params:
-      source:
-        type: inline
-        content: |
-          function main(input, api) {
-            input.nodes = input.nodes.filter((node) => node.type !== "http");
-            return input;
-          }
-      args:
-        environment: production
-      timeout_ms: 1000
+      - key: source
+        enabled: true
+        value:
+          type: inline
+          content: |
+            function main(input, api) {
+              input.nodes = input.nodes.filter((node) => node.type !== "http");
+              return input;
+            }
+      - key: args
+        enabled: true
+        value:
+          - {key: environment, value: production, enabled: true, comment: "运行环境"}
+      - {key: timeout_ms, value: 1000, enabled: true}
 ```
 
-`params` 使用严格字段解码，未知字段会得到 `processor_config_invalid`。
+`params` 使用[有序参数数组](processors.md#参数集合)。以下字段名对应启用项的 `key`，
+字段类型对应其 `value`；未知的启用字段会得到 `processor_config_invalid`。
 
 | 字段 | 类型 | 当前语义 |
 | --- | --- | --- |
 | `source` | object | 必填且只能指定一个脚本来源，见下一节 |
 | `engine` | string | 省略时为 `js`；当前只接受 `js` |
-| `args` | object | processor 级参数，合并后作为 `input.args` |
+| `args` | array | 脚本参数数组；过滤禁用项后合并为运行时对象 `input.args` |
 | `timeout_ms` | integer | 大于 `0` 时覆盖执行超时；省略、`0` 或负数继承项目 `script_defaults.timeout_ms` |
 | `id` | string | inline 脚本的诊断标识；省略时为 `<inline>` |
 | `permissions` | object | 保留配置；当前不授予原生宿主能力 |
@@ -175,7 +180,10 @@ JSON 中带 `omitempty` 的成员在无值时可能不存在。脚本应对 `arg
 
 ## `input.args` 合并
 
-`params.args` 先作为基值，请求携带的 `request.args` 再按同名键覆盖。请求参数在 HTTP/CLI/内部调用边界上是字符串；processor 级值可以是任意可 JSON 编码值。
+`params` 中 `key: args` 的 `value` 是参数数组。先从其中启用的项生成键值对象，
+再由请求携带的 `request.args` 按同名键覆盖。请求参数在 HTTP/CLI/内部调用边界上是字符串；
+processor 级值可以是任意可 JSON 编码值。禁用项的备注和值保留在定义中，不进入基值；
+显式请求仍可提供同名参数。运行时 `input.args` 和子调用的 `options.args` 继续使用对象。
 
 如果两个来源都为空，`input.args` 可能不存在：
 

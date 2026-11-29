@@ -253,34 +253,23 @@ const routes = [
   { project: "desktop", path: "/subscriptions/new?type=local", heading: "新建订阅", content: "内容", focus: true },
 ];
 
-test("share details persist argument selections without changing the public URL", async ({ page, context }, testInfo) => {
+test("share parameter modes preserve notes, values and switches on a stable public URL", async ({ page, context }, testInfo) => {
   const share = {
     id: "sh_network", name: "网络订阅", target_kind: "subscription",
     target_name: "provider", target_format: "base64", public_filename: "provider.txt",
   };
-  let savedArgs: Record<string, string> = { tailscale: "1", chain_proxy: "0" };
-  let editableArgs: Record<string, string> = { ...savedArgs, filter_group: "1" };
-  let savedEnabled: Record<string, boolean> = {};
-  type Patch = { link_args?: Record<string, string>; link_arg_enabled?: Record<string, boolean> };
-  const patches: Patch[] = [];
-  function withArgs(args: Record<string, string>) {
-    return { ...share, link_args: args, link_arg_enabled: Object.keys(savedEnabled).length ? savedEnabled : undefined };
-  }
-  await page.route("**/v1/shares", (route) => route.fulfill({
-    json: { shares: [withArgs(savedArgs)] },
-  }));
+  type Parameter = { key: string; value: string; enabled: boolean; comment?: string };
+  let args: Parameter[] = [{ key: "tailscale", value: "1", enabled: true }, { key: "chain_proxy", value: "0", enabled: true }];
+  const patches: Parameter[][] = [];
+  await page.route("**/v1/shares", (route) => route.fulfill({ json: { shares: [{ ...share, args }] } }));
   await page.route("**/v1/shares/sh_network", async (route) => {
     if (route.request().method() === "PATCH") {
-      const body = route.request().postDataJSON() as Patch;
-      patches.push(body);
-      if (body.link_args) {
-        savedArgs = body.link_args;
-        editableArgs = savedArgs;
-        savedEnabled = Object.fromEntries(Object.entries(savedEnabled).filter(([key]) => Object.hasOwn(savedArgs, key)));
-      }
-      Object.assign(savedEnabled, body.link_arg_enabled);
+      const body = route.request().postDataJSON() as { args: Parameter[] };
+      expect(Object.keys(body)).toEqual(["args"]);
+      args = body.args;
+      patches.push(args);
     }
-    await route.fulfill({ json: { share: withArgs(editableArgs) } });
+    await route.fulfill({ json: { share: { ...share, args } } });
   });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const issues: string[] = [];
@@ -299,13 +288,11 @@ test("share details persist argument selections without changing the public URL"
   const qr = dialog.getByRole("img", { name: "网络订阅 的分享链接二维码" });
   const tailscale = dialog.getByRole("checkbox", { name: "tailscale=1" });
   const chain = dialog.getByRole("checkbox", { name: "chain_proxy=0" });
+  const publicUrl = "https://example.com/s/sh_network/provider.txt?format=base64";
   await expect(tailscale).toBeChecked();
   await expect(chain).toBeChecked();
   await expect(qr).toBeVisible();
-  const publicUrl = "https://example.com/s/sh_network/provider.txt?format=base64";
-  await expect(link).toHaveText(publicUrl);
   const initialQR = await qr.innerHTML();
-
   async function expectPublicLink() {
     await expect(link).toHaveText(publicUrl);
     await expect.poll(() => qr.innerHTML()).toBe(initialQR);
@@ -313,37 +300,46 @@ test("share details persist argument selections without changing the public URL"
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(publicUrl);
   }
   await chain.click();
-  await expect.poll(() => patches.at(-1)).toEqual({ link_arg_enabled: { chain_proxy: false } });
   await expect(chain).not.toBeChecked();
-  await tailscale.click();
-  await expect.poll(() => patches.at(-1)).toEqual({ link_arg_enabled: { tailscale: false } });
-  await expect(tailscale).not.toBeChecked();
+  expect(patches.at(-1)).toEqual([{ key: "tailscale", value: "1", enabled: true }, { key: "chain_proxy", value: "0", enabled: false }]);
   await expectPublicLink();
-  await tailscale.click();
-  await expect.poll(() => patches.at(-1)).toEqual({ link_arg_enabled: { tailscale: true } });
-  await expect(tailscale).toBeChecked();
   await page.reload();
   await openDetails.click();
-  await expect(tailscale).toBeChecked();
   await expect(chain).not.toBeChecked();
   await expectPublicLink();
-  await page.screenshot({ path: testInfo.outputPath("share-link-parameters.png") });
-
-  await Promise.all([
-    page.waitForResponse((response) => response.url().endsWith("/v1/shares/sh_network") && response.request().method() === "GET"),
-    dialog.getByRole("button", { name: "编辑参数" }).click(),
-  ]);
-  const editor = page.getByRole("textbox", { name: "链接参数" });
+  await dialog.getByRole("button", { name: "编辑参数" }).click();
+  const editorDialog = page.getByRole("dialog", { name: "编辑参数" });
+  const editor = editorDialog.getByRole("textbox", { name: "分享参数", exact: true });
+  await expect(editor).toHaveValue("tailscale=1\n! chain_proxy=0");
+  await editor.fill("# 链式代理备注\n! chain_proxy=1\n# 家庭配置\nprofile=travel & home");
+  await editorDialog.getByRole("button", { name: "表单", exact: true }).click();
+  await expect(editorDialog.getByRole("textbox", { name: "参数名", exact: true }).nth(0)).toHaveValue("chain_proxy");
+  await expect(editorDialog.getByRole("textbox", { name: "备注", exact: true }).nth(0)).toHaveValue("链式代理备注");
+  await expect(editorDialog.getByRole("checkbox", { name: "启用", exact: true }).nth(0)).not.toBeChecked();
+  await editorDialog.getByRole("textbox", { name: "值", exact: true }).nth(1).fill("home#primary");
+  await editorDialog.getByRole("textbox", { name: "备注", exact: true }).nth(1).fill("家庭网络，保留 # 原值");
+  await editorDialog.getByRole("button", { name: "文本", exact: true }).click();
+  await expect(editor).toHaveValue("# 链式代理备注\n! chain_proxy=1\n# 家庭网络，保留 # 原值\nprofile=home#primary");
+  const expectedArgs: Parameter[] = [{ key: "chain_proxy", value: "1", enabled: false, comment: "链式代理备注" }, { key: "profile", value: "home#primary", enabled: true, comment: "家庭网络，保留 # 原值" }];
+  const countBeforeInvalid = patches.length;
+  await editor.fill("profile=home\nbroken");
+  await editorDialog.getByRole("button", { name: "表单", exact: true }).click();
   await expect(editor).toBeVisible();
-  expect((await editor.inputValue()).split("\n").sort()).toEqual(["chain_proxy=0", "filter_group=1", "tailscale=1"]);
-  await editor.fill("chain_proxy=1\nprofile=travel & home");
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect.poll(() => patches.at(-1)).toEqual({ link_args: { chain_proxy: "1", profile: "travel & home" } });
+  await expect(editorDialog.getByRole("alert")).toBeVisible();
+  await editorDialog.getByRole("button", { name: "保存", exact: true }).click();
+  expect(patches.length).toBe(countBeforeInvalid);
+  await editor.fill("# 链式代理备注\n! chain_proxy=1\n# 家庭网络，保留 # 原值\nprofile=home#primary");
+  await editorDialog.getByRole("button", { name: "表单", exact: true }).click();
+  await expect(editorDialog.getByRole("textbox", { name: "值", exact: true }).nth(1)).toHaveValue("home#primary");
+  await page.screenshot({ path: `/tmp/sandrone-parameter-editor-${testInfo.project.name}.png` });
+  await editorDialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => patches.at(-1)).toEqual(expectedArgs);
+  await expect(dialog.getByText("链式代理备注", { exact: true })).toBeVisible();
   await page.reload();
   await openDetails.click();
-  await expect(dialog.getByRole("checkbox")).toHaveCount(2);
   await expect(dialog.getByRole("checkbox", { name: "chain_proxy=1" })).not.toBeChecked();
-  await expect(dialog.getByRole("checkbox", { name: "profile=travel & home" })).toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "profile=home#primary" })).toBeChecked();
+  await expect(dialog.getByText("家庭网络，保留 # 原值", { exact: true })).toBeVisible();
   await expectPublicLink();
   expect(issues).toEqual([]);
 });

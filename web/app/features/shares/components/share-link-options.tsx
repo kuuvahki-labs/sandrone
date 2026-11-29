@@ -3,27 +3,27 @@ import FormControl from "@mui/material/FormControl";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import FormGroup from "@mui/material/FormGroup";
 import FormLabel from "@mui/material/FormLabel";
+import Typography from "@mui/material/Typography";
 
 import { useI18n } from "~/shared/i18n/context";
+import type { Parameter } from "~/shared/parameters/model";
 
-export function ShareLinkOptions({ args, enabled, disabled, onChange }: {
-  args?: Record<string, string>;
-  enabled?: Record<string, boolean>;
+export function ShareLinkOptions({ args = [], disabled, onChange }: {
+  args?: Parameter<string>[];
   disabled: boolean;
   onChange: (key: string, enabled: boolean) => void;
 }) {
   const { t } = useI18n();
-  const entries = Object.entries(args ?? {});
-  if (!entries.length) return null;
+  if (!args.length) return null;
   return (
     <FormControl className="min-w-0" component="fieldset">
       <FormLabel component="legend">{t("shares.details.includeArgs")}</FormLabel>
       <FormGroup>
-        {entries.map(([key, value]) => (
+        {args.map(({ key, value, enabled, comment }) => (
           <FormControlLabel
             key={key}
-            control={<Checkbox checked={enabled?.[key] !== false} disabled={disabled} onChange={(event) => onChange(key, event.target.checked)} />}
-            label={<code className="break-all">{key}={value}</code>}
+            control={<Checkbox checked={enabled} disabled={disabled} onChange={(event) => onChange(key, event.target.checked)} />}
+            label={<span><code className="break-all">{key}={value}</code>{comment && <Typography className="block break-words" component="span" color="text.secondary" variant="caption">{comment}</Typography>}</span>}
           />
         ))}
       </FormGroup>

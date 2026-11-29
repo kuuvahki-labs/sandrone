@@ -212,7 +212,7 @@ func scriptProcessor(stage string, source map[string]any, additions map[string]a
 	return map[string]any{
 		"type":   "script",
 		"stage":  stage,
-		"params": params,
+		"params": parameterEntries(params),
 	}
 }
 

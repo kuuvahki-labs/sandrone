@@ -9,6 +9,7 @@ import {
   remoteSubscriptionDefinition,
   subscriptions,
 } from "~/features/subscriptions/test-data";
+import { parametersFromValues } from "~/shared/parameters/model";
 
 import { SubscriptionEditPage } from "./subscription-edit-page";
 
@@ -133,7 +134,7 @@ describe("SubscriptionEditPage", () => {
         name: "入口重命名",
         type: "rename",
         stage: "nodes",
-        params: { mode: "prefix", value: "source-" },
+        params: parametersFromValues({ mode: "prefix", value: "source-" }),
       },
     ]);
 
@@ -161,7 +162,7 @@ describe("SubscriptionEditPage", () => {
         name: "入口重命名",
         type: "rename",
         stage: "nodes",
-        params: { mode: "prefix", value: "source-" },
+        params: parametersFromValues({ mode: "prefix", value: "source-" }),
       },
     ]);
   });

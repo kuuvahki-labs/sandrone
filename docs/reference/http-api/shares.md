@@ -26,11 +26,18 @@ Share 把一个现有文件或订阅暴露为公开、只读、按请求实时�
 
 ### `PATCH /v1/shares/:id`
 
-用 `{"link_args":{"profile":"travel"}}` 替换分享的参数值，用
-`{"link_arg_enabled":{"profile":false}}` 取消勾选 `profile` 并保留其值。
-两个字段可以同时提交。`link_arg_enabled` 只更新列出的参数，参数名必须存在于更新后的
-`link_args` 中。仅编辑值时，同名参数保留勾选状态，新增参数默认勾选。
-`{"link_args":{}}` 清空所有参数及其勾选状态。
+用完整的 `args` 参数数组替换分享参数，包括备注、顺序和启停状态：
+
+```json
+{
+  "args": [
+    {"key":"profile","value":"travel","enabled":false,"comment":"暂时使用处理器默认配置"}
+  ]
+}
+```
+
+禁用项保留值和备注，但不作为默认请求参数。`{"args":[]}` 清空全部参数。
+请求必须包含 `args` 数组；省略、`null` 或对象格式均不接受。
 成功返回 `200` 和与单项读取相同的 `{"share": ...}`，并更新 `updated_at`。
 分享不存在时返回 `404`。
 
@@ -56,9 +63,9 @@ Share 把一个现有文件或订阅暴露为公开、只读、按请求实时�
   "target_kind": "subscription",
   "target_name": "default",
   "target_format": "mihomo-proxies",
-  "link_args": {
-    "profile": "travel"
-  },
+  "args": [
+    {"key": "profile", "value": "travel", "enabled": true, "comment": "旅行配置"}
+  ],
   "meta": {
     "description": "mobile clients"
   }
@@ -78,8 +85,7 @@ Share 把一个现有文件或订阅暴露为公开、只读、按请求实时�
 | `valid_from` | 可选 RFC 3339 时间，闭区间起点 |
 | `valid_until` | 可选 RFC 3339 时间，开区间终点 |
 | `age_recipient` | 可选，只接受一个 age X25519 recipient 公钥 |
-| `link_args` | 分享的默认请求参数，由服务端读取。键填原始参数名（如 `profile`），必须非空且无首尾空白。值为字符串，允许空值。 |
-| `link_arg_enabled` | 各参数的勾选状态，如 `{"profile":false}`。未列出的参数默认启用。 |
+| `args` | 有序参数数组，每项为 `{key,value,enabled,comment?}`。`key` 填原始参数名（如 `profile`），必须非空、无首尾空白，禁用项也不能重名。`value` 必须是字符串，允许空字符串；`enabled` 必须显式为布尔值。可选 `comment` 只用于说明。 |
 | `meta` | 可选字符串 map，随管理响应返回 |
 
 `valid_from` 和 `valid_until` 同时存在时，前者必须早于后者。`id`、`name` 和
@@ -94,8 +100,9 @@ GET /s/mobile/mobile.json?format=sing-box-outbounds
 GET /s/mobile?arg.profile=home
 ```
 
-创建分享时可逐行填写 `参数名=值`；已有分享可在详情里点「编辑参数」修改。
-服务端保存勾选状态，每次访问时应用已勾选的参数。修改勾选后，所有持有原分享链接的人
+创建分享或编辑已有分享参数时，可自由切换文本与表单，保留顺序、备注和值。
+文本支持 `#` 说明行和 `! 参数名=值` 停用项，完整规则见[参数集合](../processors.md#参数集合)。
+服务端保存启停状态，每次访问时应用已启用的参数。修改开关后，所有持有原分享链接的人
 在下次请求时使用新设置，链接和二维码始终相同。
 
 例如分享保存并勾选了 `profile=travel`，访问 `/s/mobile` 会用 `travel`；
@@ -136,9 +143,9 @@ GET /s/mobile?arg.profile=home
     "target_kind": "subscription",
     "target_name": "default",
     "target_format": "mihomo-proxies",
-    "link_args": {
-      "profile": "travel"
-    },
+    "args": [
+      {"key": "profile", "value": "travel", "enabled": true, "comment": "旅行配置"}
+    ],
     "public_filename": "mobile.yaml",
     "format_filenames": {
       "base64": "mobile.txt",
@@ -212,7 +219,7 @@ canonical 路径把该文件名 percent-encode 为单个 path segment。订阅 s
 管理权限。
 
 持有 sing-box 或 Mihomo 文件分享链接的人可以用 `arg.subscription` 选择任意已登记订阅，
-包括没有单独分享的订阅。这也适用于已有文件分享；`link_args` 中的默认值不限制选择范围。
+包括没有单独分享的订阅。这也适用于已有文件分享；`args` 中的默认值不限制选择范围。
 
 未启用 age 时，链接持有者直接取得明文。启用 age 时，链接持有者仍能取得
 密文，并看到 HTTP 状态、建议文件名和原内容类型；只有对应私钥

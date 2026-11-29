@@ -1,3 +1,4 @@
+import { type Parameter, parameterValues } from "~/shared/parameters/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
 
 export type ProcessorDraft = {
@@ -5,7 +6,7 @@ export type ProcessorDraft = {
   id: string;
   name: string;
   type: string;
-  params: Record<string, unknown>;
+  params: Parameter[];
 	opaque?: ProcessorDetail;
   /** Preserve external declarations, rewriting only fields the user edits. */
   imported?: ProcessorDetail;
@@ -78,48 +79,9 @@ export function numberOrEmpty(value: string): number | "" {
   return Number.isFinite(parsed) ? parsed : "";
 }
 
-export function objectToKeyValueText(value: unknown): string {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return "";
-  return Object.entries(value).map(([key, entry]) => `${key}=${formatKeyValue(entry)}`).join("\n");
-}
-
-export function keyValueTextToObject(value: string): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const line of value.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    const index = trimmed.indexOf("=");
-    if (index <= 0) continue;
-    out[trimmed.slice(0, index).trim()] = parseKeyValue(trimmed.slice(index + 1).trim());
-  }
-  return out;
-}
-
-export function keyValueTextToReplacementPatch(current: Record<string, unknown>, value: string): Record<string, unknown> {
-  const next = keyValueTextToObject(value);
-  for (const key of Object.keys(current)) {
-    if (!(key in next)) {
-      next[key] = undefined;
-    }
-  }
-  return next;
-}
-
-function parseKeyValue(value: string): unknown {
-  if (value === "true") return true;
-  if (value === "false") return false;
-  if (/^-?\d+(\.\d+)?$/.test(value)) return Number(value);
-  if ((value.startsWith("{") && value.endsWith("}")) || (value.startsWith("[") && value.endsWith("]"))) {
-    try {
-      return JSON.parse(value) as unknown;
-    } catch {
-      return value;
-    }
-  }
-  return value;
-}
-
-function formatKeyValue(value: unknown): string {
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
-  return JSON.stringify(value);
+/** Values used by typed processor controls and preset recognition. */
+export function processorParameterValues(processor: Pick<ProcessorDetail, "type" | "params">): Record<string, unknown> {
+  const values = parameterValues(processor.params);
+  if (processor.type === "script" && Array.isArray(values.args)) values.args = parameterValues(values.args);
+  return values;
 }

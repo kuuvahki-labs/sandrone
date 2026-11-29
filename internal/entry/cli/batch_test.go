@@ -17,7 +17,7 @@ import (
 func TestConvertURLListAndProcessors(t *testing.T) {
 	dir := t.TempDir()
 	processors := filepath.Join(dir, "processors.json")
-	require.NoError(t, os.WriteFile(processors, []byte(`[{"type":"dedup","stage":"nodes","params":{"strategy":"connection"}}]`), 0o600))
+	require.NoError(t, os.WriteFile(processors, []byte(`[{"params":[{"enabled":true,"key":"strategy","value":"connection"}],"stage":"nodes","type":"dedup"}]`), 0o600))
 	rec := &recordingEngine{convertResult: &sandrone.RenderResult{Body: []byte("[]\n")}}
 	code, out, stderr := runCLI(t, []string{
 		"convert", "--input-urls", "-", "--to", "json-nodes", "--from", "uri-list",
@@ -72,7 +72,7 @@ func TestConvertURLListFileWithProcessorsOnStdin(t *testing.T) {
 	require.NoError(t, os.WriteFile(list, []byte("https://example.com/sub\n"), 0o600))
 	rec := &recordingEngine{convertResult: &sandrone.RenderResult{Body: []byte("[]")}}
 	code, _, stderr := runCLI(t, []string{"convert", "--input-urls", list, "--processors", "-", "--to", "json-nodes"},
-		`[{"type":"rename","stage":"nodes","params":{"mode":"prefix","value":"batch-"}}]`, WithEngineFactory(func(string) engine { return rec }))
+		`[{"params":[{"enabled":true,"key":"mode","value":"prefix"},{"enabled":true,"key":"value","value":"batch-"}],"stage":"nodes","type":"rename"}]`, WithEngineFactory(func(string) engine { return rec }))
 	require.Equal(t, 0, code, stderr)
 	require.Len(t, rec.convertRequests[0].RemoteBatch.Sources, 1)
 	require.Len(t, rec.convertRequests[0].ParseProcessors, 1)
@@ -82,7 +82,7 @@ func TestConvertLocalInputCanUseProcessors(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "nodes.txt")
 	require.NoError(t, os.WriteFile(path, []byte("ss://aes-128-gcm:secret@example.com:8388#original"), 0o600))
 	code, out, stderr := runCLI(t, []string{"convert", "--input", path, "--from", "uri-list", "--processors", "-", "--to", "json-nodes"},
-		`[{"type":"rename","stage":"nodes","params":{"mode":"prefix","value":"processed-"}}]`)
+		`[{"params":[{"enabled":true,"key":"value","value":"processed-"},{"enabled":true,"key":"mode","value":"prefix"}],"stage":"nodes","type":"rename"}]`)
 	require.Equal(t, 0, code, stderr)
 	var nodes []sandrone.NodeIR
 	require.NoError(t, json.Unmarshal([]byte(out), &nodes))
@@ -118,7 +118,7 @@ func TestConvertBatchProcessesMergedNodesAndWritesSourceReport(t *testing.T) {
 	defer server.Close()
 	dir := t.TempDir()
 	processors := filepath.Join(dir, "processors.json")
-	require.NoError(t, os.WriteFile(processors, []byte(`[{"type":"dedup","stage":"nodes","params":{"strategy":"connection"}}]`), 0o600))
+	require.NoError(t, os.WriteFile(processors, []byte(`[{"params":[{"enabled":true,"key":"strategy","value":"connection"}],"stage":"nodes","type":"dedup"}]`), 0o600))
 	reportPath := filepath.Join(dir, "report.json")
 	list := server.URL + "/one\n" + server.URL + "/two\n" + server.URL + "/missing?token=hidden\n"
 	code, out, stderr := runCLI(t, []string{"--data-dir", filepath.Join(dir, "data"), "convert", "--input-urls", "-", "--processors", processors, "--to", "json-nodes", "--report-output", reportPath}, list)

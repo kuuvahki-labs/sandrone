@@ -82,30 +82,25 @@ describe("share actions", () => {
     }));
   });
 
-  it("sends custom parameters as literal strings for a file share", async () => {
+  it("sends ordered string parameters, including disabled values and notes", async () => {
     const { client, createShare } = setupActions();
-    const form = new FormData();
-    form.set("target_kind", "file");
-    form.set("target", "client");
-    form.set("link_args", "enabled=1\r\ndisabled=0\r\n\r\nempty=\r\n标签= +&=#% \r\n__proto__=literal");
-
+    const form = validShareForm();
+    const args = [{ key: "profile", value: " +&=#% ", enabled: false, comment: "保存说明" }, { key: "empty", value: "", enabled: true }];
+    form.set("args", JSON.stringify(args));
     await createShare(form);
-
-    expect(client.createShare).toHaveBeenCalledWith(expect.objectContaining({
-      link_args: { enabled: "1", disabled: "0", empty: "", 标签: " +&=#% ", ["__proto__"]: "literal" },
-    }));
+    expect(client.createShare).toHaveBeenCalledWith(expect.objectContaining({ args }));
   });
 
   it.each([
-    ["ok=1\nmissing", "第 2 行需要填写"],
-    [" =value", "第 1 行需要填写"],
-    ["multiple=first\n multiple =second", "第 2 行的参数名“multiple”重复"],
-  ])("rejects malformed link parameters before submitting", async (input, error) => {
+    '{}',
+    '[{"key":"x","value":"1"}]',
+    '[{"key":"x","value":1,"enabled":true}]',
+    '[{"key":"x","value":"1","enabled":true},{"key":"x","value":"2","enabled":false}]',
+  ])("rejects malformed parameters before submitting", async (input) => {
     const { client, createShare } = setupActions();
     const form = validShareForm();
-    form.set("link_args", input);
-
-    await expect(createShare(form)).rejects.toThrow(error);
+    form.set("args", input);
+    await expect(createShare(form)).rejects.toThrow();
     expect(client.createShare).not.toHaveBeenCalled();
   });
 

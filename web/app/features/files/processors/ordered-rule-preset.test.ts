@@ -2,6 +2,8 @@ import { runInNewContext } from "node:vm";
 
 import { describe, expect, it } from "vitest";
 
+import { parametersFromValues } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
 
 import {
@@ -49,16 +51,16 @@ describe("ordered rule processor presets", () => {
       name: LOCALIZED_NAME,
       type: "script",
       stage: "file",
-      params: {
+      params: parametersFromValues({
         source: {
           type: "inline",
           content: expect.any(String),
         },
-        args: {
+        args: parametersFromValues({
           preset_id: options.id,
           rules_json: JSON.stringify(options.rules),
-        },
-      },
+        }),
+      }),
     });
     expect(inlineSource(processor)).toContain(`safe ${options.kind} rule anchor`);
     expect(recognizeOrderedRuleProcessorPreset(processor, options)).toBe(true);
@@ -66,21 +68,21 @@ describe("ordered rule processor presets", () => {
 
   it.each(CASES)("requires exact source and args when recognizing $kind", (options) => {
     const processor = orderedRuleProcessorPreset(options);
-    const params = processor.params as Record<string, unknown>;
+    const params = processorParameterValues(processor) as Record<string, unknown>;
     const source = params.source as Record<string, unknown>;
     const args = params.args as Record<string, unknown>;
 
     expect(recognizeOrderedRuleProcessorPreset({
       ...processor,
-      params: { ...params, source: { ...source, content: `${String(source.content)}\n// user edit` } },
+      params: parametersFromValues({ ...params, source: { ...source, content: `${String(source.content)}\n// user edit` } }),
     }, options)).toBe(false);
     expect(recognizeOrderedRuleProcessorPreset({
       ...processor,
-      params: { ...params, args: { ...args, preset_id: "edited" } },
+      params: parametersFromValues({ ...params, args: parametersFromValues({ ...args, preset_id: "edited" }) }),
     }, options)).toBe(false);
     expect(recognizeOrderedRuleProcessorPreset({
       ...processor,
-      params: { ...params, args: { ...args, rules_json: "[]" } },
+      params: parametersFromValues({ ...params, args: parametersFromValues({ ...args, rules_json: "[]" }) }),
     }, options)).toBe(false);
   });
 
@@ -158,16 +160,16 @@ describe("ordered rule processor presets", () => {
   it("recognizes the legacy top-mode Tailscale processor", () => {
     const options = SHADOWROCKET_TOP_OPTIONS;
     const processor = orderedRuleProcessorPreset(options);
-    const params = processor.params as { args: Record<string, string>; source: Record<string, string> };
+    const params = processorParameterValues(processor) as { args: Record<string, string>; source: Record<string, string> };
     const legacyProcessor = {
       ...processor,
-      params: {
+      params: parametersFromValues({
         ...params,
-        args: {
+        args: parametersFromValues({
           preset_id: params.args.preset_id,
           rules_json: params.args.rules_json,
-        },
-      },
+        }),
+      }),
     };
 
     expect(recognizeOrderedRuleProcessorPreset(legacyProcessor, options)).toBe(true);
@@ -175,7 +177,7 @@ describe("ordered rule processor presets", () => {
 });
 
 function inlineSource(processor: ProcessorDetail): string {
-  const source = processor.params?.source as Record<string, unknown> | undefined;
+  const source = processorParameterValues(processor)?.source as Record<string, unknown> | undefined;
   if (typeof source?.content !== "string") throw new Error("expected inline script content");
   return source.content;
 }
@@ -190,7 +192,7 @@ function runPreset(
   api: Record<string, unknown>,
 ): string {
   const processor = orderedRuleProcessorPreset(options);
-  const params = processor.params as {
+  const params = processorParameterValues(processor) as {
     args: Record<string, string>;
   };
   const input = { file: { content }, args: params.args };

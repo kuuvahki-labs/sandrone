@@ -9,15 +9,15 @@ import (
 )
 
 type processorSpec struct {
-	Type    string         `json:"type"`
-	Stage   domain.Stage   `json:"stage,omitempty"`
-	Name    string         `json:"name,omitempty"`
-	Enabled *bool          `json:"enabled,omitzero"`
-	Params  map[string]any `json:"params,omitempty"`
+	Type    string                 `json:"type"`
+	Stage   domain.Stage           `json:"stage,omitempty"`
+	Name    string                 `json:"name,omitempty"`
+	Enabled *bool                  `json:"enabled,omitzero"`
+	Params  domain.Parameters[any] `json:"params,omitempty"`
 }
 
 func (spec processorSpec) domain() (domain.ProcessorSpec, error) {
-	params, err := rawObject(spec.Params)
+	params, err := rawParameters(spec.Params)
 	if err != nil {
 		return domain.ProcessorSpec{}, fmt.Errorf("processor params: %w", err)
 	}
@@ -42,16 +42,16 @@ func processorSpecsDomain(specs []processorSpec) ([]domain.ProcessorSpec, error)
 	return out, nil
 }
 
-func rawObject(values map[string]any) (map[string]jsontext.Value, error) {
-	out := make(map[string]jsontext.Value, len(values))
-	for key, value := range values {
-		body, err := json.Marshal(value)
+func rawParameters(values domain.Parameters[any]) (domain.Parameters[jsontext.Value], error) {
+	out := make(domain.Parameters[jsontext.Value], 0, len(values))
+	for _, entry := range values {
+		body, err := json.Marshal(entry.Value)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", key, err)
+			return nil, fmt.Errorf("%s: %w", entry.Key, err)
 		}
-		out[key] = body
+		out = append(out, domain.Parameter[jsontext.Value]{Key: entry.Key, Value: body, Enabled: entry.Enabled, Comment: entry.Comment})
 	}
-	return out, nil
+	return out, out.Validate()
 }
 
 type fileConfig struct {

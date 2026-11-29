@@ -7,6 +7,9 @@ import {
   recognizedFileProcessorPresetID,
 } from "~/features/files/drivers/core/processor-presets";
 import { createTranslator } from "~/shared/i18n/context";
+import { parametersFromValues } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
+import { parametersContaining } from "~/test/parameter-matchers";
 
 import legacyOutboundAdapterScript from "./legacy/sing-box-outbound-adapter-reject-empty.js?raw";
 import {
@@ -27,9 +30,9 @@ describe("sing-box file processor defaults", () => {
       "Outbound configuration adaptation",
       "GitHub acceleration",
     ]);
-    expect(processors[0]).toMatchObject({ params: { args: { default_outbound: "Proxy" } } });
+    expect(processors[0]).toMatchObject({ params: parametersContaining(parametersFromValues({ args: parametersFromValues({ default_outbound: "Proxy" }) })) });
     expect(defaultSingBoxProcessors(en, { namingLocale: "zh-CN" })[0])
-      .toMatchObject({ params: { args: { default_outbound: "🚀 节点选择" } } });
+      .toMatchObject({ params: parametersContaining(parametersFromValues({ args: parametersFromValues({ default_outbound: "🚀 节点选择" }) })) });
     expect(defaultSingBoxProcessors(en, { namingLocale: "en-US" })[0]).not.toBe(processors[0]);
   });
 
@@ -44,40 +47,40 @@ describe("sing-box file processor defaults", () => {
       name: "Force QUIC fallback",
       type: "script",
       stage: "file",
-      params: {
+      params: parametersContaining(parametersFromValues({
         source: { type: "inline", content: expect.any(String) },
-        args: {
+        args: parametersFromValues({
           preset_id: "quic-fallback",
           rules_json: JSON.stringify([{ protocol: "quic", action: "reject" }]),
-        },
-      },
+        }),
+      })),
     });
   });
 
   it("recognizes outbound adaptation by source while preserving editable execution and business parameters", () => {
     const descriptor = presetDescriptor("outbound-adapter");
     const processor = buildSingBoxProcessorPreset("outbound-adapter", "Group filter");
-    const source = processor.params!.source as Record<string, unknown>;
+    const source = processorParameterValues(processor)!.source as Record<string, unknown>;
     expect(descriptor).toMatchObject({ defaultOn: true, dependencies: [], conflicts: [] });
     expect(processor).toMatchObject({
       name: "Group filter", type: "script", stage: "file",
-      params: { source: { type: "inline", content: expect.any(String) } },
+      params: parametersContaining(parametersFromValues({ source: { type: "inline", content: expect.any(String) } })),
     });
     expect(descriptor.recognize(processor)).toBe(true);
     expect(descriptor.isCurrent?.(processor)).toBe(true);
-    expect(descriptor.recognize({ ...processor, params: { ...processor.params, args: {} } })).toBe(true);
-    const configured = { ...processor, name: "My outbound adapter", params: {
-      ...processor.params, timeout_ms: 10000, args: { default_outbound: "Manual" },
-    } };
+    expect(descriptor.recognize({ ...processor, params: parametersFromValues({ ...processorParameterValues(processor), args: parametersFromValues({}) }) })).toBe(true);
+    const configured = { ...processor, name: "My outbound adapter", params: parametersFromValues({
+      ...processorParameterValues(processor), timeout_ms: 10000, args: parametersFromValues({ default_outbound: "Manual" }),
+    }) };
     expect(descriptor.recognize(configured)).toBe(true);
     expect(planFileProcessorPresetAddition(singBoxProcessorPresets, "outbound-adapter", [configured], en).additions).toEqual([]);
-    expect(processor.params).not.toHaveProperty("args");
+    expect(processorParameterValues(processor)).not.toHaveProperty("args");
     expect(descriptor.recognize({
       ...processor,
-      params: { source: { ...source, content: `${String(source.content)}\n// customized` } },
+      params: parametersFromValues({ source: { ...source, content: `${String(source.content)}\n// customized` } }),
     })).toBe(false);
     expect(descriptor.recognize({
-      ...processor, params: { source: { ...source, type: "file" } },
+      ...processor, params: parametersFromValues({ source: { ...source, type: "file" } }),
     })).toBe(false);
     expect(planFileProcessorPresetAddition(singBoxProcessorPresets, "outbound-adapter", [processor], en).additions)
       .toEqual([]);
@@ -88,11 +91,11 @@ describe("sing-box file processor defaults", () => {
     const legacy = {
       ...buildSingBoxProcessorPreset("outbound-adapter", "My outbound adapter"),
       enabled: false,
-      params: {
+      params: parametersFromValues({
         source: { type: "inline", content: legacyOutboundAdapterScript },
         timeout_ms: 10000,
-        args: { default_outbound: "Manual" },
-      },
+        args: parametersFromValues({ default_outbound: "Manual" }),
+      }),
     };
 
     expect(descriptor.recognize(legacy)).toBe(true);
@@ -109,15 +112,15 @@ describe("sing-box file processor defaults", () => {
         enabled: true,
         type: "script",
         stage: "file",
-        params: { timeout_ms: 10000, args: { default_outbound: "Manual" } },
+        params: parametersContaining(parametersFromValues({ timeout_ms: 10000, args: parametersFromValues({ default_outbound: "Manual" }) })),
       },
     });
-    expect((plan.additions[0].processor.params?.source as Record<string, unknown>).content)
+    expect((processorParameterValues(plan.additions[0].processor)?.source as Record<string, unknown>).content)
       .not.toBe(legacyOutboundAdapterScript);
     expect(descriptor.isCurrent?.(plan.additions[0].processor)).toBe(true);
     expect(descriptor.recognize({
       ...legacy,
-      params: { ...legacy.params, source: { type: "inline", content: `${legacyOutboundAdapterScript}\n` } },
+      params: parametersFromValues({ ...processorParameterValues(legacy), source: { type: "inline", content: `${legacyOutboundAdapterScript}\n` } }),
     })).toBe(false);
   });
 
@@ -129,7 +132,7 @@ describe("sing-box file processor defaults", () => {
       messageKey: "files.config.defaultOutboundReferenceMissing", params: { target: "Proxy" },
     }]);
     expect(descriptor.configurationNotices?.(descriptor.build(en), { groups: [] })).toEqual([]);
-    expect(processor.params?.args).toEqual({ default_outbound: "Proxy" });
+    expect(processorParameterValues(processor)?.args).toEqual({ default_outbound: "Proxy" });
   });
 
   it("declares the complete dependency, conflict, and default matrix", () => {
@@ -167,10 +170,10 @@ describe("sing-box file processor defaults", () => {
       name: "Tailscale coexistence",
       type: "script",
       stage: "file",
-      params: {
+      params: parametersFromValues({
         source: { type: "inline", content: expect.any(String) },
-        args: { preset_id: id },
-      },
+        args: parametersFromValues({ preset_id: id }),
+      }),
     });
     expect(recognizedFileProcessorPresetID(singBoxProcessorPresets, preset)).toBe(id);
     expect(presetDescriptor(id)).toMatchObject({
@@ -471,13 +474,13 @@ describe("sing-box file processor defaults", () => {
 
     const editedStable = {
       ...stable,
-      params: {
-        ...stable.params,
+      params: parametersFromValues({
+        ...processorParameterValues(stable),
         source: {
-          ...(stable.params?.source as Record<string, unknown>),
-          content: `${String((stable.params?.source as Record<string, unknown>).content)}\n// edited`,
+          ...(processorParameterValues(stable)?.source as Record<string, unknown>),
+          content: `${String((processorParameterValues(stable)?.source as Record<string, unknown>).content)}\n// edited`,
         },
-      },
+      }),
     };
     const withEdited = [editedStable, upstream];
     const editedPlan = planFileProcessorPresetAddition(
@@ -491,7 +494,7 @@ describe("sing-box file processor defaults", () => {
   });
 
   it("builds the managed presets with editable typed arguments", () => {
-    const fakeIPArgs = singBoxProcessorPreset("fakeip-compat").params?.args as Record<string, unknown>;
+    const fakeIPArgs = processorParameterValues(singBoxProcessorPreset("fakeip-compat"))?.args as Record<string, unknown>;
     expect(fakeIPArgs).toEqual({
       preset_id: "fakeip-compat",
       server: "",
@@ -517,7 +520,7 @@ describe("sing-box file processor defaults", () => {
     });
     expect((fakeIPArgs.domain_regex as string[]).some((value) => value.includes("*"))).toBe(false);
     expect(singBoxProcessorPreset("fakeip-ruleset-geodata")).toMatchObject({
-      params: { args: { preset_id: "fakeip-ruleset-geodata", server: "" } },
+      params: parametersContaining(parametersFromValues({ args: parametersFromValues({ preset_id: "fakeip-ruleset-geodata", server: "" }) })),
     });
   });
 
@@ -803,10 +806,10 @@ describe("sing-box file processor defaults", () => {
     for (const id of ["tailscale-external", "fakeip-compat", "fakeip-ruleset-geodata"] as const) {
       const preset = singBoxProcessorPreset(id);
       const descriptor = presetDescriptor(id);
-      expect(descriptor.recognize({ ...preset, params: { ...preset.params, timeout_ms: 5000 } })).toBe(true);
-      const source = preset.params?.source as Record<string, unknown>;
-      expect(descriptor.recognize({ ...preset, params: { ...preset.params, source: { ...source, content: `${String(source.content)}\n// edited` } } })).toBe(false);
-      expect(descriptor.recognize({ ...preset, params: { ...preset.params, args: { preset_id: id } } })).toBe(id === "tailscale-external");
+      expect(descriptor.recognize({ ...preset, params: parametersFromValues({ ...processorParameterValues(preset), timeout_ms: 5000 }) })).toBe(true);
+      const source = processorParameterValues(preset)?.source as Record<string, unknown>;
+      expect(descriptor.recognize({ ...preset, params: parametersFromValues({ ...processorParameterValues(preset), source: { ...source, content: `${String(source.content)}\n// edited` } }) })).toBe(false);
+      expect(descriptor.recognize({ ...preset, params: parametersFromValues({ ...processorParameterValues(preset), args: parametersFromValues({ preset_id: id }) }) })).toBe(id === "tailscale-external");
     }
   });
 
@@ -832,11 +835,11 @@ describe("sing-box file processor defaults", () => {
   ] as const)("recognizes only the exact managed processor for %s", (id) => {
     const preset = singBoxProcessorPreset(id);
     expect(recognizedFileProcessorPresetID(singBoxProcessorPresets, preset)).toBe(id);
-    const params = preset.params as Record<string, unknown>;
+    const params = processorParameterValues(preset) as Record<string, unknown>;
     const source = params.source as Record<string, unknown>;
     expect(recognizedFileProcessorPresetID(singBoxProcessorPresets, {
       ...preset,
-      params: { ...params, source: { ...source, content: `${String(source.content)}\n// user edit` } },
+      params: parametersFromValues({ ...params, source: { ...source, content: `${String(source.content)}\n// user edit` } }),
     })).toBeNull();
   });
 });
@@ -872,7 +875,7 @@ function prepareTailscale(
   stringify: (value: unknown) => string = JSON.stringify,
 ) {
   const preset = singBoxProcessorPreset(id as SingBoxProcessorPresetID);
-  const source = (preset.params?.source as Record<string, unknown> | undefined)?.content;
+  const source = (processorParameterValues(preset)?.source as Record<string, unknown> | undefined)?.content;
   expect(typeof source).toBe("string");
   const input = {
     stage: "file",
@@ -923,9 +926,9 @@ function prepareManaged(
   overrides: { stage?: string; kind?: string; requestArgs?: Record<string, unknown> } = {},
 ) {
   const preset = singBoxProcessorPreset(id);
-  const source = (preset.params?.source as Record<string, unknown> | undefined)?.content;
+  const source = (processorParameterValues(preset)?.source as Record<string, unknown> | undefined)?.content;
   expect(typeof source).toBe("string");
-  const defaultArgs = preset.params?.args as Record<string, unknown>;
+  const defaultArgs = processorParameterValues(preset)?.args as Record<string, unknown>;
   const input = {
     stage: overrides.stage ?? "file",
     file: { kind: overrides.kind ?? "sing-box", content: JSON.stringify(document) },
@@ -955,7 +958,7 @@ function customProcessor(name: string) {
     name,
     type: "script",
     stage: "file",
-    params: { source: { type: "inline", content: `// ${name}` } },
+    params: parametersFromValues({ source: { type: "inline", content: `// ${name}` } }),
   } as const;
 }
 

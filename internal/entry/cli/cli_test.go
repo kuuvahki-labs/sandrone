@@ -278,7 +278,7 @@ func TestDiagnoseCommandTreeReplacesProbeAndValidate(t *testing.T) {
 func TestDiagnoseInputAndURLMapRequests(t *testing.T) {
 	dir := t.TempDir()
 	processorsPath := filepath.Join(dir, "processors.json")
-	require.NoError(t, os.WriteFile(processorsPath, []byte(`[{"type":"rename","stage":"nodes","params":{"mode":"prefix","value":"x-"}}]`), 0o600))
+	require.NoError(t, os.WriteFile(processorsPath, []byte(`[{"params":[{"enabled":true,"key":"value","value":"x-"},{"enabled":true,"key":"mode","value":"prefix"}],"stage":"nodes","type":"rename"}]`), 0o600))
 	rec := &recordingEngine{diagnoseResult: &sandrone.DiagnoseResult{Status: sandrone.DiagnoseStatusOK}}
 
 	code, _, stderr := runCLI(t,
@@ -946,7 +946,7 @@ func TestServeServerMountsHTTPWebUIAndMCP(t *testing.T) {
 	handler.ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/", nil))
 	require.Equal(t, http.StatusMethodNotAllowed, response.Code)
 
-	discoverBody := `{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"cli-test","version":"1.0.0"},"io.modelcontextprotocol/clientCapabilities":{}}}}`
+	discoverBody := `{"id":1,"jsonrpc":"2.0","method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"cli-test","version":"1.0.0"},"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`
 	newDiscoverRequest := func() *http.Request {
 		request := httptest.NewRequest(http.MethodPost, "/agent", strings.NewReader(discoverBody))
 		request.Header.Set("Content-Type", "application/json")

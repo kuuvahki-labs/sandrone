@@ -9,7 +9,7 @@
  * region_code、flag、region 或 region_en 作为地区分组依据。index 可以位于模板中
  * 的任意位置；其他名称内容原样保留。无法匹配模板的节点保持原样。
  *
- * 常用参数（通过 ProcessorSpec.params.args 传入）：
+ * 常用参数（input.args）：
  *   index_width=2               序号宽度，范围 1 到 4
  *   separator=" "                必须与 normalize-nodes.js 的 separator 相同
  *   template=...                 必须与 normalize-nodes.js 的 template 相同

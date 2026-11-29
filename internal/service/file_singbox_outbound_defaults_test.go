@@ -123,7 +123,7 @@ func singBoxOutboundAdapterProcessor(t *testing.T, args map[string]any) domain.P
 	t.Helper()
 	processor := singBoxOutboundAdapterScriptProcessor(t, "Outbound adaptation", communityPresetRawScript(t, "sing-box-outbound-adapter.js"))
 	if args != nil {
-		processor.Params["args"] = params(t, map[string]any{"args": args})["args"]
+		processor.Params = setParam(processor.Params, "args", params(t, map[string]any{"args": args}).Values()["args"])
 	}
 	return processor
 }

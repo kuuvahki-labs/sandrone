@@ -6,7 +6,6 @@ import {
   newProbeProcessorParams,
   probeMethodForDisplay,
   probeMethodPatch,
-  sanitizeProbeParams,
 } from "~/features/subscriptions/model/probe-processor";
 import type { ProbeDefaultsInput } from "~/shared/api/client";
 import {
@@ -15,19 +14,17 @@ import {
 } from "~/shared/api/duration";
 import { useUICapabilities } from "~/shared/capabilities/context";
 import { type Translator, useI18n } from "~/shared/i18n/context";
+import { parameterValues } from "~/shared/parameters/model";
 import {
-  KeyValueParamsEditor,
   ProcessorEditorList,
   type ProcessorParamsEditorProps,
 } from "~/shared/processors/components/processor-editor-list";
 import {
   defaultScriptParams,
-  sanitizeScriptParams,
   ScriptProcessorParamsEditor,
 } from "~/shared/processors/components/script-processor-params-editor";
 import {
   arrayValue,
-  cleanParams,
   createProcessorDraftId,
   customProcessorName,
   linesToList,
@@ -76,7 +73,7 @@ export function ProcessorBuilder({ actionsContainer, defaultValue = [], onDirty,
 
 function ProcessorParamsEditor({ draft, onChange, probeCacheTTLSeconds, probeDefaults, remoteDefaults, scriptFiles, scriptTimeoutMS }: ProcessorParamsEditorProps & { probeCacheTTLSeconds: number; probeDefaults: ProbeDefaultsInput; remoteDefaults: RemoteInputDefaults; scriptFiles: ResourceOption[]; scriptTimeoutMS?: number }) {
   const { t } = useI18n();
-  const params = draft.params;
+  const params = parameterValues(draft.params, true);
   switch (draft.type) {
     case "filter": {
       const match = stringValue(params.match) || "regex";
@@ -84,7 +81,7 @@ function ProcessorParamsEditor({ draft, onChange, probeCacheTTLSeconds, probeDef
         <>
           <SelectField label={t("processors.filter.action")} options={filterActionOptions(t)} value={stringValue(params.action) || "keep"} onChange={(value) => onChange({ action: value })} />
           <SelectField label={t("processors.filter.field")} options={fieldOptions} value={stringValue(params.field) || "name"} onChange={(value) => onChange({ field: value })} />
-          <SelectField label={t("processors.filter.match")} options={filterMatchOptions(t)} value={match} onChange={(value) => onChange({ match: value, pattern: "", values: [] })} />
+          <SelectField label={t("processors.filter.match")} options={filterMatchOptions(t)} value={match} onChange={(value) => onChange({ match: value, pattern: undefined, values: undefined })} />
           {match === "in" ? (
             <TextField fullWidth label={t("processors.filter.value")} placeholder="ss, vmess" value={listToText(params.values)} onChange={(event) => onChange({ values: textToList(event.target.value) })} />
           ) : (
@@ -105,7 +102,7 @@ function ProcessorParamsEditor({ draft, onChange, probeCacheTTLSeconds, probeDef
               { value: "fields", label: t("processors.dedup.fields") },
             ]}
             value={stringValue(params.strategy) || "name"}
-            onChange={(value) => onChange({ strategy: value, fields: value === "fields" ? arrayValue(params.fields) : [] })}
+            onChange={(value) => onChange({ strategy: value, fields: value === "fields" ? arrayValue(params.fields) : undefined })}
           />
           {stringValue(params.strategy) === "fields" ? (
             <TextField fullWidth label={t("processors.field")} placeholder="server, port" value={listToText(params.fields)} onChange={(event) => onChange({ fields: textToList(event.target.value) })} />
@@ -122,7 +119,7 @@ function ProcessorParamsEditor({ draft, onChange, probeCacheTTLSeconds, probeDef
             label={t("processors.rename.stripWhitespace")}
           />
           <TextField fullWidth multiline className="md:col-span-2" label={t("processors.rename.removeFragments")} minRows={4} placeholder={t("processors.rename.removeFragmentsPlaceholder")} value={listToLines(params.strip)} onChange={(event) => onChange({ strip: linesToList(event.target.value) })} />
-          <SelectField label={t("processors.rename.mode")} options={renameModeOptions(t)} value={mode} onChange={(value) => onChange({ mode: value, pattern: "", replacement: "", value: "" })} />
+          <SelectField label={t("processors.rename.mode")} options={renameModeOptions(t)} value={mode} onChange={(value) => onChange({ mode: value, pattern: undefined, replacement: undefined, value: undefined })} />
           {mode === "replace" ? (
             <>
               <TextField fullWidth label={t("processors.rename.pattern")} value={stringValue(params.pattern)} onChange={(event) => onChange({ pattern: event.target.value })} />
@@ -140,11 +137,11 @@ function ProcessorParamsEditor({ draft, onChange, probeCacheTTLSeconds, probeDef
     case "quick_settings":
       return (
         <>
-          <SelectField label="UDP" options={quickValues(t)} value={stringValue(params.udp)} onChange={(value) => onChange({ udp: value })} />
-          <SelectField label="TFO" options={quickValues(t)} value={stringValue(params.tfo)} onChange={(value) => onChange({ tfo: value })} />
-		  <SelectField label={t("processors.quick.reuse")} options={quickValues(t)} value={stringValue(params.reuse)} onChange={(value) => onChange({ reuse: value })} />
-          <SelectField label={t("processors.quick.allowInsecure")} options={quickValues(t)} value={stringValue(params.allow_insecure)} onChange={(value) => onChange({ allow_insecure: value })} />
-          <SelectField label="VMess AEAD" options={quickValues(t)} value={stringValue(params.vmess_aead)} onChange={(value) => onChange({ vmess_aead: value })} />
+          <SelectField label="UDP" options={quickValues(t)} value={stringValue(params.udp)} onChange={(value) => onChange({ udp: value || undefined })} />
+          <SelectField label="TFO" options={quickValues(t)} value={stringValue(params.tfo)} onChange={(value) => onChange({ tfo: value || undefined })} />
+		  <SelectField label={t("processors.quick.reuse")} options={quickValues(t)} value={stringValue(params.reuse)} onChange={(value) => onChange({ reuse: value || undefined })} />
+          <SelectField label={t("processors.quick.allowInsecure")} options={quickValues(t)} value={stringValue(params.allow_insecure)} onChange={(value) => onChange({ allow_insecure: value || undefined })} />
+          <SelectField label="VMess AEAD" options={quickValues(t)} value={stringValue(params.vmess_aead)} onChange={(value) => onChange({ vmess_aead: value || undefined })} />
         </>
       );
     case "probe": {
@@ -164,10 +161,10 @@ function ProcessorParamsEditor({ draft, onChange, probeCacheTTLSeconds, probeDef
               <TextField fullWidth label={t("processors.probe.expectedStatus")} placeholder={probeDefaults.expected_status} value={stringValue(params.expected_status)} onChange={(event) => onChange({ expected_status: event.target.value })} />
             </>
           ) : null}
-          <TextField fullWidth label={t("files.form.timeoutMs")} placeholder={millisecondsToSecondsInput(probeDefaults.timeout_ms)} slotProps={{ htmlInput: durationInputProps }} type="number" value={millisecondsToSecondsInput(params.timeout_ms)} onChange={(event) => onChange({ timeout_ms: secondsInputToMilliseconds(event.target.value) ?? "" })} />
-          <TextField fullWidth label={t("processors.probe.attempts")} placeholder={String(probeDefaults.attempts)} type="number" value={numberInputValue(params.attempts)} onChange={(event) => onChange({ attempts: numberOrEmpty(event.target.value) })} />
-          <TextField fullWidth label={t("processors.probe.concurrency")} placeholder={String(probeDefaults.concurrency)} type="number" value={numberInputValue(params.concurrency)} onChange={(event) => onChange({ concurrency: numberOrEmpty(event.target.value) })} />
-          <TextField fullWidth label={t("processors.probe.cacheTTLSeconds")} placeholder={String(probeCacheTTLSeconds)} type="number" value={numberInputValue(params.cache_ttl_seconds)} onChange={(event) => onChange({ cache_ttl_seconds: numberOrEmpty(event.target.value) })} />
+          <TextField fullWidth label={t("files.form.timeoutMs")} placeholder={millisecondsToSecondsInput(probeDefaults.timeout_ms)} slotProps={{ htmlInput: durationInputProps }} type="number" value={millisecondsToSecondsInput(params.timeout_ms)} onChange={(event) => onChange({ timeout_ms: secondsInputToMilliseconds(event.target.value) })} />
+          <TextField fullWidth label={t("processors.probe.attempts")} placeholder={String(probeDefaults.attempts)} type="number" value={numberInputValue(params.attempts)} onChange={(event) => onChange({ attempts: event.target.value === "" ? undefined : numberOrEmpty(event.target.value) })} />
+          <TextField fullWidth label={t("processors.probe.concurrency")} placeholder={String(probeDefaults.concurrency)} type="number" value={numberInputValue(params.concurrency)} onChange={(event) => onChange({ concurrency: event.target.value === "" ? undefined : numberOrEmpty(event.target.value) })} />
+          <TextField fullWidth label={t("processors.probe.cacheTTLSeconds")} placeholder={String(probeCacheTTLSeconds)} type="number" value={numberInputValue(params.cache_ttl_seconds)} onChange={(event) => onChange({ cache_ttl_seconds: event.target.value === "" ? undefined : numberOrEmpty(event.target.value) })} />
           <SelectField label={t("processors.sort")} options={probeSortOptions(t)} value={stringValue(params.sort)} onChange={(value) => onChange({ sort: value })} />
           <SelectField
             label={t("processors.failMode")}
@@ -190,7 +187,7 @@ function ProcessorParamsEditor({ draft, onChange, probeCacheTTLSeconds, probeDef
     case "script":
       return <ScriptProcessorParamsEditor defaultTimeoutMS={scriptTimeoutMS} params={params} remoteDefaults={remoteDefaults} scriptFiles={scriptFiles} onChange={onChange} />;
     default:
-      return <KeyValueParamsEditor params={params} onChange={onChange} />;
+      return null;
   }
 }
 
@@ -207,25 +204,24 @@ function draftProcessors(processors: ProcessorDetail[]): ProcessorDraft[] {
 
 function draftFromProcessor(processor: ProcessorDetail, index: number): ProcessorDraft {
   const type = processor.type || "filter";
-  const params = type === "probe" ? sanitizeProbeParams(processor.params ?? {}) : processor.params ?? {};
   return {
     enabled: processorIsEnabled(processor.enabled),
     id: createProcessorID(index),
     name: stringValue(processor.name),
     type,
-    params: cleanParams(params),
+    params: processor.params ?? [],
   };
 }
 
 function serializeDraft(draft: ProcessorDraft, t: Translator): ProcessorDetail {
-  const params = draft.type === "script" ? sanitizeScriptParams(draft.params) : draft.type === "probe" ? sanitizeProbeParams(draft.params) : cleanParams(draft.params);
+  const params = draft.params;
   const name = customProcessorName(draft, (type) => processorLabel(type, t));
   return {
     ...(name ? { name } : {}),
     ...processorEnabledProperty(draft.enabled),
     type: draft.type,
     stage: defaultStage(),
-    ...(Object.keys(params).length ? { params } : {}),
+    ...(params.length ? { params } : {}),
   };
 }
 

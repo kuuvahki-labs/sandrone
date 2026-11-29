@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { parametersFromValues } from "~/shared/parameters/model";
+
 import { validateJSONConfigSource, validateJSONMergeProcessors } from "./input-validation";
 
 describe("sing-box file input validation", () => {
@@ -30,7 +32,7 @@ describe("sing-box file input validation", () => {
   it("rejects malformed JSON override content", () => {
     expect(validateJSONMergeProcessors([{
       type: "merge",
-      params: { mode: "json_override", content: "{" },
+      params: parametersFromValues({ mode: "json_override", content: "{" }),
     }])).toEqual([expect.objectContaining({ code: "processor_json_invalid", index: 0 })]);
   });
 
@@ -38,7 +40,7 @@ describe("sing-box file input validation", () => {
     expect(validateJSONMergeProcessors([{
       type: "merge",
       enabled: false,
-      params: { mode: "json_override", content: "{" },
+      params: parametersFromValues({ mode: "json_override", content: "{" }),
     }])).toEqual([]);
   });
 
@@ -48,7 +50,7 @@ describe("sing-box file input validation", () => {
   ])("rejects non-array JSON override operands at $path", ({ content, path }) => {
     expect(validateJSONMergeProcessors([{
       type: "merge",
-      params: { mode: "json_override", content },
+      params: parametersFromValues({ mode: "json_override", content }),
     }])).toEqual([expect.objectContaining({
       code: "processor_json_override_array_required",
       index: 0,
@@ -59,20 +61,20 @@ describe("sing-box file input validation", () => {
   it("accepts nested JSON override operators", () => {
     expect(validateJSONMergeProcessors([{
       type: "merge",
-      params: {
+      params: parametersFromValues({
         mode: "json_override",
         content: '{"route":{"+rules":[{"action":"sniff"}],"<rules!>":[]}}',
-      },
+      }),
     }])).toEqual([]);
   });
 
   it("accepts null deletion for JSON override operator keys", () => {
     expect(validateJSONMergeProcessors([{
       type: "merge",
-      params: {
+      params: parametersFromValues({
         mode: "json_override",
         content: '{"route":{"+rules":null,"rule_set+":null}}',
-      },
+      }),
     }])).toEqual([]);
   });
 });

@@ -37,8 +37,7 @@ func TestShareManagementAndPublicEndpoint(t *testing.T) {
 		"target_kind": "file",
 		"target_name": "default.yaml",
 		"content_type": "application/yaml",
-		"link_args": {"profile": " A&B=旅行 +# ", "blank": "", "arg.literal": "/"},
-		"link_arg_enabled": {"profile": false, "blank": true},
+		"args": [{"key":"profile","value":" A&B=旅行 +# ","enabled":false,"comment":"保留说明"},{"key":"blank","value":"","enabled":true},{"key":"arg.literal","value":"/","enabled":true}],
 		"meta": {"target": "mihomo"}
 	}`))
 	w := httptest.NewRecorder()
@@ -52,9 +51,8 @@ func TestShareManagementAndPublicEndpoint(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &createResult))
 	require.NotEmpty(t, createResult.Share.ID)
-	linkArgs := map[string]string{"profile": " A&B=旅行 +# ", "blank": "", "arg.literal": "/"}
-	require.Equal(t, linkArgs, createResult.Share.LinkArgs)
-	require.Equal(t, map[string]bool{"profile": false}, createResult.Share.LinkArgEnabled)
+	args := domain.Parameters[string]{{Key: "profile", Value: " A&B=旅行 +# ", Enabled: false, Comment: "保留说明"}, {Key: "blank", Value: "", Enabled: true}, {Key: "arg.literal", Value: "/", Enabled: true}}
+	require.Equal(t, args, createResult.Share.Args)
 
 	w = httptest.NewRecorder()
 	server.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/shares", nil))
@@ -63,8 +61,7 @@ func TestShareManagementAndPublicEndpoint(t *testing.T) {
 	var listResult domain.ShareListResult
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &listResult))
 	require.Len(t, listResult.Shares, 1)
-	require.Equal(t, linkArgs, listResult.Shares[0].LinkArgs)
-	require.Equal(t, createResult.Share.LinkArgEnabled, listResult.Shares[0].LinkArgEnabled)
+	require.Equal(t, args, listResult.Shares[0].Args)
 	for _, field := range []string{`"valid_from"`, `"valid_until"`} {
 		require.NotContains(t, w.Body.String(), field)
 	}
@@ -77,8 +74,7 @@ func TestShareManagementAndPublicEndpoint(t *testing.T) {
 		Share domain.Share `json:"share"`
 	}
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &detailResult))
-	require.Equal(t, linkArgs, detailResult.Share.LinkArgs)
-	require.Equal(t, createResult.Share.LinkArgEnabled, detailResult.Share.LinkArgEnabled)
+	require.Equal(t, args, detailResult.Share.Args)
 	for _, field := range []string{`"valid_from"`, `"valid_until"`} {
 		require.NotContains(t, w.Body.String(), field)
 	}
@@ -397,7 +393,7 @@ func TestHTTPPublicSharePassesRequestArgs(t *testing.T) {
 	}))
 	_, err := rt.Service.CreateShare(ctx, domain.ShareCreateRequest{
 		ID: "file-share", TargetKind: "file", TargetName: "args.txt",
-		LinkArgs: map[string]string{"name": "shared", "arg.区域&": ""}, LinkArgEnabled: map[string]bool{"arg.区域&": false},
+		Args: domain.Parameters[string]{{Key: "name", Value: "shared", Enabled: true}, {Key: "arg.区域&", Value: "", Enabled: false}},
 	})
 	require.NoError(t, err)
 	server := httpapi.New(rt)
@@ -433,16 +429,16 @@ func TestHTTPFileShareSelectsSubscriptionPerRequest(t *testing.T) {
 	handler := httpapi.New(rt).Handler()
 	created := httptest.NewRecorder()
 	handler.ServeHTTP(created, httptest.NewRequest(http.MethodPost, "/v1/shares", bytes.NewBufferString(`{
-		"id":"client-share","target_kind":"file","target_name":"client.json","link_args":{"subscription":"B"}
+		"id":"client-share","target_kind":"file","target_name":"client.json","args":[{"key":"subscription","value":"B","enabled":true}]
 	}`)))
 	require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
 
 	for _, tc := range []struct{ patch, query, want string }{
 		{"", "", "node-B"},
-		{`{"link_arg_enabled":{"subscription":false}}`, "", "node-A"},
+		{`{"args":[{"key":"subscription","value":"B","enabled":false}]}`, "", "node-A"},
 		{"", "?arg.subscription=C", "node-C"},
 		{"", "", "node-A"},
-		{`{"link_arg_enabled":{"subscription":true}}`, "", "node-B"},
+		{`{"args":[{"key":"subscription","value":"B","enabled":true}]}`, "", "node-B"},
 		{"", "?arg.subscription=", "node-A"},
 		{"", "", "node-B"},
 	} {
@@ -474,7 +470,7 @@ func TestHTTPFileShareSelectsSubscriptionPerRequest(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, missing.Code)
 }
 
-func TestHTTPPatchShareLinkArgs(t *testing.T) {
+func TestHTTPPatchShareArgs(t *testing.T) {
 	ctx := t.Context()
 	rt := testRuntime(t, app.Config{})
 	require.NoError(t, rt.Service.PutFile(ctx, domain.FileSpec{
@@ -496,18 +492,14 @@ func TestHTTPPatchShareLinkArgs(t *testing.T) {
 	}
 	_, err = rt.Service.ListShares(ctx)
 	require.NoError(t, err)
-	for _, tc := range []struct {
-		body    string
-		args    map[string]string
-		enabled map[string]bool
-	}{
-		{`{"link_args":{"blank":"","profile":" A&B=旅行 +# "},"link_arg_enabled":{"profile":false}}`, map[string]string{"blank": "", "profile": " A&B=旅行 +# "}, map[string]bool{"profile": false}},
-		{`{"link_arg_enabled":{"blank":false}}`, map[string]string{"blank": "", "profile": " A&B=旅行 +# "}, map[string]bool{"profile": false, "blank": false}},
-		{`{"link_args":{"profile":"changed","added":"new"}}`, map[string]string{"profile": "changed", "added": "new"}, map[string]bool{"profile": false}},
-		{`{"link_arg_enabled":{"profile":true}}`, map[string]string{"profile": "changed", "added": "new"}, nil},
-		{`{"link_args":{}}`, nil, nil},
+	for _, args := range []domain.Parameters[string]{
+		{{Key: "blank", Value: "", Enabled: true}, {Key: "profile", Value: " A&B=旅行 +# ", Enabled: false, Comment: "第一行\n第二行"}},
+		{{Key: "profile", Value: "changed", Enabled: true, Comment: "changed note"}, {Key: "added", Value: "new", Enabled: false}},
+		{},
 	} {
-		w := patch(tc.body)
+		body, marshalErr := json.Marshal(domain.ShareArgsPatch{Args: args})
+		require.NoError(t, marshalErr)
+		w := patch(string(body))
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 		var detail struct {
 			Share domain.Share `json:"share"`
@@ -516,27 +508,33 @@ func TestHTTPPatchShareLinkArgs(t *testing.T) {
 		want := original.Share
 		require.False(t, detail.Share.UpdatedAt.Before(want.UpdatedAt))
 		want.UpdatedAt = detail.Share.UpdatedAt
-		want.LinkArgs = tc.args
-		want.LinkArgEnabled = tc.enabled
+		want.Args = args
+		if len(args) == 0 {
+			want.Args = nil
+		}
 		require.Equal(t, want, detail.Share)
-		list, err := rt.Service.ListShares(ctx)
-		require.NoError(t, err)
+		list, listErr := rt.Service.ListShares(ctx)
+		require.NoError(t, listErr)
 		require.Equal(t, []domain.Share{want}, list.Shares)
 	}
 	for _, invalid := range []string{
-		`{}`, `{"link_args":null}`, `{"link_args":[]}`, `{"link_args":{" x":""}}`, `{"link_args":{},"target_name":"other"}`,
-		`{"link_arg_enabled":{"unknown":false}}`, `{"link_args":{"a":"new"},"link_arg_enabled":{"b":true}}`,
-		`{"link_args":{"a":"new"},"link_arg_enabled":{"a":null}}`, `{"link_args":{"a":"new"},"link_arg_enabled":{"a":"false"}}`,
-		`{"link_args":{},"link_arg_enabled":null}`, `{"link_args":null,"link_arg_enabled":{}}`,
+		`{}`, `{"args":null}`, `{"args":{}}`,
+		`{"args":[{"key":" x","value":"","enabled":true}]}`,
+		`{"args":[{"key":"x","value":"1","enabled":true},{"key":"x","value":"2","enabled":false}]}`,
+		`{"args":[{"key":"x","value":"1","enabled":null}]}`,
+		`{"args":[{"key":"x","value":"1","enabled":"false"}]}`,
+		`{"args":[{"key":"x","enabled":true}]}`,
+		`{"args":[{"key":"x","value":null,"enabled":true}]}`,
+		`{"args":[],"target_name":"other"}`,
+		`{"link_args":{}}`, `{"link_arg_enabled":{"x":false}}`,
 	} {
 		require.Equal(t, http.StatusBadRequest, patch(invalid).Code, invalid)
 	}
 	unchanged, err := rt.Service.GetShare(ctx, "client")
 	require.NoError(t, err)
-	require.Empty(t, unchanged.LinkArgs)
-	require.Empty(t, unchanged.LinkArgEnabled)
+	require.Empty(t, unchanged.Args)
 	require.NoError(t, rt.Service.DeleteShare(ctx, "client"))
-	require.Equal(t, http.StatusNotFound, patch(`{"link_args":{}}`).Code)
+	require.Equal(t, http.StatusNotFound, patch(`{"args":[]}`).Code)
 	_, err = rt.Service.GetShare(ctx, "client")
 	require.ErrorIs(t, err, os.ErrNotExist)
 }

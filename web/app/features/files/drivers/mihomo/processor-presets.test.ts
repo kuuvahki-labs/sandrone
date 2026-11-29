@@ -8,6 +8,9 @@ import {
 import { createTranslator } from "~/shared/i18n/context";
 import { enUS } from "~/shared/i18n/translations/en-US";
 import { zhCN } from "~/shared/i18n/translations/zh-CN";
+import { parametersFromValues } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
+import { parametersContaining } from "~/test/parameter-matchers";
 
 import {
   defaultMihomoProcessors,
@@ -136,15 +139,15 @@ describe("Mihomo processor presets", () => {
     expect(mihomoProcessorPreset("quic-fallback")).toMatchObject({
       type: "script",
       stage: "file",
-      params: {
+      params: parametersContaining(parametersFromValues({
         source: { type: "inline", content: expect.any(String) },
-        args: {
+        args: parametersFromValues({
           preset_id: "quic-fallback",
           rules_json: JSON.stringify([
             "AND,((NETWORK,UDP),(DST-PORT,443)),REJECT",
           ]),
-        },
-      },
+        }),
+      })),
     });
   });
 
@@ -228,10 +231,10 @@ describe("Mihomo processor presets", () => {
     expect(recognizedFileProcessorPresetID(mihomoProcessorPresets, preset)).toBe(id);
     expect(recognizedFileProcessorPresetID(mihomoProcessorPresets, {
       ...preset,
-      params: { ...preset.params, content: `${String(preset.params?.content)}\n# user edit` },
+      params: parametersFromValues({ ...processorParameterValues(preset), content: `${String(processorParameterValues(preset)?.content)}\n# user edit` }),
     })).toBeNull();
     expect(recognizedFileProcessorPresetID(mihomoProcessorPresets, { ...preset, type: "script" })).toBeNull();
-    expect(recognizedFileProcessorPresetID(mihomoProcessorPresets, { ...preset, params: { ...preset.params, mode: "yaml_overlay" } })).toBeNull();
+    expect(recognizedFileProcessorPresetID(mihomoProcessorPresets, { ...preset, params: parametersFromValues({ ...processorParameterValues(preset), mode: "yaml_overlay" }) })).toBeNull();
   });
 
   it.each([
@@ -243,7 +246,7 @@ describe("Mihomo processor presets", () => {
     const marker = `# sandrone:mihomo-preset=${id}`;
     const stale = {
       ...preset,
-      params: { mode: "yaml_override", content: `${marker}\ndns:\n  fake-ip-filter+: []` },
+      params: parametersFromValues({ mode: "yaml_override", content: `${marker}\ndns:\n  fake-ip-filter+: []` }),
     };
 
     expect(recognizedFileProcessorPresetID(mihomoProcessorPresets, stale)).toBe(id);
@@ -258,7 +261,7 @@ describe("Mihomo processor presets", () => {
   it("switches Fake-IP sources atomically while preserving unrelated processors", () => {
     const before = mihomoProcessorPreset("quic-fallback");
     const stable = mihomoProcessorPreset("fake-ip-compat");
-    const after = { name: "after", type: "script", stage: "file", params: { source: { type: "inline", content: "// after" } } } as const;
+    const after = { name: "after", type: "script", stage: "file", params: parametersFromValues({ source: { type: "inline", content: "// after" } }) } as const;
     const plan = planFileProcessorPresetAddition(
       mihomoProcessorPresets,
       "fake-ip-shellcrash",
@@ -278,11 +281,11 @@ describe("Mihomo processor presets", () => {
     (id) => {
       const preset = mihomoProcessorPreset(id);
       expect(recognizedFileProcessorPresetID(mihomoProcessorPresets, preset)).toBe(id);
-      const params = preset.params as Record<string, unknown>;
+      const params = processorParameterValues(preset) as Record<string, unknown>;
       const args = params.args as Record<string, unknown>;
       expect(recognizedFileProcessorPresetID(mihomoProcessorPresets, {
         ...preset,
-        params: { ...params, args: { ...args, rules_json: "[]" } },
+        params: parametersFromValues({ ...params, args: parametersFromValues({ ...args, rules_json: "[]" }) }),
       })).toBeNull();
     },
   );
@@ -304,7 +307,7 @@ function presetYAML(id: MihomoProcessorPresetID): Record<string, unknown> {
 }
 
 function presetContent(id: MihomoProcessorPresetID): string {
-  const content = mihomoProcessorPreset(id).params?.content;
+  const content = processorParameterValues(mihomoProcessorPreset(id))?.content;
   expect(typeof content).toBe("string");
   return String(content);
 }

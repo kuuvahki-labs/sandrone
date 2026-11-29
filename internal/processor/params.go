@@ -1,7 +1,6 @@
 package processor
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 
@@ -18,10 +17,10 @@ func UnmarshalParams[T any](spec domain.ProcessorSpec, target *T) error {
 	if len(spec.Params) == 0 {
 		return nil
 	}
-	full := map[string]jsontext.Value{}
-	for key, raw := range spec.Params {
-		full[key] = raw
+	if err := spec.Params.Validate(); err != nil {
+		return domain.WrapError(domain.CodeProcessorConfigInvalid, "invalid processor parameters", err)
 	}
+	full := spec.Params.Values()
 	body, err := json.Marshal(full)
 	if err != nil {
 		return &domain.AppError{

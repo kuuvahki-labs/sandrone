@@ -1,3 +1,4 @@
+import { processorParameterValues } from "~/shared/processors/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
 
 import type { FileSourceDetail } from "./types";
@@ -38,11 +39,11 @@ export function validateJSONMergeProcessors(processors: ProcessorDetail[]): File
   processors.forEach((processor, index) => {
     if (processor.enabled === false) return;
     if (processor.type !== "merge") return;
-    const mode = processor.params?.mode;
+    const mode = processorParameterValues(processor)?.mode;
     if (mode !== "json_overlay" && mode !== "json_override") return;
     let parsed: unknown;
     try {
-      parsed = JSON.parse(typeof processor.params?.content === "string" ? processor.params.content : "") as unknown;
+      parsed = JSON.parse(String(processorParameterValues(processor).content ?? "")) as unknown;
     } catch {
       issues.push({ code: "processor_json_invalid", index });
       return;

@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import type userEvent from "@testing-library/user-event";
 
 import type { ProbeDefaultsInput } from "~/shared/api/client";
+import { parametersFromValues } from "~/shared/parameters/model";
 import type { ResourceOption } from "~/shared/resources/types";
 import type { CreateSpeedDialAction } from "~/shared/ui/resource-list";
 
@@ -60,7 +61,7 @@ export const remoteSubscriptionDefinition: SubscriptionDefinition = {
       name: "入口重命名",
       type: "rename",
       stage: "nodes",
-      params: { mode: "prefix", value: "source-" },
+      params: parametersFromValues({ mode: "prefix", value: "source-" }),
     },
   ],
   sourceRefs: [],

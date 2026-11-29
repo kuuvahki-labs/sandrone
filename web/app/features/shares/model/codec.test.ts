@@ -1,45 +1,39 @@
 import { describe, expect, it } from "vitest";
 
-import { createTranslator } from "~/shared/i18n/context";
+import { formatParameters, parseParameters } from "~/shared/parameters/model";
 
-import { decodeShareLinkArgs, decodeShareLinkSettings, shareFromCreateResponse, sharesFromShareList } from "./codec";
-import { formatLinkArgs, parseLinkArgs } from "./parse-link-args";
+import { decodeShareArgs, decodeShareSettings, shareFromCreateResponse, sharesFromShareList } from "./codec";
 
 describe("share model codec", () => {
-  it("preserves stored arguments that contain extra delimiters when editing", () => {
-    const args = { "custom=key": " first\r\nsecond=✓ ", empty: "" };
-    expect(decodeShareLinkArgs({ share: { id: "s1", link_args: args } })).toEqual(args);
-    expect(parseLinkArgs(formatLinkArgs(args), createTranslator("en-US"))).toEqual(args);
-    expect(decodeShareLinkArgs({ share: { id: "s1" } })).toEqual({});
-    expect(() => decodeShareLinkArgs({ share: { id: "s1", link_args: { value: false } } })).toThrow();
+  it("preserves ordered parameters with comments, enablement and literal string values", () => {
+    const args = [
+      { key: "custom=key", value: " first\r\nsecond=✓ ", enabled: false, comment: "说明\n第二行" },
+      { key: "empty", value: "", enabled: true },
+    ];
+    expect(decodeShareArgs({ share: { id: "s1", args } })).toEqual(args);
+    expect(parseParameters(formatParameters(args, "string"), "string")).toEqual(args);
+    expect(decodeShareArgs({ share: { id: "s1" } })).toEqual([]);
+    expect(() => decodeShareArgs({ share: { id: "s1", args: null } })).toThrow();
+    expect(() => decodeShareArgs({ share: { id: "s1", args: { value: false } } })).toThrow();
   });
 
   it("maps a create response to the canonical default URL", () => {
+    const args = [{ key: "enabled", value: "0", enabled: false, comment: "keep" }];
     expect(shareFromCreateResponse({ share: {
-      id: "sh_new",
-      name: "mobile",
-      target_kind: "subscription",
-      target_name: "provider",
-      target_format: "mihomo-proxies",
-      public_filename: "mobile.yaml",
-      format_filenames: { "mihomo-proxies": "mobile.yaml" },
-      link_args: { enabled: "0", label: "a&b=c" },
-      link_arg_enabled: { enabled: false },
+      id: "sh_new", name: "mobile", target_kind: "subscription", target_name: "provider",
+      target_format: "mihomo-proxies", public_filename: "mobile.yaml",
+      format_filenames: { "mihomo-proxies": "mobile.yaml" }, args,
     } }, "https://public.example/base/")).toEqual(expect.objectContaining({
-      id: "sh_new",
-      linkArgs: { enabled: "0", label: "a&b=c" },
-      linkArgEnabled: { enabled: false },
-      publicUrl: "https://public.example/base/s/sh_new/mobile.yaml?format=mihomo-proxies",
+      id: "sh_new", args, publicUrl: "https://public.example/base/s/sh_new/mobile.yaml?format=mihomo-proxies",
     }));
   });
 
-  it("requires settings from the updated share and supports legacy enabled defaults", () => {
-    expect(() => decodeShareLinkSettings({ ok: true }, "s1")).toThrow();
-    expect(() => decodeShareLinkSettings({ share: { id: "s2" } }, "s1")).toThrow();
-    expect(() => decodeShareLinkSettings({ share: { id: "s1", link_arg_enabled: { opt: "false" } } }, "s1")).toThrow();
-    expect(decodeShareLinkSettings({ share: { id: "s1", link_args: { opt: "0" } } }, "s1"))
-      .toEqual({ linkArgs: { opt: "0" }, linkArgEnabled: undefined });
-    expect(decodeShareLinkSettings({ share: { id: "s1", updated_at: "2026-11-28T10:00:00Z" } }, "s1"))
+  it("requires settings from the updated share and validates parameter types", () => {
+    expect(() => decodeShareSettings({ ok: true }, "s1")).toThrow();
+    expect(() => decodeShareSettings({ share: { id: "s2" } }, "s1")).toThrow();
+    expect(() => decodeShareSettings({ share: { id: "s1", args: [{ key: "opt", value: "0", enabled: "false" }] } }, "s1")).toThrow();
+    expect(decodeShareSettings({ share: { id: "s1", args: [] } }, "s1")).toEqual({ args: [] });
+    expect(decodeShareSettings({ share: { id: "s1", updated_at: "2026-11-28T10:00:00Z" } }, "s1"))
       .toMatchObject({ updatedAt: "2026-11-28T10:00:00Z" });
   });
 
@@ -60,7 +54,7 @@ describe("share model codec", () => {
         target_kind: "file",
         target_name: "default.yaml",
         public_filename: "shadowrocket.conf",
-        link_args: { empty: "", ["__proto__"]: "literal" },
+        args: [{ key: "empty", value: "", enabled: true }, { key: "__proto__", value: "literal", enabled: true }],
         created_at: "2026-07-01T01:02:03Z",
         updated_at: "2026-07-02T04:05:06Z",
       },
@@ -83,7 +77,7 @@ describe("share model codec", () => {
       expect.objectContaining({
         id: "sh_123",
         targetKind: "file",
-        linkArgs: { empty: "", ["__proto__"]: "literal" },
+        args: [{ key: "empty", value: "", enabled: true }, { key: "__proto__", value: "literal", enabled: true }],
         createdAt: "2026-07-01T01:02:03Z",
         updatedAt: "2026-07-02T04:05:06Z",
         status: "valid",
@@ -128,7 +122,7 @@ describe("share model codec", () => {
 
     expect(share.publicUrl).toBe("https://example.com/s/legacy?format=uri-list");
     expect(share.formatFilenames).toEqual({});
-    expect(share.linkArgs).toBeUndefined();
+    expect(share.args).toEqual([]);
   });
 
   it("derives share status from valid time range", () => {

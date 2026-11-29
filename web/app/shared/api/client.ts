@@ -1,3 +1,4 @@
+import type { Parameter } from "~/shared/parameters/model";
 import type { IgnoredWarning, ProcessorDetail } from "~/shared/resources/types";
 import { apiSession, onApiSessionReset, resetApiSession } from "~/shared/storage/api-session";
 import { getAdminToken } from "~/shared/storage/preferences";
@@ -46,8 +47,7 @@ export interface ShareCreateRequest {
   valid_from?: string;
   valid_until?: string;
   age_recipient?: string;
-  link_args?: Record<string, string>;
-  link_arg_enabled?: Record<string, boolean>;
+  args?: Parameter<string>[];
   meta?: Record<string, string>;
 }
 
@@ -466,15 +466,8 @@ export class ApiClient {
     return this.request(`/v1/shares/${encodeURIComponent(id)}`);
   }
 
-  updateShareLinkArgs(id: string, linkArgs: Record<string, string>): Promise<unknown> {
-    return this.request(`/v1/shares/${encodeURIComponent(id)}`, { method: "PATCH", body: { link_args: linkArgs } });
-  }
-
-  setShareLinkArgEnabled(id: string, key: string, enabled: boolean): Promise<unknown> {
-    return this.request(`/v1/shares/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: { link_arg_enabled: { [key]: enabled } },
-    });
+  updateShareArgs(id: string, args: Parameter<string>[]): Promise<unknown> {
+    return this.request(`/v1/shares/${encodeURIComponent(id)}`, { method: "PATCH", body: { args } });
   }
 
   deleteShare(id: string): Promise<unknown> {

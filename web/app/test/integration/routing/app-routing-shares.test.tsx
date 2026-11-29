@@ -51,13 +51,14 @@ describe("React Router app share and delete workflows", () => {
     });
 
     const defaultFetch = fetch;
-    const stored = { ...resources.shares[0], link_args: { feature: "0" }, link_arg_enabled: {} as Record<string, boolean> };
+    const stored = { ...resources.shares[0], args: [{ key: "feature", value: "0", enabled: true }] };
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (String(input) === "/v1/shares") return jsonResponse({ shares: [stored] });
+      if (String(input) === "/v1/shares/sh_123" && (!init?.method || init.method === "GET")) return jsonResponse({ share: stored });
       if (String(input) === "/v1/shares/sh_123" && init?.method === "PATCH") {
         const body = JSON.parse(String(init.body));
-        expect(body).toEqual({ link_arg_enabled: { feature: false } });
-        Object.assign(stored.link_arg_enabled, body.link_arg_enabled);
+        expect(body).toEqual({ args: [{ key: "feature", value: "0", enabled: false }] });
+        stored.args = body.args;
         return jsonResponse({ share: stored });
       }
       return defaultFetch(input, init);

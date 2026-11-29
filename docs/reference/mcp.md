@@ -98,8 +98,8 @@ MCP 面向能读写当前存储的可信 Agent，不提供多租户隔离。通�
 回收站。修改前可读取当前 definition 以比较或备份，写入与删除应在用户授权范围内。
 
 MCP SDK 发布每个 tool 的封闭 input schema。调用方应以 `tools/list` 返回的
-schema 为准；未知字段会被拒绝。`ProcessorSpec.params` 和
-`FileSpec.config.settings` 都直接传 JSON object，不编码为字符串。领域结构见
+schema 为准；未知字段会被拒绝。`ProcessorSpec.params` 直接传参数数组，
+`FileSpec.config.settings` 直接传 JSON object，均不编码为字符串。领域结构见
 [Processors](processors.md)与 [FileSpec](file-spec.md)。
 
 ## Tools

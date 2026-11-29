@@ -142,9 +142,9 @@ describe("shares page", () => {
   it("shows persisted checkbox changes after reopening and keeps the canonical URL across views", async () => {
     const user = userEvent.setup();
     const onCopy = vi.fn().mockResolvedValue({ copied: true });
-    const item: ShareItem = { ...shares[0], targetKind: "subscription", linkArgs: { profile: "saved" }, linkArgEnabled: { profile: false } };
+    const item: ShareItem = { ...shares[0], targetKind: "subscription", args: [{ key: "profile", value: "saved", enabled: false }] };
     const editor = { toggle: vi.fn().mockResolvedValue(undefined), load: vi.fn(), save: vi.fn() };
-    const page = (record: ShareItem) => <SharesPage items={[record]} linkArgsEditor={editor} onCopy={onCopy} onCopyUrl={vi.fn()} onDelete={vi.fn()} onGenerateConvertLink={vi.fn()} />;
+    const page = (record: ShareItem) => <SharesPage items={[record]} argsEditor={editor} onCopy={onCopy} onCopyUrl={vi.fn()} onDelete={vi.fn()} onGenerateConvertLink={vi.fn()} />;
     const view = render(page(item));
 
     await user.click(screen.getByRole("button", { name: "查看详情：mobile" }));
@@ -155,7 +155,7 @@ describe("shares page", () => {
     expect(checkbox).not.toBeChecked();
     await user.click(checkbox);
     expect(editor.toggle).toHaveBeenCalledWith(item.id, "profile", true);
-    view.rerender(page({ ...item, linkArgEnabled: {} }));
+    view.rerender(page({ ...item, args: [{ key: "profile", value: "saved", enabled: true }] }));
     expect(checkbox).toBeChecked();
     const expected = item.publicUrl;
     expect(details.getByText(expected)).toBeVisible();

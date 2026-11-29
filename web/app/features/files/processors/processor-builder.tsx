@@ -14,19 +14,17 @@ import {
 } from "~/features/files/drivers/registry";
 import type { FileKind } from "~/features/files/model/types";
 import { type Translator, useI18n } from "~/shared/i18n/context";
+import { parametersFromValues, parameterValues } from "~/shared/parameters/model";
 import {
-  KeyValueParamsEditor,
   ProcessorEditorList,
   type ProcessorEditorListHandle,
   type ProcessorParamsEditorProps,
 } from "~/shared/processors/components/processor-editor-list";
 import {
   defaultScriptParams,
-  sanitizeScriptParams,
   ScriptProcessorParamsEditor,
 } from "~/shared/processors/components/script-processor-params-editor";
 import {
-  cleanParams,
   createProcessorDraftId,
   customProcessorName,
   type ProcessorDraft,
@@ -94,8 +92,8 @@ export function FileProcessorBuilder({ actionsContainer, ref, onValueChange, def
   }
 
   const serializeProcessorDraft = useCallback(
-    (draft: ProcessorDraft) => serializeDraft(draft, t, kind),
-    [kind, t],
+    (draft: ProcessorDraft) => serializeDraft(draft, t),
+    [t],
   );
   const handleValueChange = useCallback((value: ProcessorDetail[]) => {
     onValueChange?.(value);
@@ -131,7 +129,7 @@ export function FileProcessorBuilder({ actionsContainer, ref, onValueChange, def
     if (type.startsWith(FILE_PRESET_OPTION_PREFIX)) {
       return addPresetDrafts(type.slice(FILE_PRESET_OPTION_PREFIX.length), current, "append");
     }
-    return [...current, { enabled: true, id: createProcessorID(), name: "", type, params: defaultParams(type, kind) }];
+    return [...current, { enabled: true, id: createProcessorID(), name: "", type, params: parametersFromValues(defaultParams(type, kind)) }];
   }, [addPresetDrafts, kind]);
   useImperativeHandle(ref, () => ({
     prependPresets: (ids) => {
@@ -188,14 +186,14 @@ function FileProcessorParamsEditor({ draft, kind, onChange, remoteDefaults, scri
 	if (draft.opaque) {
 		return <Alert severity="info">{t("files.processor.opaquePreserved")}</Alert>;
 	}
-  const params = draft.params;
+  const params = parameterValues(draft.params, true);
   switch (draft.type) {
     case "script":
       return <ScriptProcessorParamsEditor defaultTimeoutMS={scriptTimeoutMS} params={params} remoteDefaults={remoteDefaults} scriptFiles={scriptFiles} onChange={onChange} />;
     case "merge":
       return <FileMergeParamsEditor kind={kind} params={params} onChange={onChange} />;
     default:
-      return <KeyValueParamsEditor params={params} onChange={onChange} />;
+      return null;
   }
 }
 
@@ -209,7 +207,7 @@ function draftProcessors(processors: ProcessorDetail[]): ProcessorDraft[] {
 }
 
 function draftFromProcessor(processor: ProcessorDetail, index = Date.now()): ProcessorDraft {
-  return { enabled: processorIsEnabled(processor.enabled), id: createProcessorID(index), name: stringValue(processor.name), type: processor.type || "script", params: cleanParams(processor.params ?? {}) };
+  return { enabled: processorIsEnabled(processor.enabled), id: createProcessorID(index), name: stringValue(processor.name), type: processor.type || "script", params: processor.params ?? [] };
 }
 
 function applyFileProcessorPresetPlan(
@@ -233,19 +231,15 @@ function applyFileProcessorPresetPlan(
   return next;
 }
 
-function serializeDraft(draft: ProcessorDraft, t: Translator, kind: FileKind): ProcessorDetail {
+function serializeDraft(draft: ProcessorDraft, t: Translator): ProcessorDetail {
   if (draft.opaque) {
     const { enabled, ...opaque } = draft.opaque;
     if (!draft.enabled) return { ...opaque, enabled: false };
     return enabled === true ? { ...opaque, enabled: true } : opaque;
   }
-  const params = draft.type === "script"
-    ? sanitizeScriptParams(draft.params)
-    : draft.type === "merge"
-      ? mergeParams(draft.params, kind)
-      : cleanParams(draft.params);
+  const params = draft.params;
   const name = customProcessorName(draft, (type) => processorLabel(type, t));
-  return { ...(name ? { name } : {}), ...processorEnabledProperty(draft.enabled), type: draft.type, stage: "file", ...(Object.keys(params).length ? { params } : {}) };
+  return { ...(name ? { name } : {}), ...processorEnabledProperty(draft.enabled), type: draft.type, stage: "file", ...(params.length ? { params } : {}) };
 }
 
 function defaultParams(type: string, kind: FileKind): Record<string, unknown> {
@@ -262,15 +256,6 @@ function processorLabel(type: string, t: Translator): string {
   }
   if (type === "merge") return t("model.processor.merge");
   return type || t("model.processor.fallback");
-}
-
-function mergeParams(params: Record<string, unknown>, kind: FileKind): Record<string, unknown> {
-  const content = typeof params.content === "string" ? params.content : "";
-  const driver = requireFileDriver(kind);
-  const mode = typeof params.mode === "string" && driver.processors.mergeModes.includes(params.mode as FileMergeMode)
-    ? params.mode
-    : mergeMode(kind);
-  return { mode, ...(content ? { content } : {}) };
 }
 
 function mergeMode(kind: FileKind): FileMergeMode {

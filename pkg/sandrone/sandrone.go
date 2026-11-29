@@ -62,7 +62,7 @@ type (
 	ResourceListResult          = domain.ResourceListResult
 	Share                       = domain.Share
 	ShareCreateRequest          = domain.ShareCreateRequest
-	ShareLinkArgsPatch          = domain.ShareLinkArgsPatch
+	ShareArgsPatch              = domain.ShareArgsPatch
 	ShareListResult             = domain.ShareListResult
 	ShareRenderRequest          = domain.ShareRenderRequest
 	ShareRenderResult           = domain.ShareRenderResult
@@ -316,19 +316,15 @@ func (e *Engine) GetShare(ctx context.Context, id string) (*Share, error) {
 	return e.service.GetShare(ctx, id)
 }
 
-func (e *Engine) UpdateShareLinkArgs(ctx context.Context, id string, args map[string]string) (*Share, error) {
-	return e.service.UpdateShareLinkArgs(ctx, id, args)
-}
-
-func (e *Engine) PatchShareLinkArgs(ctx context.Context, id string, patch ShareLinkArgsPatch) (*Share, error) {
-	return e.service.PatchShareLinkArgs(ctx, id, patch)
+func (e *Engine) UpdateShareArgs(ctx context.Context, id string, args domain.Parameters[string]) (*Share, error) {
+	return e.service.UpdateShareArgs(ctx, id, args)
 }
 
 func (e *Engine) DeleteShare(ctx context.Context, id string) error {
 	return e.service.DeleteShare(ctx, id)
 }
 
-// RenderShare uses the enabled LinkArgs as defaults. Request.Args supplies
+// RenderShare uses the enabled Args as defaults. Request.Args supplies
 // the final overrides, including empty values.
 func (e *Engine) RenderShare(ctx context.Context, req ShareRenderRequest) (*ShareRenderResult, error) {
 	return e.service.RenderShare(ctx, req)
@@ -373,3 +369,7 @@ func (s storeAdapter) Stat(ctx context.Context, key string) (internalstore.Entry
 		ModTime: entry.ModTime,
 	}, nil
 }
+
+// Parameter is one ordered, optionally disabled parameter.
+type Parameter[T any] = domain.Parameter[T]
+type Parameters[T any] = domain.Parameters[T]

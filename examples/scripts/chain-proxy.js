@@ -5,8 +5,8 @@
  *   1. 按 landing_pattern 识别落地代理并设置前置代理；
  *   2. 生成“前置代理”和“落地节点”两个手动选择组。
  *
- * ProcessorSpec.params.args：
- *   chain_proxy       默认启用。URL 加 ?arg.chain_proxy=0 跳过，?arg.chain_proxy=1 启用
+ * 参数（input.args）：
+ *   chain_proxy       默认启用，传入字符串 "0" 时跳过
  *   landing_pattern   必填，落地代理名称正则（忽略大小写）
  *   front_proxies     可选，前置节点/分组数组；省略时使用全部非落地代理
  *   front_group       可选，默认“前置代理”

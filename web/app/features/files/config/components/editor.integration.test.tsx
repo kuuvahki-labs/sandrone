@@ -12,6 +12,7 @@ import type {
   RuleSetCatalogResult,
 } from "~/features/files/model/types";
 import { FileEditPage } from "~/features/files/pages/file-edit-page";
+import { parametersFromValues } from "~/shared/parameters/model";
 import type { ResourceOption } from "~/shared/resources/types";
 
 import { FileConfigEditor } from "./editor";
@@ -333,12 +334,12 @@ describe("config file workbench integration", { timeout: 20_000 }, () => {
               name: "Inline script",
               type: "script",
               stage: "file",
-              params: {
+              params: parametersFromValues({
                 source: {
                   type: "inline",
                   content: "function main(input) { return input; }",
                 },
-              },
+              }),
             },
           ],
         }}

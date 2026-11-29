@@ -137,6 +137,9 @@ func (r *Registry) ResolveStage(spec domain.ProcessorSpec) (domain.Stage, error)
 
 // BuildNode constructs a NodeProcessor for spec.
 func (r *Registry) BuildNode(spec domain.ProcessorSpec) (domain.NodeProcessor, error) {
+	if err := domain.ValidateProcessorParameters([]domain.ProcessorSpec{spec}); err != nil {
+		return nil, domain.WrapError(domain.CodeProcessorConfigInvalid, "invalid processor parameters", err)
+	}
 	b, ok := r.nodeBuilders[spec.Type]
 	if !ok {
 		return nil, &domain.AppError{
@@ -150,6 +153,9 @@ func (r *Registry) BuildNode(spec domain.ProcessorSpec) (domain.NodeProcessor, e
 
 // BuildFile constructs a FileProcessor for spec.
 func (r *Registry) BuildFile(spec domain.ProcessorSpec) (domain.FileProcessor, error) {
+	if err := domain.ValidateProcessorParameters([]domain.ProcessorSpec{spec}); err != nil {
+		return nil, domain.WrapError(domain.CodeProcessorConfigInvalid, "invalid processor parameters", err)
+	}
 	b, ok := r.fileBuilders[spec.Type]
 	if !ok {
 		return nil, &domain.AppError{

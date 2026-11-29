@@ -2,7 +2,7 @@
  * Sandrone 按域名后缀指定直连 DoH（file-stage）。支持 Mihomo / sing-box 1.12+ / Shadowrocket。
  * 放在文件处理链末尾；通过 input.file.kind 自动选择客户端。
  *
- * params.args（Web 参数每行 key=value）：
+ * 参数（input.args）：
  *   suffixes=example.com,example.net
  *   doh=https://dns.example.org/dns-query
  *   bootstrap=dns-cn                    可选，仅 sing-box，现有 DNS server tag
@@ -18,7 +18,6 @@
  * Mihomo / sing-box 不修改网站流量路由，仅对交给客户端本地 DNS 的解析生效。
  * Shadowrocket 写入 [Host] 的域名和 *.域名两条 server:https:// 映射，
  * 并在 [Rule] 最前面写入 DOMAIN-SUFFIX,域名,DIRECT，因此目标网站也会直连。
- * 此脚本处理完整文件，直接合并最终 [Host]；Sandrone INI 追加补丁使用 [Host+]。
  * Shadowrocket URL 中的逗号需写为 %2C，以免被解释为多个 DNS 服务器。
  * Shadowrocket 保留全局 DNS、其他 Host 和规则；重复执行会更新目标项，不重复追加。
  */

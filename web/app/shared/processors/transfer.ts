@@ -1,3 +1,4 @@
+import { decodeParameters } from "~/shared/parameters/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
 
 export class ProcessorTransferError extends Error {
@@ -37,5 +38,9 @@ function isProcessor(value: unknown): value is ProcessorDetail {
     && (!("enabled" in value) || typeof value.enabled === "boolean")
     && (!("name" in value) || typeof value.name === "string")
     && (!("stage" in value) || typeof value.stage === "string")
-    && (!("params" in value) || isObject(value.params));
+    && (!("params" in value) || isParameterArray(value.params));
+}
+
+function isParameterArray(value: unknown): boolean {
+  try { decodeParameters(value, "json"); return true; } catch { return false; }
 }

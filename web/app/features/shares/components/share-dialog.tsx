@@ -18,7 +18,7 @@ import { AppDialog } from "~/shared/ui/dialogs";
 import { QrCodePanel } from "~/shared/ui/qr-code";
 import { hasSelectionWithin, selectContents } from "~/shared/ui/text-transfer";
 
-import { ShareLinkArgsField } from "./share-link-args-field";
+import { ShareArgsField } from "./share-args-field";
 import { ShareLinkOptions } from "./share-link-options";
 import { useShareDialogAction } from "./use-share-dialog-action";
 
@@ -27,7 +27,7 @@ interface ShareDialogProps {
   onClose: () => void;
   onCopy: (item: ShareItem) => Promise<CopyShareResult>;
   onSubmit: (form: FormData) => Promise<ShareItem | null>;
-  onToggle: (id: string, key: string, enabled: boolean) => Promise<Pick<ShareItem, "linkArgs" | "linkArgEnabled" | "updatedAt">>;
+  onToggle: (id: string, key: string, enabled: boolean) => Promise<Pick<ShareItem, "args" | "updatedAt">>;
 }
 
 export function ShareDialog({ target, onClose, onCopy, onSubmit, onToggle }: ShareDialogProps) {
@@ -47,7 +47,7 @@ export function ShareDialog({ target, onClose, onCopy, onSubmit, onToggle }: Sha
   if (result) {
     return (
       <AppDialog disableClose={submitting} title={t("messages.shareCreated")} onClose={onClose}>
-        <ShareLinkOptions args={result.linkArgs} enabled={result.linkArgEnabled} disabled={submitting} onChange={(key, enabled) => {
+        <ShareLinkOptions args={result.args} disabled={submitting} onChange={(key, enabled) => {
           void run(async () => {
             const settings = await onToggle(result.id, key, enabled);
             setResult({ ...result, ...settings });
@@ -134,7 +134,7 @@ function ShareFields({ target }: { target: ShareTarget }) {
           <FormHelperText id="share-target-format-helper">{t("share.field.targetFormatHelper")}</FormHelperText>
         </FormControl>
       ) : null}
-      <ShareLinkArgsField />
+      <ShareArgsField />
       <TextField fullWidth multiline label={t("share.ageRecipient")} minRows={2} name="age_recipient" placeholder="age1..." />
       <div className="grid gap-2">
         <Typography component="div" variant="subtitle2">{t("share.duration.label")}</Typography>

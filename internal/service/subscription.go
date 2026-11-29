@@ -19,6 +19,9 @@ type subscriptionBaseNodes struct {
 }
 
 func normalizeSubscription(sub domain.Subscription) (domain.Subscription, error) {
+	if err := domain.ValidateProcessorParameters(sub.Processors); err != nil {
+		return domain.Subscription{}, err
+	}
 	if sub.SnapshotTTLSeconds != nil && *sub.SnapshotTTLSeconds < 0 {
 		return domain.Subscription{}, domain.NewError(domain.CodeInvalidArgument, "subscription snapshot_ttl_seconds must be non-negative")
 	}

@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 
 import legacyTailscaleExternalScript from "~/features/files/drivers/sing-box/legacy/sing-box-tailscale-external.js?raw";
 import { singBoxProcessorPreset } from "~/features/files/drivers/sing-box/processor-presets";
+import { parametersFromValues } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
+import { parametersContaining } from "~/test/parameter-matchers";
 
 import { FileMergeParamsEditor } from "./merge-params-editor";
 import { FileProcessorBuilder, type FileProcessorBuilderHandle } from "./processor-builder";
@@ -15,13 +18,13 @@ const typedRuleSourceKinds = ["mihomo", "sing-box", "shadowrocket"] as const;
 describe("FileProcessorBuilder", () => {
   it("uses the shared dependency planner when configuration adds a preset", () => {
     const ref = createRef<FileProcessorBuilderHandle>();
-    const custom: ProcessorDetail = { name: "Custom", type: "script", stage: "file", params: {
+    const custom: ProcessorDetail = { name: "Custom", type: "script", stage: "file", params: parametersFromValues({
       source: { type: "inline", content: "function main(input) { return input; }" },
-    } };
+    }) };
     render(<FileProcessorBuilder ref={ref} kind="sing-box" defaultValue={[custom]} />);
     act(() => ref.current!.prependPresets(["quic-fallback"]));
     expect(currentProcessors()).toHaveLength(2);
-    expect(currentProcessors()[0].params?.args).toMatchObject({ preset_id: "quic-fallback" });
+    expect(processorParameterValues(currentProcessors()[0])?.args).toMatchObject({ preset_id: "quic-fallback" });
     expect(currentProcessors()[1]).toEqual(custom);
     act(() => ref.current!.prependPresets(["quic-fallback"]));
     expect(currentProcessors()).toHaveLength(2);
@@ -34,10 +37,10 @@ describe("FileProcessorBuilder", () => {
       name: "My Tailscale coexistence",
       type: "script",
       stage: "file",
-      params: {
+      params: parametersFromValues({
         source: { type: "inline", content: legacyTailscaleExternalScript },
         timeout_ms: 5000,
-      },
+      }),
     };
     render(<FileProcessorBuilder kind="sing-box" defaultValue={[legacy]} />);
 
@@ -46,8 +49,8 @@ describe("FileProcessorBuilder", () => {
     await user.click(screen.getByRole("button", { name: "Add processor" }));
 
     expect(currentProcessors().map((processor) => processor.name)).toEqual(["Tailscale coexistence"]);
-    expect(currentProcessors()[0]).toMatchObject({ params: { args: { preset_id: "tailscale-external" } } });
-    expect((currentProcessors()[0].params?.source as { content: string }).content).not.toBe(legacyTailscaleExternalScript);
+    expect(currentProcessors()[0]).toMatchObject({ params: parametersContaining(parametersFromValues({ args: parametersFromValues({ preset_id: "tailscale-external" }) })) });
+    expect((processorParameterValues(currentProcessors()[0])?.source as { content: string }).content).not.toBe(legacyTailscaleExternalScript);
     expect(screen.getByRole("alert")).toHaveTextContent("Updated presets: Tailscale coexistence");
   });
 
@@ -57,15 +60,15 @@ describe("FileProcessorBuilder", () => {
         kind="mihomo"
         remoteDefaults={{ cacheTTLSeconds: 120, proxy: "http://proxy.test", timeoutMS: 15000, userAgent: "Sandrone Global" }}
         defaultValue={[
-          { name: "Remote script", type: "script", stage: "file", params: { source: { type: "remote", remote: { url: "https://example.com/process.js", cache_ttl_seconds: 300 } }, timeout_ms: 2000 } },
-          { type: "merge", stage: "file", params: { mode: "yaml_override", content: "dns:\n  enable: true" } },
+          { name: "Remote script", type: "script", stage: "file", params: parametersFromValues({ source: { type: "remote", remote: { url: "https://example.com/process.js", cache_ttl_seconds: 300 } }, timeout_ms: 2000 }) },
+          { type: "merge", stage: "file", params: parametersFromValues({ mode: "yaml_override", content: "dns:\n  enable: true" }) },
         ]}
       />,
     );
 
     expect(currentProcessors()).toEqual([
-      { name: "Remote script", type: "script", stage: "file", params: { source: { type: "remote", remote: { url: "https://example.com/process.js", cache_ttl_seconds: 300 } }, timeout_ms: 2000 } },
-      { type: "merge", stage: "file", params: { mode: "yaml_override", content: "dns:\n  enable: true" } },
+      { name: "Remote script", type: "script", stage: "file", params: parametersFromValues({ source: { type: "remote", remote: { url: "https://example.com/process.js", cache_ttl_seconds: 300 } }, timeout_ms: 2000 }) },
+      { type: "merge", stage: "file", params: parametersFromValues({ mode: "yaml_override", content: "dns:\n  enable: true" }) },
     ]);
 
     const remoteScript = screen.getByRole("group", { name: "处理器 Remote script" });
@@ -76,14 +79,14 @@ describe("FileProcessorBuilder", () => {
       target: { value: "0" },
     });
     expect(currentProcessors()[0]).toMatchObject({
-      params: { source: { remote: { url: "https://example.com/process.js" } } },
+      params: parametersContaining(parametersFromValues({ source: { remote: { url: "https://example.com/process.js" } } })),
     });
-    expect((currentProcessors()[0].params?.source as { remote?: Record<string, unknown> }).remote).not.toHaveProperty("cache_ttl_seconds");
+    expect((processorParameterValues(currentProcessors()[0])?.source as { remote?: Record<string, unknown> }).remote).not.toHaveProperty("cache_ttl_seconds");
     fireEvent.change(within(remoteScript).getByRole("spinbutton", { name: "远程请求缓存（秒）" }), {
       target: { value: "450" },
     });
     expect(currentProcessors()[0]).toMatchObject({
-      params: { source: { remote: { cache_ttl_seconds: 450 } } },
+      params: parametersContaining(parametersFromValues({ source: { remote: { cache_ttl_seconds: 450 } } })),
     });
   });
 
@@ -109,7 +112,7 @@ describe("FileProcessorBuilder", () => {
       name: "Existing",
       type: "script",
       stage: "file",
-      params: { source: { type: "inline", content: "function main(input) { return input; }" } },
+      params: parametersFromValues({ source: { type: "inline", content: "function main(input) { return input; }" } }),
     };
     render(<FileProcessorBuilder kind="mihomo" defaultValue={[existing]} />);
 
@@ -127,13 +130,13 @@ describe("FileProcessorBuilder", () => {
       name: "GitHub 加速",
       type: "script",
       stage: "file",
-      params: {
+      params: parametersContaining(parametersFromValues({
         source: { type: "inline" },
-        args: {
+        args: parametersFromValues({
           preset_id: "github-rule-source-mirror",
           replacements: expect.any(Array),
-        },
-      },
+        }),
+      })),
     });
     expect(screen.getAllByRole("textbox", { name: "代码" })).toHaveLength(2);
 
@@ -148,12 +151,12 @@ describe("FileProcessorBuilder", () => {
       name: "GitHub Rule Source Rewrite",
       type: "script",
       stage: "file",
-      params: {
+      params: parametersFromValues({
         source: {
           type: "inline",
           content: "// sandrone:file-preset=github-rule-source-rewrite\nfunction main(input) { return input; }",
         },
-      },
+      }),
     };
     render(<FileProcessorBuilder kind="mihomo" defaultValue={[legacy]} />);
 
@@ -170,13 +173,13 @@ describe("FileProcessorBuilder", () => {
       name: "Before",
       type: "script",
       stage: "file",
-      params: { source: { type: "inline", content: "// before" } },
+      params: parametersFromValues({ source: { type: "inline", content: "// before" } }),
     };
     const after: ProcessorDetail = {
       name: "After",
       type: "script",
       stage: "file",
-      params: { source: { type: "inline", content: "// after" } },
+      params: parametersFromValues({ source: { type: "inline", content: "// after" } }),
     };
     render(
       <FileProcessorBuilder
@@ -209,9 +212,9 @@ describe("FileProcessorBuilder", () => {
   it("preserves unsupported processors in their original order and allows toggling them", async () => {
     const user = userEvent.setup();
     const processors: ProcessorDetail[] = [
-      { name: "Future", type: "future", stage: "file", enabled: false, params: { nested: { keep: true }, empty: [] }, future: { version: 2 } },
+      { name: "Future", type: "future", stage: "file", enabled: false, params: parametersFromValues({ nested: { keep: true }, empty: [] }), future: { version: 2 } },
       { name: "Explicitly active", type: "future-active", stage: "file", enabled: true, future: { version: 3 } },
-      { type: "script", stage: "file", params: { source: { type: "inline", content: "function main(input) { return input; }" } } },
+      { type: "script", stage: "file", params: parametersFromValues({ source: { type: "inline", content: "function main(input) { return input; }" } }) },
     ];
 
     render(<FileProcessorBuilder kind="mihomo" defaultValue={processors} />);
@@ -224,7 +227,7 @@ describe("FileProcessorBuilder", () => {
     await user.click(enabledButton);
     expect(enabledButton).toHaveAttribute("aria-pressed", "true");
     expect(currentProcessors()).toEqual([
-      { name: "Future", type: "future", stage: "file", params: { nested: { keep: true }, empty: [] }, future: { version: 2 } },
+      { name: "Future", type: "future", stage: "file", params: parametersFromValues({ nested: { keep: true }, empty: [] }), future: { version: 2 } },
       processors[1],
       processors[2],
     ]);
@@ -240,8 +243,24 @@ describe("FileProcessorBuilder", () => {
     expect(currentProcessors()).toEqual([{
       type: "merge",
       stage: "file",
-      params: { mode: "ini_override" },
+      params: parametersFromValues({ mode: "ini_override", content: "" }),
     }]);
+  });
+});
+
+describe("script argument declarations", () => {
+  it("keeps a disabled argument collection and its comment when emptied and another typed field changes", () => {
+    const args = { key: "args", value: parametersFromValues({ profile: "home" }), enabled: false, comment: "Pause the whole collection" };
+    render(<FileProcessorBuilder kind="sing-box" defaultValue={[{
+      type: "script", stage: "file", params: [
+        { key: "source", value: { type: "inline", content: "function main(input) { return input; }" }, enabled: true },
+        args,
+      ],
+    }]} />);
+    fireEvent.change(screen.getByRole("textbox", { name: /^参数$/ }), { target: { value: "" } });
+    expect(currentProcessors()[0].params?.find((entry) => entry.key === "args")).toEqual({ ...args, value: [] });
+    fireEvent.change(screen.getByRole("textbox", { name: "代码" }), { target: { value: "function main(input) { return {...input}; }" } });
+    expect(currentProcessors()[0].params?.find((entry) => entry.key === "args")).toEqual({ ...args, value: [] });
   });
 });
 

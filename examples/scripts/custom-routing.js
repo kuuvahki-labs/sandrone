@@ -1,12 +1,12 @@
 /*
  * custom-routing.js
  *
- * 通过 params.args.rules 提供一份抽象规则，同时生成：
+ * 通过 rules 参数提供一份抽象规则，同时生成：
  * - Mihomo rules
  * - sing-box route.rules
  * - Shadowrocket [Rule]
  *
- * params.args（Web 参数每行 key=value）：
+ * 参数（input.args）：
  *   rules=[{"type":"domain_suffix","value":"example.com","route":"direct"}]
  *   routes={"ai":"AI"}                       可选，自定义路由映射
  *

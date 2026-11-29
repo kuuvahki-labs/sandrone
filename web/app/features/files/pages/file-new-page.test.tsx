@@ -10,6 +10,8 @@ import {
   selectMuiOption,
   subscriptionOptions,
 } from "~/features/files/test-data";
+import { parametersFromValues } from "~/shared/parameters/model";
+import { parametersContaining } from "~/test/parameter-matchers";
 
 import { FileNewPage } from "./file-new-page";
 
@@ -125,16 +127,16 @@ describe("FileNewPage", () => {
     expect(processors).toMatchObject([
       {
         name: "出站配置适配", type: "script", stage: "file",
-        params: { args: { default_outbound: "🚀 节点选择" }, source: { type: "inline", content: expect.any(String) } },
+        params: parametersContaining(parametersFromValues({ args: parametersFromValues({ default_outbound: "🚀 节点选择" }), source: { type: "inline", content: expect.any(String) } })),
       },
       {
         name: "GitHub 加速",
         type: "script",
         stage: "file",
-        params: {
+        params: parametersContaining(parametersFromValues({
           source: { type: "inline", content: expect.any(String) },
-          args: { preset_id: "github-rule-source-mirror" },
-        },
+          args: parametersFromValues({ preset_id: "github-rule-source-mirror" }),
+        })),
       },
     ]);
   });

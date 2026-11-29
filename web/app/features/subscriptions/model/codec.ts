@@ -1,3 +1,4 @@
+import { decodeParameters } from "~/shared/parameters/model";
 import { arrayField, asRecord, numberField, optionalNumberField, stringField } from "~/shared/resources/model-fields";
 import type { ProcessorDetail, RemoteInputDetail } from "~/shared/resources/types";
 import { warningsFromAPI } from "~/shared/resources/warning-codec";
@@ -103,7 +104,7 @@ function remoteInputFromAPI(value: unknown): RemoteInputDetail | undefined {
 
 function processorFromAPI(value: unknown): ProcessorDetail {
   const item = asRecord(value);
-  const params = asRecord(item.params);
+  const params = item.params === undefined ? [] : decodeParameters(item.params);
   const { enabled: _enabled, ...rest } = item;
   return {
     ...rest,
@@ -111,7 +112,7 @@ function processorFromAPI(value: unknown): ProcessorDetail {
     name: stringField(item.name) || undefined,
     type: stringField(item.type),
     stage: stringField(item.stage) || undefined,
-    params: Object.keys(params).length ? params : undefined,
+    params: params.length ? params : undefined,
   };
 }
 

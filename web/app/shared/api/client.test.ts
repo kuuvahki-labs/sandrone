@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { parametersFromValues } from "~/shared/parameters/model";
 import { saveAdminToken } from "~/shared/storage/preferences";
 
 import { ApiClient, type ConvertRequest, type Fetcher } from "./client";
@@ -121,8 +122,8 @@ describe("ApiClient", () => {
       const request: ConvertRequest = {
         ...input,
         to_format: "json-nodes",
-        parse_processors: [{ type: "dedupe", stage: "nodes", params: { mode: "connection" } }],
-        render_processors: [{ type: "script", stage: "nodes", enabled: false, params: { source: "fixture" } }],
+        parse_processors: [{ type: "dedupe", stage: "nodes", params: parametersFromValues({ mode: "connection" }) }],
+        render_processors: [{ type: "script", stage: "nodes", enabled: false, params: parametersFromValues({ source: "fixture" }) }],
         options: { format: "json" },
         meta: { source: "contract-test" },
       };

@@ -8,6 +8,9 @@ import (
 )
 
 func (s *Service) validateFileSpecStructure(spec domain.FileSpec) error {
+	if err := domain.ValidateProcessorParameters(spec.Processors); err != nil {
+		return err
+	}
 	if spec.Kind == "" {
 		return domain.NewError(domain.CodeInvalidArgument, "file kind is required")
 	}

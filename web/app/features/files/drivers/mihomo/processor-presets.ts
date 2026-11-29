@@ -6,6 +6,8 @@ import {
   recognizeOrderedRuleProcessorPreset,
 } from "~/features/files/processors/ordered-rule-preset";
 import type { Translator } from "~/shared/i18n/context";
+import { parametersFromValues } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
 
 import fakeIPCompatContent from "./preset-content/fake-ip-compat.yaml?raw";
@@ -49,7 +51,7 @@ export function mihomoProcessorPreset(id: MihomoProcessorPresetID, name: string)
     name,
     type: "merge",
     stage: "file",
-    params: { mode: "yaml_override", content: PRESET_CONTENT[id] },
+    params: parametersFromValues({ mode: "yaml_override", content: PRESET_CONTENT[id] }),
   };
 }
 
@@ -118,8 +120,8 @@ function descriptor(
     build: (t) => mihomoProcessorPreset(id, t(labelKey)),
     recognize: (processor) => (
       processor.type === "merge"
-      && processor.params?.mode === "yaml_override"
-      && processor.params.content === content
+      && processorParameterValues(processor)?.mode === "yaml_override"
+      && processorParameterValues(processor).content === content
     ),
   };
 }
@@ -136,9 +138,9 @@ function versionedDescriptor(
   const marker = `# sandrone:mihomo-preset=${id}`;
   const recognizesIdentity = (processor: Pick<ProcessorDetail, "type" | "params">) => (
     processor.type === "merge"
-    && processor.params?.mode === "yaml_override"
-    && typeof processor.params.content === "string"
-    && (processor.params.content === marker || processor.params.content.startsWith(`${marker}\n`))
+    && processorParameterValues(processor)?.mode === "yaml_override"
+    && typeof processorParameterValues(processor).content === "string"
+    && (processorParameterValues(processor).content === marker || String(processorParameterValues(processor).content).startsWith(`${marker}\n`))
   );
   return {
     id,
@@ -152,7 +154,7 @@ function versionedDescriptor(
     recognize: recognizesIdentity,
     isCurrent: (processor) => (
       recognizesIdentity(processor)
-      && processor.params?.content === content
+      && processorParameterValues(processor)?.content === content
     ),
   };
 }

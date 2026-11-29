@@ -1,9 +1,9 @@
-import { decodeShareLinkSettings, shareFromCreateResponse } from "~/features/shares/model/codec";
-import { parseLinkArgs } from "~/features/shares/model/parse-link-args";
+import { decodeShareSettings, shareFromCreateResponse } from "~/features/shares/model/codec";
 import { type ShareCopyFormat, shareUrlWithFormat } from "~/features/shares/model/share-formats";
 import type { ShareItem } from "~/features/shares/model/types";
 import type { ApiClient, ShareCreateRequest } from "~/shared/api/client";
 import { defaultTranslator, type Translator } from "~/shared/i18n/context";
+import { decodeParameters, type Parameter } from "~/shared/parameters/model";
 import { copyText } from "~/shared/ui/text-transfer";
 
 export type CopyShareResult =
@@ -45,8 +45,8 @@ export function createShareActions({
     if (validUntil) payload.valid_until = validUntil;
     const ageRecipient = String(form.get("age_recipient") ?? "").trim();
     if (ageRecipient) payload.age_recipient = ageRecipient;
-    const linkArgs = parseLinkArgs(String(form.get("link_args") ?? ""), t);
-    if (Object.keys(linkArgs).length) payload.link_args = linkArgs;
+    const args = decodeParameters(JSON.parse(String(form.get("args") ?? "[]")), "string") as Parameter<string>[];
+    if (args.length) payload.args = args;
 
     const response = await client.createShare(payload);
     return shareFromCreateResponse(response, publicBaseUrl);
@@ -68,10 +68,13 @@ export function createShareActions({
     return copyShareUrl(publicUrl);
   }
 
-  async function setLinkArgEnabled(id: string, key: string, enabled: boolean) {
-    const response = await client.setShareLinkArgEnabled(id, key, enabled);
-    const settings = decodeShareLinkSettings(response, id);
-    if (!Object.hasOwn(settings.linkArgs, key) || (settings.linkArgEnabled?.[key] !== false) !== enabled) {
+  async function setArgEnabled(id: string, key: string, enabled: boolean) {
+    const current = decodeShareSettings(await client.getShare(id), id).args;
+    if (!current.some((entry) => entry.key === key)) throw new Error(t("shares.messages.toggleUnconfirmed"));
+    const next = current.map((entry) => entry.key === key ? { ...entry, enabled } : entry);
+    const response = await client.updateShareArgs(id, next);
+    const settings = decodeShareSettings(response, id);
+    if (!settings.args.some((entry) => entry.key === key && entry.enabled === enabled)) {
       throw new Error(t("shares.messages.toggleUnconfirmed"));
     }
     return settings;
@@ -81,7 +84,7 @@ export function createShareActions({
     copyShare,
     copyShareUrl,
     createShare,
-    setLinkArgEnabled,
+    setArgEnabled,
   };
 }
 

@@ -1,3 +1,5 @@
+import type { Parameter } from "~/shared/parameters/model";
+
 export type ResourceStatus = "ready" | "warning" | "empty" | "unknown";
 
 export interface ResourceOption {
@@ -26,7 +28,7 @@ export interface ProcessorDetail {
   name?: string;
   type: string;
   stage?: string;
-  params?: Record<string, unknown>;
+  params?: Parameter[];
 }
 
 export interface WarningNodeContext {

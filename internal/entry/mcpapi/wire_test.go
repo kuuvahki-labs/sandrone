@@ -30,10 +30,10 @@ func TestProcessorParamsAcceptOrdinaryObjects(t *testing.T) {
 			processors: []any{map[string]any{
 				"type":  "rename",
 				"stage": "nodes",
-				"params": map[string]any{
+				"params": parameterEntries(map[string]any{
 					"mode":  "prefix",
 					"value": "HK-",
-				},
+				}),
 			}},
 			want: "HK-hk-a",
 		},
@@ -44,10 +44,10 @@ func TestProcessorParamsAcceptOrdinaryObjects(t *testing.T) {
 				"type":    "rename",
 				"stage":   "nodes",
 				"enabled": false,
-				"params": map[string]any{
+				"params": parameterEntries(map[string]any{
 					"mode":  "prefix",
 					"value": "disabled-",
-				},
+				}),
 			}},
 			want:    "hk-a",
 			notWant: "disabled-hk-a",
@@ -58,12 +58,12 @@ func TestProcessorParamsAcceptOrdinaryObjects(t *testing.T) {
 			processors: []any{map[string]any{
 				"type":  "filter",
 				"stage": "nodes",
-				"params": map[string]any{
+				"params": parameterEntries(map[string]any{
 					"action":  "keep",
 					"field":   "name",
 					"match":   "regex",
 					"pattern": "^hk-",
-				},
+				}),
 			}},
 			want:    "hk-a",
 			notWant: "us-a",
@@ -74,12 +74,12 @@ func TestProcessorParamsAcceptOrdinaryObjects(t *testing.T) {
 			processors: []any{map[string]any{
 				"type":  "script",
 				"stage": "nodes",
-				"params": map[string]any{
+				"params": parameterEntries(map[string]any{
 					"source": map[string]any{
 						"type":    "inline",
 						"content": `function main(input) { input.nodes.forEach((node) => node.name = "JS-" + node.name); return input; }`,
 					},
-				},
+				}),
 			}},
 			want: "JS-hk-a",
 		},
@@ -206,4 +206,18 @@ func TestSubscriptionAutoFormatRoundTripsThroughMCP(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, resource.Contents, 1)
 	require.Contains(t, resource.Contents[0].Text, `"format": "auto"`)
+}
+
+// parameterEntries builds wire fixtures with typed values and explicit state.
+func parameterEntries(values map[string]any) []map[string]any {
+	out := make([]map[string]any, 0, len(values))
+	for key, value := range values {
+		if key == "args" {
+			if nested, ok := value.(map[string]any); ok {
+				value = parameterEntries(nested)
+			}
+		}
+		out = append(out, map[string]any{"key": key, "value": value, "enabled": true})
+	}
+	return out
 }

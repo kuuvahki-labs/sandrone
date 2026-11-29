@@ -129,11 +129,11 @@ const (
 )
 
 type ProcessorSpec struct {
-	Name    string                    `json:"name,omitempty" yaml:"name,omitempty"`
-	Type    string                    `json:"type" yaml:"type"`
-	Stage   Stage                     `json:"stage,omitempty" yaml:"stage,omitempty"`
-	Enabled *bool                     `json:"enabled,omitzero" yaml:"enabled,omitempty"`
-	Params  map[string]jsontext.Value `json:"params,omitempty" yaml:"params,omitempty"`
+	Name    string                     `json:"name,omitempty" yaml:"name,omitempty"`
+	Type    string                     `json:"type" yaml:"type"`
+	Stage   Stage                      `json:"stage,omitempty" yaml:"stage,omitempty"`
+	Enabled *bool                      `json:"enabled,omitzero" yaml:"enabled,omitempty"`
+	Params  Parameters[jsontext.Value] `json:"params,omitempty" yaml:"params,omitempty"`
 }
 
 func (spec ProcessorSpec) IsEnabled() bool {

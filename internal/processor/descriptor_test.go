@@ -124,15 +124,28 @@ func descriptorKeys(descriptors []processor.Descriptor) []string {
 	return keys
 }
 
-func descriptorRawParams(t *testing.T, example map[string]any) map[string]jsontext.Value {
+func descriptorRawParams(t *testing.T, example map[string]any) domain.Parameters[jsontext.Value] {
 	t.Helper()
-	params := make(map[string]jsontext.Value, len(example))
-	for name, value := range example {
-		body, err := json.Marshal(value)
+	out := domain.Parameters[jsontext.Value]{}
+	for k, v := range example {
+		if k ==
+			"args" {
+			if values, ok :=
+				v.(map[string]any); ok {
+				entries := domain.Parameters[any]{}
+				for name, value := range values {
+					entries = append(entries, domain.Parameter[any]{Key: name, Value: value,
+						Enabled: true})
+				}
+				v = entries
+			}
+		}
+		b, err := json.Marshal(v)
 		require.NoError(t, err)
-		params[name] = body
+		out = append(out, domain.Parameter[jsontext.Value]{Key: k, Value: b, Enabled: true})
 	}
-	return params
+	return out
+
 }
 
 func assertTaggedExample(t *testing.T, prototype any, example map[string]any) {

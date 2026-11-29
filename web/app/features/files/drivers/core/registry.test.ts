@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { parametersFromValues } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
+
 import type {
   FileCreatePreset,
   FileDriverDefinition,
@@ -251,8 +254,8 @@ function processorPreset(
     defaultOn: false,
     dependencies: edges.dependencies ?? [],
     conflicts: edges.conflicts ?? [],
-    build: () => ({ type: "merge", params: { content: id } }),
-    recognize: (processor) => processor.type === "merge" && processor.params?.content === id,
+    build: () => ({ type: "merge", params: parametersFromValues({ content: id }) }),
+    recognize: (processor) => processor.type === "merge" && processorParameterValues(processor)?.content === id,
   };
 }
 

@@ -12,8 +12,8 @@ stage: nodes
 name: optional-label
 enabled: false
 params:
-  mode: prefix
-  value: "HK-"
+  - {key: mode, value: prefix, enabled: true}
+  - {key: value, value: "HK-", enabled: true, comment: "节点名称前缀"}
 ```
 
 | 字段 | 契约 |
@@ -22,17 +22,56 @@ params:
 | `stage` | `nodes` 或 `file`。仅当该 type 只注册在一个 stage 时可省略并推断。 |
 | `name` | 可选声明名；不改变 type 或执行语义。 |
 | `enabled` | 可选布尔值；省略或 `true` 时执行，`false` 时保留声明但跳过。 |
-| `params` | object；每个内建 processor 都拒绝未知字段。 |
+| `params` | 有序参数数组，结构与编辑规则见下文；每个内建 processor 都拒绝未知的启用参数。 |
 
 `script` 同时注册在 `nodes` 和 `file`，所以使用时必须显式写 `stage`。未知
 type 返回 `processor_unknown`；stage 无法唯一推断或参数无效返回
 `processor_config_invalid`。
 
-在 MCP tool 的 JSON wire 上，`params` 直接是 object；调用方不应把它编码成
+在 MCP tool 的 JSON wire 上，`params` 直接是参数数组；调用方不应把它编码成
 JSON 字符串。可发现的 processor 摘要与逐项 schema URI 见
 [MCP resources](mcp.md#resources-与-schema-templates)，本页继续定义领域语义。
 
-每次运行先跳过 `enabled: false` 的项，再选择当前 stage，并保留启用项在原数组中的相对顺序。关闭的项不会解析 stage、构建 processor 或执行参数校验；其完整声明仍保留在资源中，重新启用后恢复原位置。前一步输出
+### 参数集合
+
+分享的 `args`、processor 的 `params` 和脚本保存的 `args` 都使用有序参数数组：
+
+```json
+[
+  {"key":"profile","value":"home","enabled":true,"comment":"家庭网络配置"},
+  {"key":"threshold","value":2,"enabled":false,"comment":"暂时不用"}
+]
+```
+
+每项必须包含 `key`、`value` 和布尔 `enabled`；`comment` 是可选说明。参数名必须非空、
+无首尾空白，禁用项也不能重名。数组顺序用于编辑和展示；备注不进入执行参数。
+分享的值只能是字符串，processor 和脚本的值保留 JSON 类型。
+
+运行时先过滤禁用项，再把启用项转换为键值对象交给处理器。禁用会保留原值和备注，
+但不提供该参数；它不等于设置为 `false`、`0` 或空字符串。缺少必填参数仍会校验失败。
+参数值内部的普通对象和数组维持业务含义；只有脚本的 `args` 本身也是参数集合。
+参数集合只接受数组格式，不读取旧对象结构。
+
+Web 参数编辑器可切换文本与表单，两种方式共享参数顺序、值类型、备注和启停状态。
+文本模式中，连续的 `#` 说明行归属于下一项，`! key=value` 表示停用，`key=value`
+表示启用；值中的 `#` 原样保留，不支持行尾注释。例如：
+
+```text
+# 家庭网络配置
+profile=home
+# 暂时不用
+! threshold=2
+```
+
+名称可用 JSON 双引号表示 `=` 或特殊开头；字符串值还可转义换行或保留前后空白。
+分享参数按字符串读取；JSON 参数模式把 `true`、`false`、`null`、数字、对象和数组
+解析为相应类型，普通未加引号的文本为字符串；字符串 `"true"` 等需要保留引号。
+孤立的尾部备注、重复名称或不完整语法会显示错误并保留草稿，修正后才可保存或切换到表单。
+切换可规范化空行和缩进，不会删除备注或改变值类型。
+
+保存和读取定义时，参数数组的结构校验覆盖所有声明，包括禁用处理器及其禁用的脚本参数组。
+每次运行先跳过 `enabled: false` 的处理器，再选择当前 stage，并保留启用处理器在原数组中的相对顺序。
+关闭的处理器不会解析 stage、构建执行器或执行其必填字段等业务配置校验；其完整声明仍保留在资源中，重新启用后恢复原位置。前一步输出
 是后一步输入，warning 也按此顺序累积。file-stage `merge` 与 `script` 没有
 特殊优先级：它们严格出现在声明位置。
 
@@ -47,14 +86,18 @@ parse/render 等入口则运行各自请求中的 nodes-stage 数组。
 processors:
   - type: merge
     stage: file
-    params: {mode: yaml_override, content: "mode: global"}
+    params:
+      - {key: mode, value: yaml_override, enabled: true}
+      - {key: content, value: "mode: global", enabled: true}
   - type: script
     stage: file
     params:
-      source: {type: file, name: postprocess.js}
+      - {key: source, value: {type: file, name: postprocess.js}, enabled: true}
   - type: merge
     stage: file
-    params: {mode: yaml_override, content: "log-level: warning"}
+    params:
+      - {key: mode, value: yaml_override, enabled: true}
+      - {key: content, value: "log-level: warning", enabled: true}
 ```
 
 ## nodes stage
@@ -193,7 +236,7 @@ canonical 字段与单位边界见
 
 `script` 的 `engine` 当前只能是 `js`，source 可为 `inline`、`file` 或受控
 `remote`。`file` source 会独立渲染目标文件资源；当前 processor 的
-`params.args` 只进入随后执行的脚本 `input.args`。完整输入输出、timeout 和可用 API 以
+`params` 中的 `args` 参数集合先过滤禁用项，再进入随后执行的脚本 `input.args`。完整输入输出、timeout 和可用 API 以
 [Scripting API](scripting-api.md) 为准；不要把它当作 Node.js 或通用系统访问。
 
 ## file stage

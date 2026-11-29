@@ -150,7 +150,7 @@ func TestStreamableHTTPRejectsLegacyInitialize(t *testing.T) {
 	server := httptest.NewServer(mcpapi.New(testRuntime(t, app.Config{})).Handler())
 	defer server.Close()
 
-	body := []byte(`{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"legacy-client","version":"1.0.0"}}}`)
+	body := []byte(`{"id":2,"jsonrpc":"2.0","method":"initialize","params":{"capabilities":{},"clientInfo":{"name":"legacy-client","version":"1.0.0"},"protocolVersion":"2025-11-25"}}`)
 	response := doMCPRequest(t, http.MethodPost, server.URL, bytes.NewReader(body), map[string]string{
 		"Mcp-Protocol-Version": "2025-11-25",
 	})

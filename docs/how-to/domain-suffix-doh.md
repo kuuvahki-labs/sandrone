@@ -41,12 +41,16 @@ DoH 地址直接使用 IP 时不需要 bootstrap；证书仍需对该 IP 有效�
 type: script
 stage: file
 params:
-  source:
-    type: file
-    name: domain-suffix-doh.js
-  args:
-    suffixes: [example.com, example.net]
-    doh: https://dns.example.org/dns-query
+  - key: source
+    enabled: true
+    value:
+      type: file
+      name: domain-suffix-doh.js
+  - key: args
+    enabled: true
+    value:
+      - {key: suffixes, value: [example.com, example.net], enabled: true}
+      - {key: doh, value: "https://dns.example.org/dns-query", enabled: true}
 ```
 
 这里的 `name` 是已登记资源名，不能直接填写本机脚本路径。

@@ -11,11 +11,11 @@ import {
   secondsInputToMilliseconds,
 } from "~/shared/api/duration";
 import { useI18n } from "~/shared/i18n/context";
+import { type Parameter } from "~/shared/parameters/model";
+import { ParameterEditor } from "~/shared/parameters/parameter-editor";
 import {
   cleanParams,
-  keyValueTextToObject,
   numberOrEmpty,
-  objectToKeyValueText,
   stringValue,
 } from "~/shared/processors/model";
 import { resourceOptionText } from "~/shared/resources/labels";
@@ -23,8 +23,6 @@ import type { RemoteInputDefaults, ResourceOption } from "~/shared/resources/typ
 import { HighlightedTextarea } from "~/shared/ui/code-editor";
 
 type ScriptSourceMode = "inline" | "file" | "remote";
-
-const scriptParamFields = new Set(["source", "engine", "args", "timeout_ms", "id", "permissions"]);
 
 export function ScriptProcessorParamsEditor({
   defaultTimeoutMS,
@@ -42,7 +40,6 @@ export function ScriptProcessorParamsEditor({
   const { t } = useI18n();
   const source = scriptSourceFromParams(params);
   const [mode, setMode] = useState<ScriptSourceMode>(() => source.type);
-  const [argsText, setArgsText] = useState(() => objectToKeyValueText(params.args));
   const currentFileName = source.type === "file" ? source.name : stringValue(params.path);
   const scriptFileOptions = useMemo(() => scriptFileOptionsFor(scriptFiles, currentFileName), [currentFileName, scriptFiles]);
 
@@ -60,10 +57,6 @@ export function ScriptProcessorParamsEditor({
     onChange(sourcePatch({ type: "remote", remote: source.type === "remote" ? source.remote : {}, sha256: source.type === "remote" ? source.sha256 : "" }));
   }
 
-  function updateArgs(value: string) {
-    setArgsText(value);
-    onChange({ args: keyValueTextToObject(value) });
-  }
 
   return (
     <>
@@ -100,7 +93,7 @@ export function ScriptProcessorParamsEditor({
           onChange={(nextSource) => onChange(sourcePatch(nextSource))}
         />
       ) : null}
-      <HighlightedTextarea className="md:col-span-2" label={t("script.args")} language="text" minRows={4} placeholder={"flag=true\nthreshold=2"} value={argsText} onChange={(event) => updateArgs(event.target.value)} />
+      <ParameterEditor className="md:col-span-2" label={t("script.args")} value={(params.args as Parameter[] | undefined) ?? []} valueKind="json" onChange={(args) => onChange({ args })} />
       <TextField
         fullWidth
         helperText={t("script.executionTimeoutHint")}
@@ -109,7 +102,7 @@ export function ScriptProcessorParamsEditor({
         slotProps={{ htmlInput: durationInputProps }}
         type="number"
         value={millisecondsToSecondsInput(params.timeout_ms)}
-        onChange={(event) => onChange({ timeout_ms: secondsInputToMilliseconds(event.target.value) ?? "" })}
+        onChange={(event) => onChange({ timeout_ms: secondsInputToMilliseconds(event.target.value) })}
       />
     </>
   );
@@ -117,21 +110,6 @@ export function ScriptProcessorParamsEditor({
 
 export function defaultScriptParams(): Record<string, unknown> {
   return { source: { type: "inline", content: defaultScriptContent() } };
-}
-
-export function sanitizeScriptParams(params: Record<string, unknown>): Record<string, unknown> {
-  const cleaned = cleanParams(params);
-  const sanitized = Object.fromEntries(Object.entries(cleaned).filter(([key]) => scriptParamFields.has(key)));
-  if (!(typeof sanitized.timeout_ms === "number" && sanitized.timeout_ms > 0)) {
-    delete sanitized.timeout_ms;
-  }
-  const source = sanitizeScriptSource(scriptSourceFromParams(params));
-  if (source) {
-    sanitized.source = source;
-  } else {
-    delete sanitized.source;
-  }
-  return sanitized;
 }
 
 function ScriptFileSelect({ onChange, options, t, value }: { onChange: (value: string) => void; options: ScriptFileOption[]; t: ReturnType<typeof useI18n>["t"]; value: string }) {
@@ -208,7 +186,7 @@ function scriptFileOptionsFor(files: ResourceOption[], currentPath: string): Scr
 }
 
 function sourcePatch(source: ScriptSourceDraft): Record<string, unknown> {
-  return { source: sanitizeScriptSource(source) ?? source, path: "", content: "" };
+  return { source: sanitizeScriptSource(source) ?? source, path: undefined, content: undefined };
 }
 
 function scriptSourceFromParams(params: Record<string, unknown>): ScriptSourceDraft {

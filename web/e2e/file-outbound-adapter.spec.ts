@@ -1,11 +1,13 @@
 import { expect, type Page, test, type TestInfo } from "@playwright/test";
 
+import { type Parameter, parametersFromValues } from "~/shared/parameters/model";
+
 interface StoredFile {
   name: string;
   kind: string;
   source: { type: string; content: string };
   config: { subscriptions?: string[]; settings: { groups: Array<Record<string, unknown>>; [key: string]: unknown } };
-  processors: Array<{ name?: string; type: string; stage: string; enabled?: boolean; params: { args?: Record<string, unknown>; [key: string]: unknown } }>;
+  processors: Array<{ name?: string; type: string; stage: string; enabled?: boolean; params: Parameter[] }>;
 }
 
 const provider = { name: "provider", type: "remote", format: "uri-list" };
@@ -152,7 +154,7 @@ test("new sing-box saves an explicit default in the adapter and reopens a missin
   await page.goto("/files/new?source=sing-box");
   await assertPageIdentity(page, "New file");
   const processorInput = page.locator('input[name="processors"]');
-  await expect.poll(async () => JSON.parse(await processorInput.inputValue())[0]?.params?.args).toEqual({ default_outbound: "Proxy" });
+  await expect.poll(async () => JSON.parse(await processorInput.inputValue())[0]?.params?.find((entry: Parameter) => entry.key === "args")?.value).toEqual(parametersFromValues({ default_outbound: "Proxy" }));
   const source = JSON.parse(await page.locator('input[name="source"]').inputValue()) as StoredFile["source"];
   expect(JSON.parse(source.content).route).not.toHaveProperty("final");
   const card = page.getByRole("group", { name: "Processor Outbound configuration adaptation", exact: true });
@@ -173,7 +175,8 @@ test("new sing-box saves an explicit default in the adapter and reopens a missin
   await expect(page).toHaveURL(/\/files\/sing-box\.json\/edit$/);
   await assertPageIdentity(page, "Edit file");
   expect(api.saves).toHaveLength(1);
-  expect(api.saves[0].processors[0]).toMatchObject({ type: "script", stage: "file", params: { args: { default_outbound: "MissingTarget" } } });
+  expect(api.saves[0].processors[0]).toMatchObject({ type: "script", stage: "file" });
+  expect(api.saves[0].processors[0].params.find((entry) => entry.key === "args")).toEqual({ key: "args", enabled: true, value: parametersFromValues({ default_outbound: "MissingTarget" }) });
   expect(JSON.parse(api.saves[0].source.content).route).not.toHaveProperty("final");
 
   await page.reload();

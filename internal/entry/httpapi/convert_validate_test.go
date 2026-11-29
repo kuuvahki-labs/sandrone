@@ -54,14 +54,7 @@ func TestInspectAndFilesEndpoints(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code)
 	require.Contains(t, w.Body.String(), `"body": "hello: true`)
 
-	argsFileReq := httptest.NewRequest(http.MethodPost, "/v1/files", bytes.NewBufferString(`{
-		"name": "args.txt",
-		"kind": "static",
-		"source": {"type": "inline", "content": "hello"},
-		"processors": [
-			{"type": "script", "stage": "file", "params": {"source": {"type": "inline", "content": "function main(input) { input.file.content = input.file.content + ':' + input.args.foo; return input; }"}}}
-		]
-	}`))
+	argsFileReq := httptest.NewRequest(http.MethodPost, "/v1/files", bytes.NewBufferString(`{"kind":"static","name":"args.txt","processors":[{"params":[{"enabled":true,"key":"source","value":{"content":"function main(input) { input.file.content = input.file.content + ':' + input.args.foo; return input; }","type":"inline"}}],"stage":"file","type":"script"}],"source":{"content":"hello","type":"inline"}}`))
 	w = httptest.NewRecorder()
 	server.Handler().ServeHTTP(w, argsFileReq)
 	require.Equal(t, http.StatusCreated, w.Code)

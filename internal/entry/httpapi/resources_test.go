@@ -227,40 +227,7 @@ func TestFileEndpointStoresAndRendersSingBoxWebDefault(t *testing.T) {
 	}))
 	server := httpapi.New(rt)
 
-	body := []byte(`{
-  "name": "default.json",
-  "kind": "sing-box",
-  "source": {
-    "type": "inline",
-    "content": "{\"outbounds\":[],\"route\":{\"rule_set\":[],\"rules\":[]}}"
-  },
-  "config": {
-    "subscriptions": ["provider"],
-	"settings": {
-	  "groups": [
-		{"type":"selector","tag":"Proxy","outbounds":["Auto","$nodes","direct"]},
-		{"type":"urltest","tag":"Auto","outbounds":["$nodes"],"url":"https://www.gstatic.com/generate_204","interval":"5m","tolerance":50}
-	  ],
-	  "rule_sets": [
-		{"type":"inline","tag":"private","rules":[{"domain_suffix":["local"]}]}
-	  ],
-	  "rules": [
-		{"rule_set":["private"],"outbound":"direct"},
-		{"ip_is_private":true,"outbound":"direct"},
-		{"outbound":"Proxy"}
-	  ]
-    }
-  },
-  "processors": [{
-    "name": "Sniff & DNS Hijack",
-    "type": "merge",
-    "stage": "file",
-    "params": {
-      "mode": "json_override",
-      "content": "{\"route\":{\"+rules\":[{\"action\":\"sniff\"},{\"protocol\":\"dns\",\"action\":\"hijack-dns\"}]}}"
-    }
-  }]
-}`)
+	body := []byte(`{"config":{"settings":{"groups":[{"outbounds":["Auto","$nodes","direct"],"tag":"Proxy","type":"selector"},{"interval":"5m","outbounds":["$nodes"],"tag":"Auto","tolerance":50,"type":"urltest","url":"https://www.gstatic.com/generate_204"}],"rule_sets":[{"rules":[{"domain_suffix":["local"]}],"tag":"private","type":"inline"}],"rules":[{"outbound":"direct","rule_set":["private"]},{"ip_is_private":true,"outbound":"direct"},{"outbound":"Proxy"}]},"subscriptions":["provider"]},"kind":"sing-box","name":"default.json","processors":[{"name":"Sniff \u0026 DNS Hijack","params":[{"enabled":true,"key":"mode","value":"json_override"},{"enabled":true,"key":"content","value":"{\"route\":{\"+rules\":[{\"action\":\"sniff\"},{\"protocol\":\"dns\",\"action\":\"hijack-dns\"}]}}"}],"stage":"file","type":"merge"}],"source":{"content":"{\"outbounds\":[],\"route\":{\"rule_set\":[],\"rules\":[]}}","type":"inline"}}`)
 	var submitted domain.FileSpec
 	require.NoError(t, json.Unmarshal(body, &submitted))
 	script, err := os.ReadFile("../../../web/app/features/files/processors/scripts/sing-box-outbound-adapter.js")
@@ -269,7 +236,7 @@ func TestFileEndpointStoresAndRendersSingBoxWebDefault(t *testing.T) {
 	require.NoError(t, err)
 	submitted.Processors = append([]domain.ProcessorSpec{{
 		Name: "Outbound adaptation", Type: "script", Stage: domain.StageFile,
-		Params: map[string]jsontext.Value{"source": source, "args": jsontext.Value(`{"default_outbound":"Proxy"}`)},
+		Params: domain.Parameters[jsontext.Value]{{Key: "source", Value: source, Enabled: true}, {Key: "args", Value: jsontext.Value(`[{"key":"default_outbound","value":"Proxy","enabled":true}]`), Enabled: true}},
 	}}, submitted.Processors...)
 	body, err = json.Marshal(submitted)
 	require.NoError(t, err)
@@ -284,7 +251,7 @@ func TestFileEndpointStoresAndRendersSingBoxWebDefault(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &spec))
 	require.Equal(t, domain.FileKindSingBox, spec.Kind)
 	require.Equal(t, []string{"provider"}, spec.Config.Subscriptions)
-	require.JSONEq(t, `"json_override"`, string(spec.Processors[1].Params["mode"]))
+	require.JSONEq(t, `"json_override"`, string(spec.Processors[1].Params.Values()["mode"]))
 
 	w = httptest.NewRecorder()
 	server.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/files/default.json", nil))

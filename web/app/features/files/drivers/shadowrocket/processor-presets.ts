@@ -9,6 +9,8 @@ import {
 } from "~/features/files/processors/ordered-rule-preset";
 import shadowrocketTailscaleExternalScript from "~/features/files/processors/scripts/shadowrocket-tailscale-external.js?raw";
 import type { Translator } from "~/shared/i18n/context";
+import { parametersFromValues } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
 
 export type ShadowrocketProcessorPresetID =
@@ -63,20 +65,20 @@ function tailscaleExternalProcessor(name: string): ProcessorDetail {
     name,
     type: "script",
     stage: "file",
-    params: {
+    params: parametersFromValues({
       source: {
         type: "inline",
         content: shadowrocketTailscaleExternalScript,
       },
-    },
+    }),
   };
 }
 
 function recognizeTailscaleExternalProcessor(
   processor: Pick<ProcessorDetail, "type" | "params">,
 ): boolean {
-  if (processor.type !== "script" || !isExactRecord(processor.params, ["source"])) return false;
-  const source = processor.params.source;
+  if (processor.type !== "script" || !isExactRecord(processorParameterValues(processor), ["source"])) return false;
+  const source = processorParameterValues(processor).source;
   return isExactRecord(source, ["content", "type"])
     && source.type === "inline"
     && source.content === shadowrocketTailscaleExternalScript;

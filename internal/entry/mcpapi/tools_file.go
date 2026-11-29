@@ -32,11 +32,11 @@ type fileConfigOutput struct {
 }
 
 type processorSpecOutput struct {
-	Type    string         `json:"type"`
-	Stage   domain.Stage   `json:"stage,omitempty"`
-	Name    string         `json:"name,omitempty"`
-	Enabled *bool          `json:"enabled,omitzero"`
-	Params  map[string]any `json:"params,omitempty"`
+	Type    string                 `json:"type"`
+	Stage   domain.Stage           `json:"stage,omitempty"`
+	Name    string                 `json:"name,omitempty"`
+	Enabled *bool                  `json:"enabled,omitzero"`
+	Params  domain.Parameters[any] `json:"params,omitempty"`
 }
 
 type fileSourceOutput struct {
@@ -175,13 +175,13 @@ func newFileSpecOutput(spec domain.FileSpec) (fileSpecOutput, error) {
 	if spec.Processors != nil {
 		output.Processors = make([]processorSpecOutput, len(spec.Processors))
 		for index, processor := range spec.Processors {
-			params := make(map[string]any, len(processor.Params))
-			for name, raw := range processor.Params {
+			params := make(domain.Parameters[any], 0, len(processor.Params))
+			for _, entry := range processor.Params {
 				var value any
-				if err := json.Unmarshal(raw, &value); err != nil {
-					return fileSpecOutput{}, fmt.Errorf("processor %d params.%s: %w", index, name, err)
+				if err := json.Unmarshal(entry.Value, &value); err != nil {
+					return fileSpecOutput{}, fmt.Errorf("processor %d params.%s: %w", index, entry.Key, err)
 				}
-				params[name] = value
+				params = append(params, domain.Parameter[any]{Key: entry.Key, Value: value, Enabled: entry.Enabled, Comment: entry.Comment})
 			}
 			output.Processors[index] = processorSpecOutput{
 				Type: processor.Type, Stage: processor.Stage, Name: processor.Name,

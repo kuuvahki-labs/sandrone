@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { Translator } from "~/shared/i18n/context";
+import { parametersFromValues } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
 
 import {
@@ -92,7 +94,7 @@ describe("file processor preset planner", () => {
   });
 
   it("never removes an edited processor that no longer matches exactly", () => {
-    const edited = { ...built("stun"), params: { mode: "yaml_override", content: "edited" } };
+    const edited = { ...built("stun"), params: parametersFromValues({ mode: "yaml_override", content: "edited" }) };
     const plan = planFileProcessorPresetAddition(catalog, "primary-mode", [edited]);
 
     expect(plan.removeIndices).toEqual([]);
@@ -117,7 +119,7 @@ describe("file processor preset planner", () => {
   it("preserves edited and unrecognized reverse dependents", () => {
     const editedShare = {
       ...built("dependent-addon"),
-      params: { mode: "yaml_override", content: "edited share" },
+      params: parametersFromValues({ mode: "yaml_override", content: "edited share" }),
     };
     const unknown = custom("unknown");
     const current = [built("alternate-mode"), editedShare, unknown];
@@ -145,7 +147,7 @@ describe("file processor preset planner", () => {
     const unrelated = built("unrelated");
     const editedShare = {
       ...built("dependent-addon"),
-      params: { mode: "yaml_override", content: "edited share" },
+      params: parametersFromValues({ mode: "yaml_override", content: "edited share" }),
     };
     const after = custom("after");
     const current = [before, built("alternate-mode"), unrelated, editedShare, after];
@@ -192,7 +194,7 @@ describe("file processor preset planner", () => {
     const versionedCatalog = [...catalog, versioned];
     const stale = {
       ...versioned.build(t),
-      params: { mode: "yaml_override", content: "# preset:versioned\nold" },
+      params: parametersFromValues({ mode: "yaml_override", content: "# preset:versioned\nold" }),
     };
     const before = custom("before");
     const after = custom("after");
@@ -288,7 +290,7 @@ function preset(
     ),
     recognize: (processor) => (
       processor.type === expected.type
-      && exactParams(processor.params, expected.params)
+      && exactParams(processorParameterValues(processor), processorParameterValues(expected))
     ),
   };
 }
@@ -298,9 +300,9 @@ function versionedPreset(id: string, name: string): FileProcessorPreset {
   const marker = `# preset:${id}`;
   const recognize = (processor: Pick<ProcessorDetail, "type" | "params">) => (
     processor.type === "merge"
-    && processor.params?.mode === "yaml_override"
-    && typeof processor.params.content === "string"
-    && processor.params.content.startsWith(marker)
+    && processorParameterValues(processor)?.mode === "yaml_override"
+    && typeof processorParameterValues(processor).content === "string"
+    && String(processorParameterValues(processor).content).startsWith(marker)
   );
   return {
     id,
@@ -312,7 +314,7 @@ function versionedPreset(id: string, name: string): FileProcessorPreset {
     build: () => current,
     recognize,
     isCurrent: (processor) => recognize(processor)
-      && processor.params?.content === current.params?.content,
+      && processorParameterValues(processor)?.content === processorParameterValues(current)?.content,
   };
 }
 
@@ -327,13 +329,13 @@ function builtProcessor(id: string, name: string): ProcessorDetail {
     name,
     type: "merge",
     stage: "file",
-    params: { mode: "yaml_override", content: `# preset:${id}` },
+    params: parametersFromValues({ mode: "yaml_override", content: `# preset:${id}` }),
   };
 }
 
 function exactParams(
-  actual: ProcessorDetail["params"],
-  expected: ProcessorDetail["params"],
+  actual: Record<string, unknown>,
+  expected: Record<string, unknown>,
 ): boolean {
   const actualEntries = Object.entries(actual ?? {});
   const expectedEntries = Object.entries(expected ?? {});
@@ -346,7 +348,7 @@ function custom(name: string): ProcessorDetail {
     name,
     type: "script",
     stage: "file",
-    params: { content: name },
+    params: parametersFromValues({ content: name }),
   };
 }
 

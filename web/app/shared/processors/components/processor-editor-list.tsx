@@ -20,17 +20,15 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 
 import { type Translator, useI18n } from "~/shared/i18n/context";
+import { mergeParameterValues, parametersFromValues, parameterValues } from "~/shared/parameters/model";
+import { ParameterEditor } from "~/shared/parameters/parameter-editor";
 import {
-  cleanParams,
   customProcessorName,
-  keyValueTextToReplacementPatch,
-  objectToKeyValueText,
   type ProcessorDraft,
   processorIsEnabled,
   stringValue,
 } from "~/shared/processors/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
-import { HighlightedTextarea } from "~/shared/ui/code-editor";
 import {
   SelectField,
   type SelectOption,
@@ -43,39 +41,6 @@ export type ProcessorParamsEditorProps = {
   draft: ProcessorDraft;
   onChange: (patch: Record<string, unknown>) => void;
 };
-
-export function KeyValueParamsEditor({
-  className,
-  label,
-  onChange,
-  params,
-  placeholder = "key=value",
-}: {
-  className?: string;
-  label?: string;
-  onChange: (patch: Record<string, unknown>) => void;
-  params: Record<string, unknown>;
-  placeholder?: string;
-}) {
-  const { t } = useI18n();
-  const [text, setText] = useState(() => objectToKeyValueText(params));
-
-  return (
-    <HighlightedTextarea
-      className={className}
-      label={label ?? t("processor.paramsKeyValue")}
-      language="text"
-      minRows={4}
-      placeholder={placeholder}
-      value={text}
-      onChange={(event) => {
-        const nextText = event.target.value;
-        setText(nextText);
-        onChange(keyValueTextToReplacementPatch(params, nextText));
-      }}
-    />
-  );
-}
 
 export interface ProcessorEditorListHandle {
   updateDrafts: (update: (current: ProcessorDraft[]) => ProcessorDraft[]) => void;
@@ -140,9 +105,10 @@ export function ProcessorEditorList({
   function updateParams(index: number, patch: Record<string, unknown>) {
     commitDrafts(drafts.map((draft, i) => {
       if (i !== index) return draft;
-      const next = { ...draft, params: cleanParams({ ...draft.params, ...patch }) };
+      const values = { ...parameterValues(draft.params, true), ...patch };
+      const next = { ...draft, params: mergeParameterValues(draft.params, values) };
       if (draft.imported) {
-        next.imported = { ...draft.imported, params: serializeDraft(next).params ?? {} };
+        next.imported = { ...draft.imported, params: serializeDraft(next).params ?? [] };
       }
       return next;
     }));
@@ -161,7 +127,7 @@ export function ProcessorEditorList({
       id: createDraftId(),
       name: "",
       type: newType,
-      params: defaultParams(newType),
+      params: parametersFromValues(defaultParams(newType)),
     }];
     expandDrafts(nextDrafts.filter((draft) => !drafts.some((current) => current.id === draft.id)));
     commitDrafts(nextDrafts);
@@ -339,7 +305,7 @@ export function ProcessorEditorList({
                       </div>
                     </div>
                   </div>
-                  <Collapse id={processorBodyId} in={isExpanded} timeout="auto" unmountOnExit>
+                  <Collapse id={processorBodyId} in={isExpanded} timeout="auto">
                     <div className="grid gap-4 pt-4">
                       <Collapse id={editorId} in={isEditing} timeout="auto" unmountOnExit>
                         <div className="pt-2">
@@ -349,6 +315,12 @@ export function ProcessorEditorList({
                       <Divider />
                       <div className="grid gap-4 md:grid-cols-2">
                         {paramsEditor({ draft, onChange: (patch) => updateParams(index, patch) })}
+                        {!draft.opaque && draft.type !== "script" ? <ParameterEditor className="md:col-span-2" label={t("processor.paramsKeyValue")} value={serializeDraft(draft).params ?? []} valueKind="json" onChange={(parameters) => {
+                          commitDrafts(drafts.map((item, i) => i === index ? {
+                            ...item, params: parameters,
+                            ...(item.imported ? { imported: { ...item.imported, params: parameters } } : {}),
+                          } : item));
+                        }} /> : null}
                       </div>
                     </div>
                   </Collapse>
@@ -372,7 +344,7 @@ export function ProcessorEditorList({
 }
 
 function draftFromProcessor(processor: ProcessorDetail, index: number, createDraftId: (index?: number) => string): ProcessorDraft {
-  return { enabled: processorIsEnabled(processor.enabled), id: createDraftId(index), name: stringValue(processor.name), type: processor.type || "script", params: cleanParams(processor.params ?? {}) };
+  return { enabled: processorIsEnabled(processor.enabled), id: createDraftId(index), name: stringValue(processor.name), type: processor.type || "script", params: processor.params ?? [] };
 }
 
 function processorDisplayName(draft: ProcessorDraft, index: number, labelForType: (type: string) => string, t: Translator): string {

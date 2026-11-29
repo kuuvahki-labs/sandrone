@@ -167,30 +167,31 @@ describe("share dialog context", () => {
     const user = userEvent.setup();
     const writeText = installClipboardMock();
     const createShare = vi.fn().mockImplementation(async (payload) => ({
-      share: { ...createResponse.share, link_args: payload.link_args },
+      share: { ...createResponse.share, args: payload.args },
     }));
-    const args = { tailscale: "1", chain_proxy: "0" };
+    const args = [{ key: "tailscale", value: "1", enabled: true }, { key: "chain_proxy", value: "0", enabled: true }];
     const pending = deferred<unknown>();
-    const setShareLinkArgEnabled = vi.fn()
+    const updateShareArgs = vi.fn()
       .mockImplementationOnce(() => pending.promise)
-      .mockResolvedValueOnce({ share: { id: "sh_new", link_args: args } })
-      .mockResolvedValueOnce({ share: { id: "sh_new", link_args: args, link_arg_enabled: { chain_proxy: false } } })
-      .mockResolvedValueOnce({ share: { id: "sh_new", link_args: args } });
-    renderDialog({ createShare, setShareLinkArgEnabled, showNotice: vi.fn() });
+      .mockResolvedValueOnce({ share: { id: "sh_new", args } })
+      .mockResolvedValueOnce({ share: { id: "sh_new", args: args.map((entry) => ({ ...entry, enabled: entry.key !== "chain_proxy" })) } })
+      .mockResolvedValueOnce({ share: { id: "sh_new", args } });
+    const getShare = vi.fn().mockResolvedValue({ share: { id: "sh_new", args } });
+    renderDialog({ createShare, updateShareArgs, getShare, showNotice: vi.fn() });
     await user.click(screen.getByRole("button", { name: "Open route share dialog" }));
-    await user.type(screen.getByRole("textbox", { name: "链接参数" }), "tailscale=1{enter}chain_proxy=0");
+    await user.type(screen.getByRole("textbox", { name: "分享参数" }), "tailscale=1{enter}chain_proxy=0");
     await user.click(screen.getByRole("button", { name: "保存分享链接" }));
 
     const result = within(await screen.findByRole("dialog", { name: "分享链接已创建" }));
-    expect(createShare).toHaveBeenCalledWith(expect.objectContaining({ link_args: { tailscale: "1", chain_proxy: "0" } }));
+    expect(createShare).toHaveBeenCalledWith(expect.objectContaining({ args }));
     expect(result.getByRole("checkbox", { name: "tailscale=1" })).toBeChecked();
     expect(result.getByText(createdPublicUrl)).toBeVisible();
     const checkbox = result.getByRole("checkbox", { name: "chain_proxy=0" });
     await user.click(checkbox);
-    expect(setShareLinkArgEnabled).toHaveBeenCalledWith("sh_new", "chain_proxy", false);
+    expect(updateShareArgs).toHaveBeenCalledWith("sh_new", args.map((entry) => ({ ...entry, enabled: entry.key !== "chain_proxy" })));
     expect(checkbox).toBeDisabled();
     expect(checkbox).toBeChecked();
-    expect(setShareLinkArgEnabled).toHaveBeenCalledTimes(1);
+    expect(updateShareArgs).toHaveBeenCalledTimes(1);
     pending.reject(new Error("write failed"));
     expect(await result.findByRole("alert")).toHaveTextContent("write failed");
     await user.click(checkbox);
@@ -202,7 +203,7 @@ describe("share dialog context", () => {
     await user.click(result.getByRole("button", { name: "复制链接" }));
     expect(writeText).toHaveBeenCalledWith(createdPublicUrl);
     await user.click(checkbox);
-    expect(setShareLinkArgEnabled).toHaveBeenLastCalledWith("sh_new", "chain_proxy", true);
+    expect(updateShareArgs).toHaveBeenLastCalledWith("sh_new", args);
     expect(checkbox).toBeChecked();
     expect(result.getByText(createdPublicUrl)).toBeVisible();
   });
@@ -263,14 +264,16 @@ const createdPublicUrl = "https://public.example/s/sh_new/mobile.txt?format=uri-
 
 function renderDialog({
   createShare,
-  setShareLinkArgEnabled,
+  updateShareArgs,
+  getShare,
   showNotice,
 }: {
   createShare: ReturnType<typeof vi.fn>;
-  setShareLinkArgEnabled?: ReturnType<typeof vi.fn>;
+  updateShareArgs?: ReturnType<typeof vi.fn>;
+  getShare?: ReturnType<typeof vi.fn>;
   showNotice: (message: string, severity?: "success" | "error" | "warning") => void;
 }) {
-  const client = { createShare, setShareLinkArgEnabled } as unknown as ApiClient;
+  const client = { createShare, updateShareArgs, getShare } as unknown as ApiClient;
   return render(
     <I18nProvider>
       <ShareDialogProvider client={client} publicBaseUrl="https://public.example" showNotice={showNotice}>

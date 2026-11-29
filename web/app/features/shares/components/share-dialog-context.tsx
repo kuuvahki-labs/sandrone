@@ -38,7 +38,7 @@ export function ShareDialogProvider({ children, client, publicBaseUrl, showNotic
     nextDialogId.current += 1;
     setDialog({ id: nextDialogId.current, target });
   }, []);
-  const { copyShare, createShare, setLinkArgEnabled } = useMemo(() => createShareActions({
+  const { copyShare, createShare, setArgEnabled } = useMemo(() => createShareActions({
     client,
     publicBaseUrl,
     showNotice,
@@ -55,7 +55,7 @@ export function ShareDialogProvider({ children, client, publicBaseUrl, showNotic
           target={dialog.target}
           onClose={close}
           onCopy={copyShare}
-          onToggle={setLinkArgEnabled}
+          onToggle={setArgEnabled}
           onSubmit={createShare}
         />
       ) : null}

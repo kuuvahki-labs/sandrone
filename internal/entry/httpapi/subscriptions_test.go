@@ -130,18 +130,7 @@ func TestSubscriptionEndpointsUseSingleSegmentNamesForTrafficAndPreview(t *testi
 	rt := testRuntime(t, app.Config{})
 	server := httpapi.New(rt)
 
-	putSubscription := httptest.NewRequest(http.MethodPost, "/v1/subscriptions", bytes.NewBufferString(`{
-		"name": "provider",
-		"display_name": "  Provider Nodes  ",
-		"type": "local",
-		"format": "uri-list",
-		"content": "ss://aes-128-gcm:secret@example.com:8388#node-a",
-		"processors": [
-			{"name": "入口重命名", "type": "rename", "stage": "nodes", "params": {"mode": "prefix", "value": "sub-"}},
-			{"name": "已停用后缀", "type": "rename", "stage": "nodes", "enabled": false, "params": {"mode": "suffix", "value": "-disabled"}}
-		],
-		"meta": {"description": "daily\nprivate", "origin": "local"}
-	}`))
+	putSubscription := httptest.NewRequest(http.MethodPost, "/v1/subscriptions", bytes.NewBufferString(`{"content":"ss://aes-128-gcm:secret@example.com:8388#node-a","display_name":"  Provider Nodes  ","format":"uri-list","meta":{"description":"daily\nprivate","origin":"local"},"name":"provider","processors":[{"name":"入口重命名","params":[{"enabled":true,"key":"mode","value":"prefix"},{"enabled":true,"key":"value","value":"sub-"}],"stage":"nodes","type":"rename"},{"enabled":false,"name":"已停用后缀","params":[{"enabled":true,"key":"mode","value":"suffix"},{"enabled":true,"key":"value","value":"-disabled"}],"stage":"nodes","type":"rename"}],"type":"local"}`))
 	w := httptest.NewRecorder()
 	server.Handler().ServeHTTP(w, putSubscription)
 	require.Equal(t, http.StatusCreated, w.Code)
@@ -325,7 +314,7 @@ func TestNamedResourcesAndSubscriptionTrafficEndpoint(t *testing.T) {
 		"format": "base64",
 		"remote": {"url": "`+subServer.URL+`"},
 		"processors": [
-			{"name": "入口重命名", "type": "rename", "stage": "nodes", "params": {"mode": "prefix", "value": "source-"}}
+			{"name": "入口重命名", "type": "rename", "stage": "nodes", "params": [{"key":"mode","value":"prefix","enabled":true},{"key":"value","value":"source-","enabled":true}]}
 		],
 		"meta": {"origin": "remote"}
 	}`))
@@ -346,17 +335,7 @@ func TestNamedResourcesAndSubscriptionTrafficEndpoint(t *testing.T) {
 	require.Equal(t, "入口重命名", remoteSubscription.Processors[0].Name)
 	require.Equal(t, "rename", remoteSubscription.Processors[0].Type)
 
-	putCollection := httptest.NewRequest(http.MethodPost, "/v1/subscriptions", bytes.NewBufferString(`{
-		"name": "default",
-		"type": "collection",
-		"inputs": [
-			{"name": "provider", "type": "subscription", "ref": {"kind": "subscription", "name": "provider"}}
-		],
-		"processors": [
-			{"type": "rename", "stage": "nodes", "params": {"mode": "prefix", "value": "live-"}}
-		],
-		"meta": {"profile": "default"}
-	}`))
+	putCollection := httptest.NewRequest(http.MethodPost, "/v1/subscriptions", bytes.NewBufferString(`{"inputs":[{"name":"provider","ref":{"kind":"subscription","name":"provider"},"type":"subscription"}],"meta":{"profile":"default"},"name":"default","processors":[{"params":[{"enabled":true,"key":"value","value":"live-"},{"enabled":true,"key":"mode","value":"prefix"}],"stage":"nodes","type":"rename"}],"type":"collection"}`))
 	w = httptest.NewRecorder()
 	server.Handler().ServeHTTP(w, putCollection)
 	require.Equal(t, http.StatusCreated, w.Code)

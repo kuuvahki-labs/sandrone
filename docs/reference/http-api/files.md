@@ -62,7 +62,7 @@ path segment，`kind` 也必须显式使用 canonical 值，包括 `static`。�
 `mode` 会去除首尾空白并按大小写不敏感匹配；其他值会失败。
 
 render 时，`arg.*` 会随请求上下文传给文件引用的订阅处理链和 file-stage
-处理链，并作为脚本 `input.args`。请求值覆盖脚本 `params.args` 中的同名键。
+处理链，并作为脚本 `input.args`。请求值覆盖脚本保存的 `args` 参数集合中启用的同名项。
 对 sing-box 和 Mihomo 文件，`?arg.subscription=B` 还会让本次生成只使用已登记订阅
 `B` 的节点。省略参数或值为空时，按文件中 `config.subscriptions` 的原顺序取节点。
 指定的订阅不存在时返回 `404`。
@@ -143,12 +143,16 @@ curl -X POST http://127.0.0.1:1137/v1/files \
       {
         "type": "script",
         "stage": "file",
-        "params": {
-          "source": {
-            "type": "inline",
-            "content": "function main(input) { input.file.content += \" \" + input.args.name; return input; }"
+        "params": [
+          {
+            "key": "source",
+            "value": {
+              "type": "inline",
+              "content": "function main(input) { input.file.content += \" \" + input.args.name; return input; }"
+            },
+            "enabled": true
           }
-        }
+        ]
       }
     ]
   }'

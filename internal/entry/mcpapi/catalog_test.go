@@ -25,7 +25,7 @@ func TestPublishedSchemasMatchRealProcessorAndFileDecoders(t *testing.T) {
 		uri := "sandrone://schemas/processors/" + string(descriptor.Stage) + "/" + descriptor.Type
 		var document struct {
 			ParamsSchema *jsonschema.Schema `json:"params_schema"`
-			Examples     []map[string]any   `json:"examples"`
+			Examples     []any              `json:"examples"`
 		}
 		readJSONResource(t, ctx, session, uri, &document)
 		resolved, err := document.ParamsSchema.Resolve(nil)
@@ -34,7 +34,7 @@ func TestPublishedSchemasMatchRealProcessorAndFileDecoders(t *testing.T) {
 			require.NoError(t, resolved.Validate(example), "%s example %d", uri, index)
 			spec := domain.ProcessorSpec{
 				Type: descriptor.Type, Stage: descriptor.Stage,
-				Params: rawParams(t, example),
+				Params: catalogRawParams(t, example),
 			}
 			switch descriptor.Stage {
 			case domain.StageNodes:
@@ -200,7 +200,7 @@ func TestPublishedProcessorSchemasRejectBuilderUnknownFields(t *testing.T) {
 	resolved, err := document.ParamsSchema.Resolve(nil)
 	require.NoError(t, err)
 	params := map[string]any{"mode": "prefix", "value": "x", "future": true}
-	require.Error(t, resolved.Validate(params))
+	require.Error(t, resolved.Validate(parameterEntries(params)))
 	_, err = rt.Service.Registry().BuildNode(domain.ProcessorSpec{
 		Type: "rename", Stage: domain.StageNodes, Params: rawParams(t, params),
 	})
@@ -323,7 +323,7 @@ func TestScriptAPIMetadataMatchesPositionalInvocationAndJSONValues(t *testing.T)
 			"content":     "ss://aes-128-gcm:secret@example.com:8388#before",
 			"render_processors": []any{map[string]any{
 				"type": "script", "stage": "nodes",
-				"params": map[string]any{"source": map[string]any{
+				"params": parameterEntries(map[string]any{"source": map[string]any{
 					"type": "inline",
 					"content": `function main(input, api) {
   if (typeof api.file.content !== "function") throw new Error("file api missing in nodes stage");
@@ -354,7 +354,7 @@ func TestScriptAPIMetadataMatchesPositionalInvocationAndJSONValues(t *testing.T)
   input.nodes[0].name = "shape-ok";
   return input;
 }`,
-				}},
+				}}),
 			}},
 		},
 	})
@@ -385,15 +385,34 @@ func assertSchemaAcceptsJSONValues(t *testing.T, raw jsontext.Value) {
 	}
 }
 
-func rawParams(t *testing.T, example map[string]any) map[string]jsontext.Value {
+func rawParams(t *testing.T, example map[string]any) domain.Parameters[jsontext.Value] {
 	t.Helper()
-	params := make(map[string]jsontext.Value, len(example))
-	for name, value := range example {
-		body, err := json.Marshal(value)
+	out := domain.Parameters[jsontext.Value]{}
+	for k, v := range example {
+		if k == "args" {
+			if values, ok := v.(map[string]string); ok {
+				entries := domain.Parameters[string]{}
+				for name, value := range values {
+					entries = append(entries, domain.Parameter[string]{Key: name, Value: value, Enabled: true})
+				}
+				v = entries
+			}
+			if values, ok := v.(map[string]any); ok {
+				entries := domain.Parameters[any]{}
+				for name, value := range values {
+					entries = append(entries,
+
+						domain.Parameter[any]{Key: name, Value: value, Enabled: true})
+				}
+				v = entries
+			}
+		}
+		b, err := json.Marshal(v)
 		require.NoError(t, err)
-		params[name] = body
+		out = append(out, domain.Parameter[jsontext.Value]{Key: k, Value: b, Enabled: true})
 	}
-	return params
+	return out
+
 }
 
 func exampleSettings(t *testing.T, example map[string]any) any {
@@ -411,9 +430,27 @@ func exampleSettings(t *testing.T, example map[string]any) any {
 
 func schemaProperty(t *testing.T, schema map[string]any, name string) map[string]any {
 	t.Helper()
+	if schema["type"] == "array" {
+		for _, variant := range schema["items"].(map[string]any)["oneOf"].([]any) {
+			fields := variant.(map[string]any)["properties"].(map[string]any)
+			key, ok := fields["key"].(map[string]any)
+			if ok && key["const"] == name {
+				return fields["value"].(map[string]any)
+			}
+		}
+		t.Fatalf("missing parameter %s", name)
+	}
 	properties, ok := schema["properties"].(map[string]any)
 	require.True(t, ok)
 	property, ok := properties[name].(map[string]any)
 	require.True(t, ok, name)
 	return property
+}
+func catalogRawParams(t *testing.T, entries any) domain.Parameters[jsontext.Value] {
+	t.Helper()
+	body, err := json.Marshal(entries)
+	require.NoError(t, err)
+	var out domain.Parameters[jsontext.Value]
+	require.NoError(t, json.Unmarshal(body, &out))
+	return out
 }

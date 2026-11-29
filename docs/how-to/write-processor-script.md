@@ -46,10 +46,27 @@ curl -sS -X POST "$SANDRONE_API/v1/subscriptions" \
     "processors": [{
       "type": "script",
       "stage": "nodes",
-      "params": {
-        "source": {"type": "file", "name": "rename.js"},
-        "args": {"prefix": "script-"}
-      }
+      "params": [
+        {
+          "key": "source",
+          "value": {
+            "type": "file",
+            "name": "rename.js"
+          },
+          "enabled": true
+        },
+        {
+          "key": "args",
+          "value": [
+            {
+              "key": "prefix",
+              "value": "script-",
+              "enabled": true
+            }
+          ],
+          "enabled": true
+        }
+      ]
     }]
   }'
 ```
@@ -105,10 +122,27 @@ curl -fsS -X POST "$SANDRONE_API/v1/files" \
 {
   "type": "script",
   "stage": "nodes",
-  "params": {
-    "source": {"type": "file", "name": "normalize-nodes.js"},
-    "args": {"protocol_mode": "main"}
-  }
+  "params": [
+    {
+      "key": "source",
+      "value": {
+        "type": "file",
+        "name": "normalize-nodes.js"
+      },
+      "enabled": true
+    },
+    {
+      "key": "args",
+      "value": [
+        {
+          "key": "protocol_mode",
+          "value": "main",
+          "enabled": true
+        }
+      ],
+      "enabled": true
+    }
+  ]
 }
 ```
 
@@ -116,7 +150,7 @@ curl -fsS -X POST "$SANDRONE_API/v1/files" \
 
 引用文件脚本时，Sandrone 会先渲染目标文件资源，再把最终正文作为脚本执行。
 脚本文件资源自身的 processors 使用各自配置的参数，不继承当前 script processor
-或请求的参数；当前脚本的业务参数放在 `params.args`。
+或请求的参数；当前脚本的业务参数放在 `params` 中 `key: args` 的参数数组内。
 
 ## File-stage：补充 YAML 字段
 
@@ -161,10 +195,27 @@ curl -sS -X POST "$SANDRONE_API/v1/files" \
     "processors": [{
       "type": "script",
       "stage": "file",
-      "params": {
-        "source": {"type": "file", "name": "patch-yaml.js"},
-        "args": {"port": 7891}
-      }
+      "params": [
+        {
+          "key": "source",
+          "value": {
+            "type": "file",
+            "name": "patch-yaml.js"
+          },
+          "enabled": true
+        },
+        {
+          "key": "args",
+          "value": [
+            {
+              "key": "port",
+              "value": 7891,
+              "enabled": true
+            }
+          ],
+          "enabled": true
+        }
+      ]
     }]
   }'
 ```
@@ -207,7 +258,7 @@ warning 不等于静默失败；processor 无法继续时，service 返回结构
 1. processor 的 `stage` 是否与脚本输入一致；
 2. 按来源检查内联正文、已登记的文件资源名，或远程 URL 与可选摘要；
 3. `main(input, api)` 是否返回完整 envelope 或 `undefined`；
-4. `args` 是否是 JSON object，字段类型是否符合脚本预期；
+4. 保存的 `args` 是否是参数数组、启用项的值类型是否符合脚本预期；运行时 `input.args` 则是键值对象；
 5. file-stage 脚本是否使用与目标内容一致的解析器；
 6. preview、JSON 包装响应或 report 是否指出 processor 和错误码。
 

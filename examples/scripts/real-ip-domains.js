@@ -6,7 +6,7 @@
  * - sing-box：在当前 FakeIP DNS 规则前插入真实 DNS 规则
  * - Shadowrocket：合并 [General] always-real-ip
  *
- * params.args（Web 参数每行 key=value）：
+ * 参数（input.args）：
  *   domain=host.example.com                  可选，精确域名
  *   domain_suffix=example.net,example.org    可选，根域名及所有子域名
  *   sing_box_server=dns-remote               可选，现有真实 DNS server tag

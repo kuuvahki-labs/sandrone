@@ -1,3 +1,5 @@
+import type { Parameter } from "~/shared/parameters/model";
+
 export interface ShareItem {
   id: string;
   title: string;
@@ -7,8 +9,7 @@ export interface ShareItem {
   validFrom?: string;
   validUntil?: string;
   ageRecipient?: string;
-  linkArgs?: Record<string, string>;
-  linkArgEnabled?: Record<string, boolean>;
+  args?: Parameter<string>[];
   createdAt?: string;
   updatedAt?: string;
   status: "valid" | "upcoming" | "expired";

@@ -22,7 +22,7 @@ HTTP 调用格式为 `scripts/sandrone-api.sh METHOD PATH [BODY_FILE|-]`。JSON 
 | 读取 FileSpec | `GET /v1/files/{name}?mode=spec` | `sandrone://files/{name}` |
 | 保存 FileSpec | `POST /v1/files` | `sandrone_put_file` |
 | render 文件 | `GET /v1/files/{name}?response=json` | `sandrone_get_file` |
-| 编辑分享的默认参数与勾选状态 | `PATCH /v1/shares/{id}`，用 `{"link_args":{"profile":"travel"}}` 设置参数，用 `{"link_arg_enabled":{"profile":false}}` 取消勾选 | 仅 HTTP |
+| 编辑分享的默认参数 | `PATCH /v1/shares/{id}`，用 `{"args":[{"key":"profile","value":"travel","enabled":false,"comment":"暂时停用"}]}` 完整替换参数数组；`{"args":[]}` 清空 | 仅 HTTP |
 | 删除资源 | 对应资源的 `DELETE` 端点 | `sandrone_delete_subscription` / `sandrone_delete_file` |
 
 保存操作会覆盖同名完整定义；编辑时保留无关字段和 processor 顺序。按名称执行
@@ -37,7 +37,8 @@ preview/render 只适用于已保存的 Subscription。FileSpec 的 `spec`、`so
 
 先读取对应 stage 的 processor schema；脚本还需读取 script API schema。脚本运行在
 注入 Sandrone API 的 ECMAScript 环境中，不是 Node.js；file-stage processor 按声明
-顺序执行。写法与登记方式见[脚本指南](https://github.com/kuuvahki-labs/sandrone/blob/main/docs/how-to/write-processor-script.md)，
+顺序执行。构造保存的参数数组或处理备注、启停时，查阅[参数集合](https://github.com/kuuvahki-labs/sandrone/blob/main/docs/reference/processors.md#参数集合)，区别于运行时 `input.args` 对象。
+写法与登记方式见[脚本指南](https://github.com/kuuvahki-labs/sandrone/blob/main/docs/how-to/write-processor-script.md)，
 可复用实现见 [examples/scripts](https://github.com/kuuvahki-labs/sandrone/tree/main/examples/scripts)
 和 [examples/script-templates](https://github.com/kuuvahki-labs/sandrone/tree/main/examples/script-templates)。
 草稿诊断可使用本地 CLI `sandrone diagnose`；HTTP 和 MCP 不直接提供 diagnose。

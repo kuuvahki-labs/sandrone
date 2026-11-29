@@ -151,7 +151,13 @@ remote-fetch cache。持久缓存只用于已保存 Subscription/File 的执行�
     "concurrency": 4
   },
   "parse_processors": [
-    {"type": "dedup", "stage": "nodes", "params": {"strategy": "connection"}}
+    {"type": "dedup", "stage": "nodes", "params": [
+      {
+        "key": "strategy",
+        "value": "connection",
+        "enabled": true
+      }
+    ]}
   ]
 }
 ```
@@ -235,10 +241,18 @@ curl -sS "$SANDRONE_URL/v1/convert" \
       {
         "type": "rename",
         "stage": "nodes",
-        "params": {
-          "mode": "prefix",
-          "value": "skill-"
-        }
+        "params": [
+          {
+            "key": "mode",
+            "value": "prefix",
+            "enabled": true
+          },
+          {
+            "key": "value",
+            "value": "skill-",
+            "enabled": true
+          }
+        ]
       }
     ],
     "options": {

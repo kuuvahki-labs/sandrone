@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { parametersFromValues } from "~/shared/parameters/model";
+import { parametersContaining } from "~/test/parameter-matchers";
+
 import {
   subscriptionDefinitionFromAPI,
   subscriptionPreviewFromAPI,
@@ -43,7 +46,7 @@ describe("subscription model codec", () => {
         { name: "ignored-file", type: "ref", ref: { kind: "file", name: "default.yaml" } },
         { name: "warn", type: "subscription", ref: { kind: "subscription", name: "warn" } },
       ],
-      processors: [{ name: "only hk", type: "filter", stage: "nodes", enabled: false, params: { action: "keep", field: "name", match: "regex", pattern: "HK" } }],
+      processors: [{ name: "only hk", type: "filter", stage: "nodes", enabled: false, params: parametersFromValues({ action: "keep", field: "name", match: "regex", pattern: "HK" }) }],
       meta: { description: "main group" },
     })).toMatchObject({
       name: "default",
@@ -53,7 +56,7 @@ describe("subscription model codec", () => {
     updatedAt: "2026-06-27T04:05:06.000Z",
     snapshotTTLSeconds: 300,
       sourceRefs: ["provider", "warn"],
-      processors: [{ name: "only hk", type: "filter", stage: "nodes", enabled: false, params: { action: "keep", field: "name", match: "regex", pattern: "HK" } }],
+      processors: [{ name: "only hk", type: "filter", stage: "nodes", enabled: false, params: parametersContaining(parametersFromValues({ action: "keep", field: "name", match: "regex", pattern: "HK" })) }],
       meta: { description: "main group" },
     });
   });

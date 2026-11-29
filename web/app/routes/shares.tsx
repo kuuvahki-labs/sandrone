@@ -5,7 +5,7 @@ import { useSandrone } from "~/core/provider/context";
 import { ConvertLinkDialog } from "~/features/shares/components/convert-link-dialog";
 import { createShareActions } from "~/features/shares/data/create-share-actions";
 import { useSharesResource } from "~/features/shares/data/use-shares-resource";
-import { decodeShareLinkArgs } from "~/features/shares/model/codec";
+import { decodeShareArgs } from "~/features/shares/model/codec";
 import { SharesPage } from "~/features/shares/pages/shares-page";
 import { useI18n } from "~/shared/i18n/context";
 
@@ -32,14 +32,14 @@ export default function SharesRoute() {
     <>
       <SharesPage
         items={shares.items}
-        linkArgsEditor={{
-          load: async (id) => decodeShareLinkArgs(await app.client.getShare(id)),
+        argsEditor={{
+          load: async (id) => decodeShareArgs(await app.client.getShare(id)),
           save: async (id, args) => {
-            await app.client.updateShareLinkArgs(id, args);
+            await app.client.updateShareArgs(id, args);
             await shares.reload();
           },
           toggle: async (id, key, enabled) => {
-            const settings = await shareActions.setLinkArgEnabled(id, key, enabled);
+            const settings = await shareActions.setArgEnabled(id, key, enabled);
             shares.updateItems((items) => items.map((item) => item.id === id ? { ...item, ...settings } : item));
           },
         }}

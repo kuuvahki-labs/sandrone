@@ -7,7 +7,9 @@ import type { FileDriverDefinition } from "~/features/files/drivers/core/file-dr
 import { requireFileDriver } from "~/features/files/drivers/registry";
 import { requireFileDriverUI } from "~/features/files/editor/file-driver-ui-registry";
 import { createTranslator, I18nProvider, useI18n } from "~/shared/i18n/context";
+import { parametersFromValues } from "~/shared/parameters/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
+import { parametersContaining } from "~/test/parameter-matchers";
 
 import { FileFormFields, FileKindConfigWorkbench } from "./file-form";
 import { RawFileConfigEditor } from "./raw-config-editor";
@@ -22,7 +24,7 @@ describe("file form drivers", () => {
   it.each([["en-US", "Proxy"], ["zh-CN", "🚀 节点选择"]] as const)("stores the %s new-file default only in the outbound adapter", (locale, target) => {
     localStorage.setItem("sandrone.locale", locale);
     render(<FileFormFields defaultName="client.json" driver={requireFileDriver("sing-box")} mode="create" />);
-    expect(currentProcessors()[0]).toMatchObject({ params: { args: { default_outbound: target } } });
+    expect(currentProcessors()[0]).toMatchObject({ params: parametersContaining(parametersFromValues({ args: parametersFromValues({ default_outbound: target }) })) });
     const base = JSON.parse(String(currentSource().content));
     expect(base.route).not.toHaveProperty("final");
     expect(currentConfig()).toMatchObject({ settings: { groups: expect.arrayContaining([expect.objectContaining({ tag: target })]) } });
@@ -64,7 +66,7 @@ describe("file form drivers", () => {
     await waitFor(() => expect(screen.queryByText(/Default outbound “Proxy” was not found/)).not.toBeInTheDocument());
     fireEvent.change(within(card).getByRole("spinbutton", { name: "Execution timeout (seconds)" }), { target: { value: "10" } });
     expect(currentProcessors()).toHaveLength(1);
-    expect(currentProcessors()[0]).toMatchObject({ params: { timeout_ms: 10000, args: { default_outbound: "Manual" } } });
+    expect(currentProcessors()[0]).toMatchObject({ params: parametersContaining(parametersFromValues({ timeout_ms: 10000, args: parametersFromValues({ default_outbound: "Manual" }) })) });
     expect(JSON.parse(String(currentSource().content)).route.final).toBe("direct");
   });
 
@@ -72,9 +74,9 @@ describe("file form drivers", () => {
     localStorage.setItem("sandrone.locale", "en-US");
     const user = userEvent.setup();
     const onValidityChange = vi.fn();
-    const custom: ProcessorDetail = { type: "script", stage: "file", name: "Custom", params: {
+    const custom: ProcessorDetail = { type: "script", stage: "file", name: "Custom", params: parametersFromValues({
       source: { type: "inline", content: "function main(input) { return input; }" },
-    } };
+    }) };
     render(<FileFormFields
       defaultName="client.json"
       driver={requireFileDriver("sing-box")}
@@ -290,12 +292,12 @@ describe("file form drivers", () => {
         name: "Remote converter",
         type: "script",
         stage: "file",
-        params: {
+        params: parametersFromValues({
           source: {
             type: "remote",
             remote: { url: "https://example.com/convert.js" },
           },
-        },
+        }),
       }]}
       sourceDefault={{ type: "remote", remote: { url: "https://example.com/base.yaml" } }}
       subscriptions={[{ name: "provider", title: "Provider" }]}

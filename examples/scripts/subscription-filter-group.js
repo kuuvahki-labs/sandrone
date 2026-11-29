@@ -5,17 +5,18 @@
  *   1. 新增一个通过关键字或正则筛选订阅节点的 select 组；
  *   2. 把新分组插入 target_group 的显式成员列表首位。
  *
- * ProcessorSpec.params.args：
- *   filter_group   默认启用。URL 加 ?arg.filter_group=0 跳过，?arg.filter_group=1 启用
+ * 参数（input.args）：
+ *   filter_group   默认启用，传入字符串 "0" 时跳过
  *   filter         必填，节点名筛选表达式；普通关键字可直接填写
  *   target_group   必填，需要插入新分组的已有分组名
  *   group_name     可选，新分组名，默认“订阅筛选”
  *
- * 示例：
- *   args:
- *     filter: "(?i)premium|iplc"
- *     target_group: "🚀 节点选择"
- *     group_name: "精品节点"
+ * input.args 示例：
+ *   {
+ *     "filter": "(?i)premium|iplc",
+ *     "target_group": "🚀 节点选择",
+ *     "group_name": "精品节点"
+ *   }
  *
  * Mihomo 使用 include-all-proxies + filter；sing-box 从最终配置中的代理
  * outbound / endpoint 计算当前成员；Shadowrocket 使用 policy-regex-filter。

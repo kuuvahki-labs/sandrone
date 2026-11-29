@@ -27,15 +27,8 @@ type agentRenderResult struct {
 
 func TestAgentConvertSupportsProcessorsAndStructuredReport(t *testing.T) {
 	rt := testRuntime(t, app.Config{MCP: app.MCPConfig{MaxOutputBytes: 1}})
-	body := `{
-		"from_format":"uri-list",
-		"to_format":"json-nodes",
-		"content":"ss://aes-128-gcm:secret@example.com:8388#node-a",
-		"parse_processors":[
-			{"type":"rename","stage":"nodes","params":{"mode":"prefix","value":"http-"}}
-		],
-		"meta":{"caller":"skill"}
-	}`
+	body := `{"content":"ss://aes-128-gcm:secret@example.com:8388#node-a","from_format":"uri-list","meta":{"caller":"skill"},"parse_processors":[{"params":[{"enabled":true,"key":"mode","value":"prefix"},{"enabled":true,"key":"value","value":"http-"}],"stage":"nodes","type":"rename"}],"to_format":"json-nodes"}`
+
 	expected, err := rt.Service.Convert(context.Background(), domain.ConvertRequest{
 		FromFormat: "uri-list",
 		ToFormat:   "json-nodes",
@@ -73,14 +66,7 @@ func TestAgentConvertProcessorParamsAreJSONObject(t *testing.T) {
 	httpapi.New(rt).Handler().ServeHTTP(rec, httptest.NewRequest(
 		http.MethodPost,
 		"/v1/convert",
-		strings.NewReader(`{
-			"from_format":"uri-list",
-			"to_format":"json-nodes",
-			"content":"ss://aes-128-gcm:secret@example.com:8388#node-a",
-			"parse_processors":[
-				{"type":"rename","stage":"nodes","params":{"mode":"prefix","value":"object-"}}
-			]
-		}`),
+		strings.NewReader(`{"content":"ss://aes-128-gcm:secret@example.com:8388#node-a","from_format":"uri-list","parse_processors":[{"params":[{"enabled":true,"key":"mode","value":"prefix"},{"enabled":true,"key":"value","value":"object-"}],"stage":"nodes","type":"rename"}],"to_format":"json-nodes"}`),
 	))
 
 	require.Equal(t, http.StatusOK, rec.Code)

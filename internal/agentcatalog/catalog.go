@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -20,13 +21,13 @@ import (
 )
 
 type ProcessorCatalogDocument struct {
-	Type         string             `json:"type"`
-	Stage        domain.Stage       `json:"stage"`
-	Description  string             `json:"description"`
-	ParamsSchema *jsonschema.Schema `json:"params_schema"`
-	Effects      processor.Effects  `json:"effects"`
-	Examples     []map[string]any   `json:"examples"`
-	ErrorCodes   []domain.ErrorCode `json:"error_codes"`
+	Type         string                   `json:"type"`
+	Stage        domain.Stage             `json:"stage"`
+	Description  string                   `json:"description"`
+	ParamsSchema *jsonschema.Schema       `json:"params_schema"`
+	Effects      processor.Effects        `json:"effects"`
+	Examples     []domain.Parameters[any] `json:"examples"`
+	ErrorCodes   []domain.ErrorCode       `json:"error_codes"`
 }
 
 type FileKindCatalogDocument struct {
@@ -117,7 +118,7 @@ func ProcessorDetail(descriptor processor.Descriptor) (ProcessorCatalogDocument,
 	}
 	return ProcessorCatalogDocument{
 		Type: descriptor.Type, Stage: descriptor.Stage, Description: descriptor.Description,
-		ParamsSchema: schema, Effects: descriptor.Effects, Examples: descriptor.Examples,
+		ParamsSchema: ParameterSchema(schema), Effects: descriptor.Effects, Examples: parameterExamples(descriptor.Examples),
 		ErrorCodes: descriptor.ErrorCodes,
 	}, nil
 }
@@ -160,7 +161,7 @@ func ScriptAPI() (ScriptAPIDocument, error) {
 	}
 	return ScriptAPIDocument{
 		Version:      1,
-		ConfigSchema: configSchema,
+		ConfigSchema: ParameterSchema(configSchema),
 		Envelopes: map[string]ScriptEnvelopeDocument{
 			string(domain.StageNodes): {InputSchema: nodesEnvelope.CloneSchemas(), OutputSchema: nodesEnvelope.CloneSchemas()},
 			string(domain.StageFile):  {InputSchema: fileEnvelope.CloneSchemas(), OutputSchema: fileEnvelope.CloneSchemas()},
@@ -417,7 +418,8 @@ func schemaForPrototype(prototype any) (*jsonschema.Schema, error) {
 	prototypeType := reflect.TypeOf(prototype)
 	schema, err := jsonschema.ForType(prototypeType, &jsonschema.ForOptions{
 		TypeSchemas: map[reflect.Type]*jsonschema.Schema{
-			reflect.TypeOf(jsontext.Value{}): {},
+			reflect.TypeOf(jsontext.Value{}):                    {},
+			reflect.TypeOf(domain.Parameters[jsontext.Value]{}): ParameterSchema(nil),
 		},
 	})
 	if err != nil {
@@ -562,4 +564,21 @@ func applyConstraintTags(field reflect.StructField, schema *jsonschema.Schema) e
 
 func ProcessorSchemaURI(stage domain.Stage, processorType string) string {
 	return "sandrone://schemas/processors/" + string(stage) + "/" + processorType
+}
+
+func parameterExamples(examples []map[string]any) []domain.Parameters[any] {
+	out := make([]domain.Parameters[any], 0, len(examples))
+	for _, example := range examples {
+		entries := make(domain.Parameters[any], 0, len(example))
+		keys := make([]string, 0, len(example))
+		for key := range example {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			entries = append(entries, domain.Parameter[any]{Key: key, Value: example[key], Enabled: true})
+		}
+		out = append(out, entries)
+	}
+	return out
 }

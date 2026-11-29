@@ -33,13 +33,13 @@ func TestFileLifecycle(t *testing.T) {
 			renderArgs:    map[string]string{"name": "world"},
 			processors: []any{map[string]any{
 				"type": "script", "stage": "file",
-				"params": map[string]any{"source": map[string]any{
+				"params": parameterEntries(map[string]any{"source": map[string]any{
 					"type": "inline",
 					"content": `function main(input) {
   input.file.content = input.file.content + ":" + input.args.name;
   return input;
 }`,
-				}},
+				}}),
 			}},
 		},
 		{

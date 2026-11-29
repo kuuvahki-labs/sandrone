@@ -3,8 +3,11 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 import { createTranslator } from "~/shared/i18n/context";
-import { keyValueTextToObject, objectToKeyValueText } from "~/shared/processors/model";
+import { parametersFromValues } from "~/shared/parameters/model";
+import { formatParameters, parameterValues, parseParameters } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
+import { parametersContaining } from "~/test/parameter-matchers";
 
 import {
   GITHUB_RULE_SOURCE_MIRROR_PRESET_ID,
@@ -30,13 +33,13 @@ describe("GitHub rule source mirror preset", () => {
       name: "GitHub 加速",
       type: "script",
       stage: "file",
-      params: {
+      params: parametersContaining(parametersFromValues({
         source: { type: "inline" },
-        args: {
+        args: parametersFromValues({
           preset_id: GITHUB_RULE_SOURCE_MIRROR_PRESET_ID,
           replacements: GITHUB_RULE_SOURCE_MIRROR_REPLACEMENTS,
-        },
-      },
+        }),
+      })),
     });
     expect(content).toContain("// Parameters:");
     expect(content).toContain("// - preset_id:");
@@ -47,7 +50,7 @@ describe("GitHub rule source mirror preset", () => {
 
   it("round-trips its structured replacements through the editable args field", () => {
     const args = processorArgs();
-    expect(keyValueTextToObject(objectToKeyValueText(args))).toEqual(args);
+    expect(parameterValues(parseParameters(formatParameters(parametersFromValues(args))))).toEqual(args);
   });
 
   it("rewrites every built-in Raw prefix in order and preserves unrelated content", () => {
@@ -107,44 +110,44 @@ describe("GitHub rule source mirror preset", () => {
 
   it("recognizes edited new parameters and legacy marker processors", () => {
     const processor = githubRuleSourceMirrorProcessorPreset("GitHub 加速");
-    const source = processor.params?.source as Record<string, unknown>;
-    const args = processor.params?.args as Record<string, unknown>;
+    const source = processorParameterValues(processor)?.source as Record<string, unknown>;
+    const args = processorParameterValues(processor)?.args as Record<string, unknown>;
 
     expect(recognizeGitHubRuleSourceMirrorProcessorPreset(processor)).toBe(true);
     expect(recognizeGitHubRuleSourceMirrorProcessorPreset({
       ...processor,
-      params: { source, args: { ...args, replacements: [] } },
+      params: parametersFromValues({ source, args: parametersFromValues({ ...args, replacements: [] }) }),
     })).toBe(true);
     expect(recognizeGitHubRuleSourceMirrorProcessorPreset({
       type: "script",
-      params: {
+      params: parametersFromValues({
         source: {
           type: "inline",
           content: "// sandrone:file-preset=github-rule-source-rewrite\nfunction main(input) { return input; }",
         },
-      },
+      }),
     })).toBe(true);
     expect(recognizeGitHubRuleSourceMirrorProcessorPreset({
       ...processor,
-      params: { source: { ...source, content: "function main(input) { return input; }" }, args },
+      params: parametersFromValues({ source: { ...source, content: "function main(input) { return input; }" }, args }),
     })).toBe(false);
     expect(recognizeGitHubRuleSourceMirrorProcessorPreset({
       ...processor,
-      params: { source: { type: "file", name: "rewrite.js" }, args },
+      params: parametersFromValues({ source: { type: "file", name: "rewrite.js" }, args }),
     })).toBe(false);
     expect(recognizeGitHubRuleSourceMirrorProcessorPreset({ ...processor, type: "merge" })).toBe(false);
   });
 });
 
 function inlineScriptContent(processor: ProcessorDetail): string {
-  const source = processor.params?.source as Record<string, unknown> | undefined;
+  const source = processorParameterValues(processor)?.source as Record<string, unknown> | undefined;
   if (typeof source?.content !== "string") throw new Error("expected inline script content");
   return source.content;
 }
 
 function processorArgs(): Record<string, unknown> {
   const processor = githubRuleSourceMirrorProcessorPreset("GitHub 加速");
-  return structuredClone(processor.params?.args as Record<string, unknown>);
+  return structuredClone(processorParameterValues(processor)?.args as Record<string, unknown>);
 }
 
 function runPreset(content: string, argsPatch: Record<string, unknown> = {}): string {

@@ -139,7 +139,7 @@ func TestStructuredToolErrorsPreserveProcessorContextWithoutLeakingCause(t *test
 			"to_format":   "uri-list",
 			"parse_processors": []any{map[string]any{
 				"type":   "rename",
-				"params": map[string]any{"mode": "not-valid", "credential": "do-not-leak"},
+				"params": parameterEntries(map[string]any{"mode": "not-valid", "credential": "do-not-leak"}),
 			}},
 		},
 	})
@@ -167,11 +167,11 @@ func TestStructuredToolErrorsOmitAmbiguousProcessorField(t *testing.T) {
 		"parse_processors": []any{
 			map[string]any{
 				"type":   "rename",
-				"params": map[string]any{"mode": "prefix", "value": "ok-"},
+				"params": parameterEntries(map[string]any{"mode": "prefix", "value": "ok-"}),
 			},
 			map[string]any{
 				"type":   "rename",
-				"params": map[string]any{"mode": "not-valid"},
+				"params": parameterEntries(map[string]any{"mode": "not-valid"}),
 			},
 		},
 	})
@@ -192,13 +192,13 @@ func TestStructuredToolErrorsPreserveScriptTimeout(t *testing.T) {
 		"parse_processors": []any{map[string]any{
 			"type":  "script",
 			"stage": "nodes",
-			"params": map[string]any{
+			"params": parameterEntries(map[string]any{
 				"source": map[string]any{
 					"type":    "inline",
 					"content": `function main(input, api) { while (true) {} }`,
 				},
 				"timeout_ms": 10,
-			},
+			}),
 		}},
 	})
 	require.Equal(t, string(domain.CodeScriptTimeout), body.Error.Code)

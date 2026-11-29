@@ -1,4 +1,6 @@
 import type { FileProcessorPreset } from "~/features/files/drivers/core/processor-presets";
+import { parametersFromValues } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
 
 import replaceStringsScript from "./scripts/replace-strings.js?raw";
@@ -42,16 +44,16 @@ export function githubRuleSourceMirrorProcessorPreset(name: string): ProcessorDe
     name,
     type: "script",
     stage: "file",
-    params: {
+    params: parametersFromValues({
       source: {
         type: "inline",
         content: withoutTrailingNewline(replaceStringsScript),
       },
-      args: {
+      args: parametersFromValues({
         preset_id: GITHUB_RULE_SOURCE_MIRROR_PRESET_ID,
         replacements: GITHUB_RULE_SOURCE_MIRROR_REPLACEMENTS.map((pair) => [...pair]),
-      },
-    },
+      }),
+    }),
   };
 }
 
@@ -59,11 +61,11 @@ export function recognizeGitHubRuleSourceMirrorProcessorPreset(
   processor: Pick<ProcessorDetail, "type" | "params">,
 ): boolean {
   if (processor.type !== "script") return false;
-  const source = objectValue(processor.params?.source);
+  const source = objectValue(processorParameterValues(processor)?.source);
   if (source.type !== "inline" || typeof source.content !== "string") return false;
   if (source.content.includes(LEGACY_PRESET_MARKER)) return true;
   if (source.content !== withoutTrailingNewline(replaceStringsScript)) return false;
-  const args = objectValue(processor.params?.args);
+  const args = objectValue(processorParameterValues(processor)?.args);
   return args.preset_id === GITHUB_RULE_SOURCE_MIRROR_PRESET_ID
     && Array.isArray(args.replacements);
 }

@@ -247,13 +247,25 @@ func localProcessedSubscription(t *testing.T, name string) domain.Subscription {
 	}
 }
 
-func subscriptionProcessorParams(t *testing.T, values map[string]any) map[string]jsontext.Value {
+func subscriptionProcessorParams(t *testing.T, values map[string]any) domain.Parameters[jsontext.Value] {
 	t.Helper()
-	out := make(map[string]jsontext.Value, len(values))
-	for key, value := range values {
-		body, err := json.Marshal(value)
+	out := domain.Parameters[jsontext.Value]{}
+	for k, v := range values {
+		if k == "args" {
+			if values,
+				ok := v.(map[string]any); ok {
+				entries := domain.Parameters[any]{}
+				for name, value := range values {
+					entries = append(entries, domain.Parameter[any]{Key: name, Value: value, Enabled: true})
+				}
+				v = entries
+			}
+		}
+		b, err := json.Marshal(v)
 		require.NoError(t, err)
-		out[key] = body
+		out = append(out, domain.Parameter[jsontext.Value]{Key: k,
+			Value: b, Enabled: true})
 	}
 	return out
+
 }

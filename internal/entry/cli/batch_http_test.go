@@ -65,11 +65,11 @@ func TestBatchConvertThroughProxyWithExitPipeline(t *testing.T) {
 	script, err := os.ReadFile("../../../examples/scripts/exit-info.js")
 	require.NoError(t, err)
 	processors, err := json.Marshal([]map[string]any{
-		{"type": "dedup", "stage": "nodes", "params": map[string]any{"strategy": "connection"}},
-		{"type": "script", "stage": "nodes", "params": map[string]any{
-			"timeout_ms": 10000,
-			"args":       map[string]any{"url": "http://exit.invalid/trace"},
-			"source":     map[string]any{"type": "inline", "content": string(script)},
+		{"type": "dedup", "stage": "nodes", "params": []map[string]any{{"key": "strategy", "value": "connection", "enabled": true}}},
+		{"type": "script", "stage": "nodes", "params": []map[string]any{
+			{"key": "timeout_ms", "value": 10000, "enabled": true},
+			{"key": "args", "value": []map[string]any{{"key": "url", "value": "http://exit.invalid/trace", "enabled": true}}, "enabled": true},
+			{"key": "source", "value": map[string]any{"type": "inline", "content": string(script)}, "enabled": true},
 		}},
 	})
 	require.NoError(t, err)

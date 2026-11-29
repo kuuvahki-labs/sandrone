@@ -7,6 +7,8 @@ import {
 import { createTranslator } from "~/shared/i18n/context";
 import { enUS } from "~/shared/i18n/translations/en-US";
 import { zhCN } from "~/shared/i18n/translations/zh-CN";
+import { parametersFromValues } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
 
 import {
   defaultShadowrocketProcessors,
@@ -47,18 +49,18 @@ describe("Shadowrocket processor presets", () => {
       name: "Native Tailscale",
       type: "script",
       stage: "file",
-      params: {
+      params: parametersFromValues({
         source: { type: "inline", content: expect.any(String) },
-        args: {
-          insert_mode: "top",
+        args: parametersFromValues({
           preset_id: "tailscale-native",
           rules_json: JSON.stringify([
             "DOMAIN-SUFFIX,ts.net,TAILSCALE",
             "IP-CIDR,100.64.0.0/10,TAILSCALE,no-resolve",
             "IP-CIDR,fd7a:115c:a1e0::/48,TAILSCALE,no-resolve",
           ]),
-        },
-      },
+          insert_mode: "top",
+        }),
+      }),
     });
     expect(descriptor).toMatchObject({
       category: "tailscale",
@@ -73,16 +75,16 @@ describe("Shadowrocket processor presets", () => {
   it("builds and recognizes the exact external Tailscale script", () => {
     const descriptor = presetDescriptor("tailscale-external");
     const processor = descriptor.build(en);
-    const source = processor.params?.source as Record<string, unknown>;
+    const source = processorParameterValues(processor)?.source as Record<string, unknown>;
     const content = String(source.content);
 
     expect(processor).toEqual({
       name: "Tailscale coexistence",
       type: "script",
       stage: "file",
-      params: {
+      params: parametersFromValues({
         source: { type: "inline", content: expect.any(String) },
-      },
+      }),
     });
     expect(descriptor).toMatchObject({
       category: "tailscale",
@@ -100,7 +102,7 @@ describe("Shadowrocket processor presets", () => {
       .toBe("tailscale-external");
     expect(recognizedFileProcessorPresetID(shadowrocketProcessorPresets, {
       ...processor,
-      params: { ...processor.params, args: {} },
+      params: parametersFromValues({ ...processorParameterValues(processor), args: parametersFromValues({}) }),
     })).toBeNull();
   });
 

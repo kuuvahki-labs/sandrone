@@ -253,8 +253,8 @@ func TestServiceSubscriptionProcessorsRoundtripAndPreviewOrder(t *testing.T) {
 	require.Len(t, storedSource.Processors, 1)
 	require.Equal(t, subscriptionProcessors[0].Type, storedSource.Processors[0].Type)
 	require.Equal(t, subscriptionProcessors[0].Stage, storedSource.Processors[0].Stage)
-	require.JSONEq(t, string(subscriptionProcessors[0].Params["mode"]), string(storedSource.Processors[0].Params["mode"]))
-	require.JSONEq(t, string(subscriptionProcessors[0].Params["value"]), string(storedSource.Processors[0].Params["value"]))
+	require.JSONEq(t, string(subscriptionProcessors[0].Params.Values()["mode"]), string(storedSource.Processors[0].Params.Values()["mode"]))
+	require.JSONEq(t, string(subscriptionProcessors[0].Params.Values()["value"]), string(storedSource.Processors[0].Params.Values()["value"]))
 
 	require.NoError(t, svc.PutSubscription(ctx, domain.Subscription{
 		Name: "groups/live",

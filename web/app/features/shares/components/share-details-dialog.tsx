@@ -5,20 +5,20 @@ import DialogActions from "@mui/material/DialogActions";
 import Typography from "@mui/material/Typography";
 
 import type { CopyShareResult } from "~/features/shares/data/create-share-actions";
-import { parseLinkArgs } from "~/features/shares/model/parse-link-args";
 import type { ShareItem } from "~/features/shares/model/types";
 import { type TranslationKey, useI18n } from "~/shared/i18n/context";
+import { decodeParameters, type Parameter } from "~/shared/parameters/model";
 import { AppDialog } from "~/shared/ui/dialogs";
 import { QrCodePanel } from "~/shared/ui/qr-code";
 import { hasSelectionWithin, selectContents } from "~/shared/ui/text-transfer";
 
-import { ShareLinkArgsField } from "./share-link-args-field";
+import { ShareArgsField } from "./share-args-field";
 import { ShareLinkOptions } from "./share-link-options";
 import { useShareDialogAction } from "./use-share-dialog-action";
 
-export interface ShareLinkArgsEditor {
-  load: (id: string) => Promise<Record<string, string>>;
-  save: (id: string, args: Record<string, string>) => Promise<void>;
+export interface ShareArgsEditor {
+  load: (id: string) => Promise<Parameter<string>[]>;
+  save: (id: string, args: Parameter<string>[]) => Promise<void>;
   toggle: (id: string, key: string, enabled: boolean) => Promise<void>;
 }
 
@@ -29,13 +29,13 @@ export function ShareDetailsDialog({
   onCopy,
 }: {
   item: ShareItem;
-  editor?: ShareLinkArgsEditor;
+  editor?: ShareArgsEditor;
   onClose: () => void;
   onCopy: () => Promise<CopyShareResult>;
 }) {
   const { locale, t } = useI18n();
   const publicUrlElement = useRef<HTMLElement | null>(null);
-  const [editing, setEditing] = useState<Record<string, string> | null>(null);
+  const [editing, setEditing] = useState<Parameter<string>[] | null>(null);
   const { busy, error, run, clearError } = useShareDialogAction();
 
   async function openEditor() {
@@ -49,7 +49,7 @@ export function ShareDetailsDialog({
     event.preventDefault();
     if (!editor) return;
     await run(async () => {
-      const args = parseLinkArgs(String(new FormData(event.currentTarget).get("link_args") ?? ""), t);
+      const args = decodeParameters(JSON.parse(String(new FormData(event.currentTarget).get("args") ?? "[]")), "string") as Parameter<string>[];
       await editor.save(item.id, args);
       setEditing(null);
     });
@@ -66,7 +66,7 @@ export function ShareDetailsDialog({
     return (
       <AppDialog disableClose={busy} title={t("shares.details.editArgs")} onClose={cancel}>
         <form className="grid gap-3" onSubmit={(event) => { void saveArgs(event); }}>
-          <ShareLinkArgsField defaultValue={editing} />
+          <ShareArgsField defaultValue={editing} />
           {error && <Alert severity="error">{error}</Alert>}
           <DialogActions className="px-0 pb-0">
             <Button disabled={busy} type="button" onClick={cancel}>{t("actions.cancel")}</Button>
@@ -99,9 +99,9 @@ export function ShareDetailsDialog({
           <DetailRow label={t("shares.details.updatedAt")} value={formatTimestamp(item.updatedAt, locale, t)} dateTime={item.updatedAt} />
         ) : null}
       </dl>
-      {(editor || Object.keys(item.linkArgs ?? {}).length > 0) && (
+      {(editor || (item.args ?? []).length > 0) && (
         <div className="my-3 flex flex-wrap items-start justify-between gap-2">
-          <ShareLinkOptions args={item.linkArgs} enabled={item.linkArgEnabled} disabled={busy || !editor} onChange={(key, enabled) => {
+          <ShareLinkOptions args={item.args} disabled={busy || !editor} onChange={(key, enabled) => {
             if (editor) void run(() => editor.toggle(item.id, key, enabled));
           }} />
           {editor && <Button disabled={busy} size="small" onClick={() => { void openEditor(); }}>{t("shares.details.editArgs")}</Button>}

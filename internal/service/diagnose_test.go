@@ -137,14 +137,8 @@ func TestDiagnoseRejectsYAMLResourceDefinitions(t *testing.T) {
 func TestDiagnoseDecodesJSONResourceRawFields(t *testing.T) {
 	t.Run("subscription processor params", func(t *testing.T) {
 		result, err := New().Diagnose(context.Background(), domain.DiagnoseRequest{
-			Kind: domain.DiagnoseInputAuto,
-			Content: []byte(`{
-  "name":"local-sub",
-  "type":"local",
-  "format":"uri-list",
-  "content":"ss://aes-128-gcm:secret@example.com:8388#node-a",
-  "processors":[{"type":"rename","stage":"nodes","params":{"mode":"prefix","value":"json-"}}]
-}`),
+			Kind:    domain.DiagnoseInputAuto,
+			Content: []byte(`{"content":"ss://aes-128-gcm:secret@example.com:8388#node-a","format":"uri-list","name":"local-sub","processors":[{"params":[{"enabled":true,"key":"mode","value":"prefix"},{"enabled":true,"key":"value","value":"json-"}],"stage":"nodes","type":"rename"}],"type":"local"}`),
 		})
 		require.NoError(t, err)
 		require.Equal(t, domain.DiagnoseStatusOK, result.Status)
@@ -157,13 +151,8 @@ func TestDiagnoseDecodesJSONResourceRawFields(t *testing.T) {
 
 	t.Run("file processor params", func(t *testing.T) {
 		result, err := New().Diagnose(context.Background(), domain.DiagnoseRequest{
-			Kind: domain.DiagnoseInputAuto,
-			Content: []byte(`{
-  "name":"client.yaml",
-  "kind":"static",
-  "source":{"type":"inline","content":"value: before\n"},
-  "processors":[{"type":"merge","stage":"file","params":{"mode":"yaml_override","content":"value: after\n"}}]
-}`),
+			Kind:    domain.DiagnoseInputAuto,
+			Content: []byte(`{"kind":"static","name":"client.yaml","processors":[{"params":[{"enabled":true,"key":"mode","value":"yaml_override"},{"enabled":true,"key":"content","value":"value: after\n"}],"stage":"file","type":"merge"}],"source":{"content":"value: before\n","type":"inline"}}`),
 		})
 		require.NoError(t, err)
 		require.Equal(t, domain.DiagnoseStatusOK, result.Status)
@@ -485,13 +474,24 @@ func TestDiagnoseTransientTraceDoesNotUsePersistentProbeCache(t *testing.T) {
 	require.False(t, second.Stages[1].Probes[0].Results[0].CacheHit)
 }
 
-func diagnoseParams(t *testing.T, values map[string]any) map[string]jsontext.Value {
+func diagnoseParams(t *testing.T, values map[string]any) domain.Parameters[jsontext.Value] {
 	t.Helper()
-	out := make(map[string]jsontext.Value, len(values))
-	for key, value := range values {
-		body, err := json.Marshal(value)
+	out := domain.Parameters[jsontext.Value]{}
+	for k, v := range values {
+		if k == "args" {
+			if values,
+				ok := v.(map[string]any); ok {
+				entries := domain.Parameters[any]{}
+				for name, value := range values {
+					entries = append(entries, domain.Parameter[any]{Key: name, Value: value, Enabled: true})
+				}
+				v = entries
+			}
+		}
+		b, err := json.Marshal(v)
 		require.NoError(t, err)
-		out[key] = body
+		out = append(out, domain.Parameter[jsontext.Value]{Key: k, Value: b, Enabled: true})
 	}
 	return out
+
 }

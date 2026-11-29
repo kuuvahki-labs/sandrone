@@ -1,3 +1,5 @@
+import { parametersFromValues } from "~/shared/parameters/model";
+import { processorParameterValues } from "~/shared/processors/model";
 import type { ProcessorDetail } from "~/shared/resources/types";
 
 import insertMihomoRulesScript from "./scripts/insert-mihomo-rules.js?raw";
@@ -28,7 +30,7 @@ export function orderedRuleProcessorPreset(
     name,
     type: "script",
     stage: "file",
-    params: expectedParams(options),
+    params: parametersFromValues(expectedParams(options)),
   };
 }
 
@@ -37,7 +39,7 @@ export function recognizeOrderedRuleProcessorPreset(
   options: OrderedRuleProcessorPresetOptions,
 ): boolean {
   if (processor.type !== "script") return false;
-  const params = processor.params;
+  const params = processorParameterValues(processor);
   if (!isExactRecord(params, ["args", "source"])) return false;
   const source = params.source;
   const args = params.args;
@@ -61,11 +63,11 @@ function expectedParams(options: OrderedRuleProcessorPresetOptions): Record<stri
       type: "inline",
       content: SCRIPT_BY_KIND[options.kind],
     },
-    args: {
+    args: parametersFromValues({
       preset_id: options.id,
       rules_json: JSON.stringify(options.rules),
       ...(options.insertMode ? { insert_mode: options.insertMode } : {}),
-    },
+    }),
   };
 }
 

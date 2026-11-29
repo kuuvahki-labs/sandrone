@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"fmt"
 	"io"
 	"mime"
 	"os"
@@ -560,14 +559,13 @@ func TestServiceCreateShareOverwritesDuplicateID(t *testing.T) {
 	require.NoError(t, svc.PutFile(ctx, domain.FileSpec{Name: "replacement", Kind: domain.FileKindStatic, Source: domain.FileSource{Type: "inline", Content: "new"}}))
 
 	original := domain.ShareCreateRequest{
-		ID: "same", Name: "original", TargetKind: "file", TargetName: "client", LinkArgs: map[string]string{"mode": "travel"},
-		LinkArgEnabled: map[string]bool{"mode": false},
+		ID: "same", Name: "original", TargetKind: "file", TargetName: "client", Args: domain.Parameters[string]{{Key: "mode", Value: "travel", Enabled: false, Comment: "Travel mode"}},
 	}
 	_, err := svc.CreateShare(ctx, original)
 	require.NoError(t, err)
 	for _, invalid := range []string{"", " ", " mode", "mode\t"} {
 		req := original
-		req.LinkArgs = map[string]string{invalid: ""}
+		req.Args = domain.Parameters[string]{{Key: invalid, Value: "", Enabled: true}}
 		_, err = svc.CreateShare(ctx, req)
 		require.True(t, domain.IsCode(err, domain.CodeInvalidArgument))
 	}
@@ -580,51 +578,41 @@ func TestServiceCreateShareOverwritesDuplicateID(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "updated", stored.Name)
 	require.Equal(t, "replacement", stored.TargetName)
-	require.Empty(t, stored.LinkArgs)
-	require.Empty(t, stored.LinkArgEnabled)
+	require.Empty(t, stored.Args)
 	rendered, err := svc.RenderShare(ctx, domain.ShareRenderRequest{ID: "same"})
 	require.NoError(t, err)
 	require.Equal(t, "new", string(rendered.Body))
 	require.NoError(t, svc.RestoreBackup(ctx, backup.Body))
 	restored, err := svc.GetShare(ctx, "same")
 	require.NoError(t, err)
-	require.Equal(t, original.LinkArgs, restored.LinkArgs)
-	require.Equal(t, original.LinkArgEnabled, restored.LinkArgEnabled)
+	require.Equal(t, original.Args, restored.Args)
 }
 
-func TestServiceConcurrentShareLinkArgSwitches(t *testing.T) {
+func TestServiceShareArgsPreserveOrderNotesAndDisabledValues(t *testing.T) {
 	ctx := t.Context()
 	svc := service.New(service.WithFS(afero.NewMemMapFs()))
-	require.NoError(t, svc.PutFile(ctx, domain.FileSpec{
-		Name: "client", Kind: domain.FileKindStatic, Source: domain.FileSource{Type: "inline", Content: "ok"},
-	}))
-	args := make(map[string]string)
-	for i := range 16 {
-		args[fmt.Sprintf("arg%d", i)] = "on"
-	}
-	share, err := svc.CreateShare(ctx, domain.ShareCreateRequest{TargetKind: "file", TargetName: "client", LinkArgs: args})
+	require.NoError(t, svc.PutFile(ctx, domain.FileSpec{Name: "client", Kind: domain.FileKindStatic, Source: domain.FileSource{Type: "inline", Content: "ok"}}))
+	share, err := svc.CreateShare(ctx, domain.ShareCreateRequest{TargetKind: "file", TargetName: "client"})
 	require.NoError(t, err)
-
-	start := make(chan struct{})
-	done := make(chan error, len(args))
-	for name := range args {
-		go func() {
-			<-start
-			_, err := svc.PatchShareLinkArgs(ctx, share.ID, domain.ShareLinkArgsPatch{LinkArgEnabled: map[string]bool{name: false}})
-			done <- err
-		}()
-	}
-	close(start)
-	for range args {
-		require.NoError(t, <-done)
-	}
+	args := domain.Parameters[string]{{Key: "z", Value: "first", Enabled: false, Comment: "disabled"}, {Key: "a", Value: "second", Enabled: true, Comment: "enabled"}}
+	updated, err := svc.UpdateShareArgs(ctx, share.ID, args)
+	require.NoError(t, err)
+	require.Equal(t, args, updated.Args)
+	args[0].Value = "mutated"
 	stored, err := svc.GetShare(ctx, share.ID)
 	require.NoError(t, err)
-	require.Equal(t, args, stored.LinkArgs)
-	require.Len(t, stored.LinkArgEnabled, len(args))
-	for _, enabled := range stored.LinkArgEnabled {
-		require.False(t, enabled)
-	}
+	require.Equal(t, "first", stored.Args[0].Value)
+	require.Equal(t, map[string]string{"a": "second"}, stored.Args.Values())
+	_, err = svc.UpdateShareArgs(ctx, share.ID, domain.Parameters[string]{{Key: "a", Value: "1", Enabled: true}, {Key: "a", Value: "2", Enabled: false}})
+	require.Error(t, err)
+	unchanged, err := svc.GetShare(ctx, share.ID)
+	require.NoError(t, err)
+	require.Equal(t, stored.Args, unchanged.Args)
+	_, err = svc.UpdateShareArgs(ctx, share.ID, domain.Parameters[string]{})
+	require.NoError(t, err)
+	cleared, err := svc.GetShare(ctx, share.ID)
+	require.NoError(t, err)
+	require.Empty(t, cleared.Args)
 }
 
 func TestServiceCreateShareRejectsMissingTarget(t *testing.T) {

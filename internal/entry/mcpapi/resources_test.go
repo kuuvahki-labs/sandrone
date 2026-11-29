@@ -72,7 +72,7 @@ func TestSchemaResourcesExposeOwnerCatalogs(t *testing.T) {
 		require.Equal(t, item.Type, detail.Type)
 		require.Equal(t, item.Stage, detail.Stage)
 		require.NotEmpty(t, detail.Description)
-		require.Equal(t, "object", detail.ParamsSchema["type"])
+		require.Equal(t, "array", detail.ParamsSchema["type"])
 		require.NotNil(t, detail.Effects)
 		require.NotEmpty(t, detail.Examples)
 		require.NotEmpty(t, detail.ErrorCodes)
@@ -132,7 +132,7 @@ func TestSchemaResourcesExposeOwnerCatalogs(t *testing.T) {
 	}
 	readJSONResource(t, ctx, session, "sandrone://schemas/script-api/v1", &script)
 	require.Equal(t, 1, script.Version)
-	require.Equal(t, "object", script.ConfigSchema["type"])
+	require.Equal(t, "array", script.ConfigSchema["type"])
 	require.Contains(t, script.Envelopes, "nodes")
 	require.Contains(t, script.Envelopes, "file")
 	require.NotEmpty(t, script.Methods)
@@ -412,13 +412,13 @@ func scriptSourceTypes(sources []struct {
 }
 
 type processorSchemaDocument struct {
-	Type         string           `json:"type"`
-	Stage        string           `json:"stage"`
-	Description  string           `json:"description"`
-	ParamsSchema map[string]any   `json:"params_schema"`
-	Effects      map[string]any   `json:"effects"`
-	Examples     []map[string]any `json:"examples"`
-	ErrorCodes   []string         `json:"error_codes"`
+	Type         string             `json:"type"`
+	Stage        string             `json:"stage"`
+	Description  string             `json:"description"`
+	ParamsSchema map[string]any     `json:"params_schema"`
+	Effects      map[string]any     `json:"effects"`
+	Examples     [][]map[string]any `json:"examples"`
+	ErrorCodes   []string           `json:"error_codes"`
 }
 
 type fileKindSchemaDocument struct {

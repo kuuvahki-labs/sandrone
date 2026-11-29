@@ -56,7 +56,7 @@
 ### 出站配置适配
 
 此 sing-box JS 预设负责正则分组转换和显式默认出口设置。新建文件默认在处理链
-首位启用，并将当前命名语言下的默认锚点组名保存到 `params.args.default_outbound`；
+首位启用，并将当前命名语言下的默认锚点组名保存为脚本参数 `default_outbound`；
 基础模板不重复声明 `route.final`。副本是可编辑、可排序、可禁用和可删除的普通
 file-stage processor。
 
@@ -125,7 +125,7 @@ endpoint 时，可登记并使用[原生接管示例脚本](../../examples/scrip
 使用前移除同一文件的 Tailscale 共存预设，并把示例脚本放在处理链末尾；它不参与
 内建预设的冲突规划。Mihomo、sing-box 都需要现有 TUN 与可安全插入的路由锚点。
 登记为 `kind:"static"` 的脚本资源后，文件处理器可用
-`source:{"type":"file","name":"tailscale-native.js"}` 引用，并在 `args.auth_key` 中
+`source:{"type":"file","name":"tailscale-native.js"}` 引用，并在脚本参数 `auth_key` 中
 填写目标核心的 Auth Key；脚本参数不需要 `preset_id`。
 Shadowrocket 的原生 `TAILSCALE` policy 仍由 Shadowrocket 自己的预设和客户端 key
 配置负责，语义独立于这个示例。
@@ -182,18 +182,18 @@ MagicDNS 或其他非通用 resolver 时明确报错，不另选上游。两条�
 Mihomo、sing-box 和 Shadowrocket 新建文件默认启用此项。添加时复制一个普通
 file-stage inline script；删除该步骤即停止正文改写，结构化规则集字段不迁移。
 
-| `params.args` | 含义 |
+| 脚本参数名 | 含义 |
 | --- | --- |
 | `preset_id` | `github-rule-source-mirror`，用于识别内置副本 |
 | `replacements` | 有序的 `[source, destination]` 字符串二元组数组 |
 
-例如可在 processor 参数中保存：
+例如脚本 `args` 的参数数组为：
 
 ```json
-{
-  "preset_id": "github-rule-source-mirror",
-  "replacements": [["https://source.example.com/", "https://mirror.example.com/"]]
-}
+[
+  {"key":"preset_id","value":"github-rule-source-mirror","enabled":true},
+  {"key":"replacements","value":[["https://source.example.com/", "https://mirror.example.com/"]],"enabled":true}
+]
 ```
 
 [替换脚本](../../web/app/features/files/processors/scripts/replace-strings.js)按数组顺序

@@ -14,6 +14,9 @@ func parseConfig(spec domain.ProcessorSpec) (Config, error) {
 	if err := processor.UnmarshalParams(spec, &cfg); err != nil {
 		return cfg, err
 	}
+	if err := cfg.Args.Validate(); err != nil {
+		return cfg, domain.WrapError(domain.CodeProcessorConfigInvalid, "invalid script arguments", err)
+	}
 	if cfg.Engine == "" {
 		cfg.Engine = "js"
 	}

@@ -12,11 +12,11 @@ import (
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
 
-func ops(t *testing.T, list []map[string]any) map[string]jsontext.Value {
+func ops(t *testing.T, list []map[string]any) domain.Parameters[jsontext.Value] {
 	t.Helper()
 	out, err := json.Marshal(list)
 	require.NoError(t, err)
-	return map[string]jsontext.Value{"ops": out}
+	return domain.Parameters[jsontext.Value]{{Key: "ops", Value: out, Enabled: true}}
 }
 
 func TestYAMLPatchCopyAndMove(t *testing.T) {
@@ -335,9 +335,7 @@ func TestJSONPatchRejectsScalarTraversal(t *testing.T) {
 
 func TestJSONPatchRejectsInvalidValue(t *testing.T) {
 	r := makeFileRegistry()
-	proc, err := r.BuildFile(domain.ProcessorSpec{Type: "json_patch", Params: map[string]jsontext.Value{
-		"ops": []byte(`[{"op":"add","path":"/a","value":`),
-	}})
+	proc, err := r.BuildFile(domain.ProcessorSpec{Type: "json_patch", Params: domain.Parameters[jsontext.Value]{{Key: "ops", Value: []byte(`[{"op":"add","path":"/a","value":`), Enabled: true}}})
 	require.Error(t, err)
 	require.Nil(t, proc)
 }

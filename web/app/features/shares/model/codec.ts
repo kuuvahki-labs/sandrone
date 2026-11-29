@@ -1,3 +1,4 @@
+import { decodeParameters, type Parameter } from "~/shared/parameters/model";
 import { arrayField, asRecord, stringField } from "~/shared/resources/model-fields";
 
 import type { ShareItem } from "./types";
@@ -18,34 +19,17 @@ export function sharesFromShareList(list: unknown, publicBaseUrl = ""): ShareIte
     .filter((item): item is ShareItem => item !== null);
 }
 
-export function decodeShareLinkArgs(response: unknown): Record<string, string> {
+export function decodeShareArgs(response: unknown) {
   const share = asRecord(asRecord(response).share);
   if (!stringField(share.id)) throw new Error("Invalid share detail response");
-  const args = share.link_args;
-  if (args === undefined || args === null) return {};
-  if (typeof args !== "object" || Array.isArray(args) || Object.values(args).some((value) => typeof value !== "string")) {
-    throw new Error("Invalid share link parameters");
-  }
-  return stringMapField(args);
+  return decodeParameters(share.args === undefined ? [] : share.args, "string") as Parameter<string>[];
 }
 
-export function decodeShareLinkSettings(response: unknown, id: string) {
+export function decodeShareSettings(response: unknown, id: string) {
   const share = asRecord(asRecord(response).share);
   if (share.id !== id) throw new Error("Invalid share detail response");
   const updatedAt = stringField(share.updated_at);
-  return {
-    linkArgs: decodeShareLinkArgs(response),
-    linkArgEnabled: linkArgEnabledField(share.link_arg_enabled),
-    ...(updatedAt && { updatedAt }),
-  };
-}
-
-function linkArgEnabledField(value: unknown): Record<string, boolean> | undefined {
-  if (value == null) return undefined;
-  if (typeof value !== "object" || Array.isArray(value) || Object.values(value).some((item) => typeof item !== "boolean")) {
-    throw new Error("Invalid share parameter enablement");
-  }
-  return value as Record<string, boolean>;
+  return { args: decodeShareArgs(response), ...(updatedAt && { updatedAt }) };
 }
 
 function shareItemFromRecord(item: Record<string, unknown>, publicBaseUrl: string): ShareItem | null {
@@ -76,8 +60,7 @@ function shareItemFromRecord(item: Record<string, unknown>, publicBaseUrl: strin
     validFrom,
     validUntil,
     ageRecipient,
-    linkArgs: item.link_args ? stringMapField(item.link_args) : undefined,
-    linkArgEnabled: linkArgEnabledField(item.link_arg_enabled),
+    args: decodeParameters(item.args === undefined ? [] : item.args, "string") as Parameter<string>[],
     createdAt,
     updatedAt,
     status: shareStatus(validFrom, validUntil),

@@ -75,6 +75,9 @@ func (s *MetaStore) ListFiles(ctx context.Context) ([]domain.ResourceSummary, er
 }
 
 func (s *MetaStore) PutShare(ctx context.Context, share domain.Share) error {
+	if err := share.Args.Validate(); err != nil {
+		return err
+	}
 	if share.ID == "" {
 		return fmt.Errorf("%w: share id is required", ErrInvalidKey)
 	}
@@ -82,10 +85,10 @@ func (s *MetaStore) PutShare(ctx context.Context, share domain.Share) error {
 }
 
 func (s *MetaStore) GetShare(ctx context.Context, id string) (domain.Share, error) {
-	return s.readJSON[domain.Share](ctx, "shares", id)
+	return s.readJSON[domain.Share](ctx, "shares", id, json.RejectUnknownMembers(true))
 }
 
-func (s *MetaStore) PatchShareLinkArgs(ctx context.Context, id string, patch domain.ShareLinkArgsPatch, updatedAt time.Time) (domain.Share, error) {
+func (s *MetaStore) UpdateShareArgs(ctx context.Context, id string, args domain.Parameters[string], updatedAt time.Time) (domain.Share, error) {
 	var share domain.Share
 	key, err := resourceKey("shares", id)
 	if err != nil {
@@ -97,10 +100,10 @@ func (s *MetaStore) PatchShareLinkArgs(ctx context.Context, id string, patch dom
 		if err != nil {
 			return err
 		}
-		if err := json.Unmarshal(body, &share); err != nil {
+		if err := json.Unmarshal(body, &share, json.RejectUnknownMembers(true)); err != nil {
 			return err
 		}
-		if err := share.ApplyLinkArgs(patch); err != nil {
+		if err := share.ApplyArgs(args); err != nil {
 			return err
 		}
 		share.UpdatedAt = updatedAt
@@ -121,7 +124,7 @@ func (s *MetaStore) ListShares(ctx context.Context) ([]domain.Share, error) {
 	out, errs := mapMetadata(ctx, s.store, entries, func(entry ListedEntry) (domain.Share, error) {
 		return s.readSummary(ctx, entry, generation, func(body []byte) (domain.Share, error) {
 			var share domain.Share
-			err := json.Unmarshal(body, &share)
+			err := json.Unmarshal(body, &share, json.RejectUnknownMembers(true))
 			return share, err
 		})
 	})
@@ -169,7 +172,7 @@ func marshalStoreJSON(value any) ([]byte, error) {
 	return json.Marshal(value, json.Deterministic(true), jsontext.WithIndent("  "))
 }
 
-func (s *MetaStore) readJSON[T any](ctx context.Context, prefix string, name string) (T, error) {
+func (s *MetaStore) readJSON[T any](ctx context.Context, prefix string, name string, options ...json.Options) (T, error) {
 	var out T
 	key, err := resourceKey(prefix, name)
 	if err != nil {
@@ -179,7 +182,7 @@ func (s *MetaStore) readJSON[T any](ctx context.Context, prefix string, name str
 	if err != nil {
 		return out, err
 	}
-	if err := json.Unmarshal(body, &out); err != nil {
+	if err := json.Unmarshal(body, &out, options...); err != nil {
 		return out, err
 	}
 	return out, nil

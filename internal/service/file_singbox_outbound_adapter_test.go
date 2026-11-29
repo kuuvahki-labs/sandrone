@@ -137,7 +137,7 @@ func TestServiceSingBoxOutboundAdapterUsesRenderedOutboundsAndEndpoints(t *testi
 	spec := singBoxOutboundAdapterSpec(t, map[string]any{
 		"type": "selector", "tag": "Proxy", "outbounds": []string{"$nodes"}, "filter": "^HK-",
 	})
-	spec.Processors[0].Params["args"] = params(t, map[string]any{"args": map[string]any{"default_outbound": "HK-wg"}})["args"]
+	spec.Processors[0].Params = setParam(spec.Processors[0].Params, "args", params(t, map[string]any{"args": map[string]any{"default_outbound": "HK-wg"}}).Values()["args"])
 	result, err := svc.GetFile(t.Context(), domain.FileRequest{Spec: spec})
 	require.NoError(t, err)
 	doc := decodeSingBoxCommunityPresetResult(t, result.Content)

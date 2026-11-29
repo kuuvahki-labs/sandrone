@@ -141,7 +141,7 @@ func TestServiceSettingsApplyScriptTimeoutToSubsequentProcessors(t *testing.T) {
 	spec := domain.ProcessorSpec{
 		Type:   "script",
 		Stage:  domain.StageNodes,
-		Params: map[string]jsontext.Value{"source": source},
+		Params: domain.Parameters[jsontext.Value]{{Key: "source", Value: source, Enabled: true}},
 	}
 	input := domain.NodeProcessInput{Nodes: []domain.NodeIR{{Name: "a", Type: domain.NodeTypeShadowsocks}}}
 

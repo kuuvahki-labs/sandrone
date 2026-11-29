@@ -1,26 +1,10 @@
 package httpapi
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"errors"
 	"net/http"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
-)
-
-// JSON null must not disable a switch or turn a PATCH field into an absent field.
-func nonNullShareField[T any](d *jsontext.Decoder, _ *T) error {
-	if d.PeekKind() == 'n' {
-		return errors.New("expected a non-null value")
-	}
-	return errors.ErrUnsupported
-}
-
-var shareSwitchJSON = json.UnmarshalFromFunc(nonNullShareField[bool])
-var sharePatchJSON = json.JoinUnmarshalers(shareSwitchJSON,
-	json.UnmarshalFromFunc(nonNullShareField[map[string]bool]),
-	json.UnmarshalFromFunc(nonNullShareField[map[string]string]),
 )
 
 func (s *Server) listShares(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +27,7 @@ func (s *Server) listShares(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createShare(w http.ResponseWriter, r *http.Request) {
 	var req domain.ShareCreateRequest
-	if !decodeJSON(w, r, &req, json.WithUnmarshalers(shareSwitchJSON)) {
+	if !decodeJSON(w, r, &req, json.RejectUnknownMembers(true)) {
 		return
 	}
 	for _, candidate := range []struct {
@@ -91,17 +75,17 @@ func (s *Server) deleteShare(w http.ResponseWriter, r *http.Request) {
 	s.deleteResource(w, r, "/v1/shares/", s.rt.Service.DeleteShare)
 }
 
-func (s *Server) updateShareLinkArgs(w http.ResponseWriter, r *http.Request) {
+func (s *Server) updateShareArgs(w http.ResponseWriter, r *http.Request) {
 	id, err := pathResourceName(r.URL.EscapedPath(), "/v1/shares/")
 	if err != nil {
 		writeError(w, err, http.StatusBadRequest)
 		return
 	}
-	var req domain.ShareLinkArgsPatch
-	if !decodeJSON(w, r, &req, json.RejectUnknownMembers(true), json.WithUnmarshalers(sharePatchJSON)) {
+	var req domain.ShareArgsPatch
+	if !decodeJSON(w, r, &req, json.RejectUnknownMembers(true)) {
 		return
 	}
-	share, err := s.rt.Service.PatchShareLinkArgs(r.Context(), id, req)
+	share, err := s.rt.Service.UpdateShareArgs(r.Context(), id, req.Args)
 	writeResult(w, map[string]any{"share": share}, err)
 }
 

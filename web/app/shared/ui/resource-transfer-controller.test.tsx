@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { defaultTranslator } from "~/shared/i18n/context";
+import { parametersFromValues } from "~/shared/parameters/model";
 
 import { useResourceTransferController } from "./resource-transfer-controller";
 
@@ -250,7 +251,7 @@ function subscriptionDefinition() {
     name: "provider",
     type: "remote",
     remote: { url: "https://example.test/sub", timeout_ms: 5000 },
-    processors: [{ type: "rename", stage: "nodes", params: { prefix: "A" } }],
+    processors: [{ type: "rename", stage: "nodes", params: parametersFromValues({ prefix: "A" }) }],
     created_at: "2026-08-01T00:00:00Z",
     updated_at: "2026-08-02T00:00:00Z",
     meta: { description: "Primary" },

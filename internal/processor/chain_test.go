@@ -2,6 +2,7 @@ package processor_test
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"testing"
 
@@ -100,7 +101,7 @@ func TestRunNodesSkipsDisabledProcessorsAndPreservesTheirConfiguration(t *testin
 	})
 	require.NoError(t, err)
 	require.Equal(t, []string{"active"}, out.Nodes[0].Tags)
-	require.Equal(t, `"config"`, string(specs[0].Params["keep"]))
+	require.Equal(t, `"config"`, string(specs[0].Params.Values()["keep"]))
 }
 
 func TestRunNodesEmptyChainPassesThrough(t *testing.T) {
@@ -217,4 +218,21 @@ func TestUnmarshalParamsRejectsUnknown(t *testing.T) {
 	err := processor.UnmarshalParams(spec, &target)
 	require.Error(t, err)
 	require.True(t, domain.IsCode(err, domain.CodeProcessorConfigInvalid))
+}
+
+func TestUnmarshalParamsFiltersDisabledEntriesAndKeepsTypedValues(t *testing.T) {
+	spec := domain.ProcessorSpec{Type: "test", Params: domain.Parameters[jsontext.Value]{
+		{Key: "flag", Value: jsontext.Value(`false`), Enabled: true, Comment: "a false value is still enabled"},
+		{Key: "object", Value: jsontext.Value(`{"list":[1,null,"2"]}`), Enabled: true},
+		{Key: "unknown", Value: jsontext.Value(`"retained"`), Enabled: false, Comment: "not passed to the decoder"},
+	}}
+	var target struct {
+		Flag   *bool          `json:"flag"`
+		Object map[string]any `json:"object"`
+	}
+	require.NoError(t, processor.UnmarshalParams(spec, &target))
+	require.NotNil(t, target.Flag)
+	require.False(t, *target.Flag)
+	require.Equal(t, []any{float64(1), nil, "2"}, target.Object["list"])
+	require.Equal(t, "retained", string(spec.Params[2].Value[1:len(spec.Params[2].Value)-1]))
 }

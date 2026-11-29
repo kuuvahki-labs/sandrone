@@ -5,6 +5,7 @@ import (
 
 	"github.com/google/jsonschema-go/jsonschema"
 
+	"github.com/kuuvahki-labs/sandrone/internal/agentcatalog"
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
 
@@ -107,7 +108,7 @@ func processorSpecSchema() *jsonschema.Schema {
 		"stage":   enumSchema("nodes", "file"),
 		"name":    stringSchema(),
 		"enabled": {Type: "boolean"},
-		"params":  openObjectSchema(),
+		"params":  agentcatalog.ParameterSchema(nil),
 	}, []string{"type"})
 }
 
@@ -129,10 +130,6 @@ func closedObject(properties map[string]*jsonschema.Schema, required []string, o
 		OneOf:                oneOf,
 		AdditionalProperties: falseSchema(),
 	}
-}
-
-func openObjectSchema() *jsonschema.Schema {
-	return &jsonschema.Schema{Type: "object"}
 }
 
 func stringSchema() *jsonschema.Schema {

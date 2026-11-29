@@ -5,6 +5,18 @@ import { settingsZhCN } from "./settings.zh-CN";
 import { shareZhCN } from "./shares.zh-CN";
 
 export const zhCN = {
+  "parameters.editorMode": "{label}编辑方式",
+  "parameters.text": "文本",
+  "parameters.form": "表单",
+  "parameters.invalid": "参数格式无效",
+  "parameters.textHelp": "每行 key=value；# 开头是下一项的备注；! key=value 表示停用。字符串可用 JSON 双引号转义。",
+  "parameters.key": "参数名",
+  "parameters.jsonValueHelp": "数字、布尔、对象和数组按 JSON 解析；字符串可用双引号包裹。",
+  "parameters.value": "值",
+  "parameters.comment": "备注",
+  "parameters.enabled": "启用",
+  "parameters.remove": "删除参数：{key}",
+  "parameters.add": "添加参数",
   ...codeZhCN,
   ...fileZhCN,
   ...processorZhCN,

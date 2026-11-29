@@ -44,17 +44,17 @@ describe("resource list cache", () => {
     await client.getShare("share/id");
     expect(fetcher).toHaveBeenLastCalledWith("/v1/shares/share%2Fid", expect.objectContaining({ method: "GET" }));
     expect(client.cachedResourceList("shares")).toBeDefined();
-    await client.updateShareLinkArgs("share/id", {});
+    await client.updateShareArgs("share/id", []);
     expect(fetcher).toHaveBeenLastCalledWith("/v1/shares/share%2Fid", expect.objectContaining({
       method: "PATCH",
-      body: JSON.stringify({ link_args: {} }),
+      body: JSON.stringify({ args: [] }),
     }));
     expect(client.cachedResourceList("shares")).toBeUndefined();
     await client.listShares();
-    await client.setShareLinkArgEnabled("share/id", "__proto__", false);
+    await client.updateShareArgs("share/id", [{ key: "__proto__", value: "literal", enabled: false, comment: "说明" }]);
     expect(fetcher).toHaveBeenLastCalledWith("/v1/shares/share%2Fid", expect.objectContaining({
       method: "PATCH",
-      body: JSON.stringify({ link_arg_enabled: { ["__proto__"]: false } }),
+      body: JSON.stringify({ args: [{ key: "__proto__", value: "literal", enabled: false, comment: "说明" }] }),
     }));
     expect(client.cachedResourceList("shares")).toBeUndefined();
     await client.listShares();

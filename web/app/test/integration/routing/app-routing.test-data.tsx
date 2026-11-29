@@ -19,6 +19,7 @@ import SubscriptionsRoute from "~/routes/subscriptions";
 import SubscriptionEditRoute from "~/routes/subscriptions.$kind.$name.edit";
 import SubscriptionPreviewRoute from "~/routes/subscriptions.$kind.$name.preview";
 import NewSubscriptionRoute from "~/routes/subscriptions.new";
+import { parametersFromValues } from "~/shared/parameters/model";
 import { resetApiSession } from "~/shared/storage/api-session";
 
 interface IntegrationRouteEntryBase {
@@ -84,7 +85,7 @@ export const remoteSubscriptionDefinition = {
       name: "入口重命名",
       type: "rename",
       stage: "nodes",
-      params: { mode: "prefix", value: "source-" },
+      params: parametersFromValues({ mode: "prefix", value: "source-" }),
     },
   ],
   meta: { description: "daily", owner: "ops" },
@@ -116,7 +117,7 @@ export const fileSpec = {
   name: "default.yaml",
   kind: "static",
   source: { type: "remote", remote: { url: "https://example.com/base.yaml" } },
-  processors: [{ name: "文件脚本", type: "script", stage: "file", params: { source: { type: "file", name: "scripts/file.js" } } }],
+  processors: [{ name: "文件脚本", type: "script", stage: "file", params: parametersFromValues({ source: { type: "file", name: "scripts/file.js" } }) }],
   meta: { description: "main config" },
 };
 

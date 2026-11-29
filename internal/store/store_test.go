@@ -205,11 +205,9 @@ func TestMetaStoreListFilesIncludesProcessorsForUsageInference(t *testing.T) {
 		Name:   "scripted.yaml",
 		Source: domain.FileSource{Type: "inline", Content: ""},
 		Processors: []domain.ProcessorSpec{{
-			Type:  "script",
-			Stage: domain.StageFile,
-			Params: map[string]jsontext.Value{
-				"source": jsontext.Value(`{"type":"inline","content":"function main(input) { return input; }"}`),
-			},
+			Type:   "script",
+			Stage:  domain.StageFile,
+			Params: domain.Parameters[jsontext.Value]{{Key: "source", Value: jsontext.Value(`{"type":"inline","content":"function main(input) { return input; }"}`), Enabled: true}},
 		}},
 	}))
 
@@ -220,7 +218,7 @@ func TestMetaStoreListFilesIncludesProcessorsForUsageInference(t *testing.T) {
 	processor := files[0].Processors[0]
 	require.Equal(t, "script", processor.Type)
 	require.Equal(t, domain.StageFile, processor.Stage)
-	require.JSONEq(t, `{"type":"inline","content":"function main(input) { return input; }"}`, string(processor.Params["source"]))
+	require.JSONEq(t, `{"type":"inline","content":"function main(input) { return input; }"}`, string(processor.Params.Values()["source"]))
 }
 
 func TestMetaStoreListResourceSummariesExposeTimestamps(t *testing.T) {
@@ -330,11 +328,9 @@ func TestMetaStoreWritesJSONWithoutHTMLEscaping(t *testing.T) {
 		Format:  "uri-list",
 		Content: "ss://x?left=1&right=<tag>#a>b",
 		Processors: []domain.ProcessorSpec{{
-			Type:  "script",
-			Stage: domain.StageNodes,
-			Params: map[string]jsontext.Value{
-				"source": jsontext.Value(`{"type":"inline","content":"function main(input) { return input.nodes.filter((node) => node.name > 'a' && node.name < 'z' && node.name !== '&'); }"}`),
-			},
+			Type:   "script",
+			Stage:  domain.StageNodes,
+			Params: domain.Parameters[jsontext.Value]{{Key: "source", Value: jsontext.Value(`{"type":"inline","content":"function main(input) { return input.nodes.filter((node) => node.name > 'a' && node.name < 'z' && node.name !== '&'); }"}`), Enabled: true}},
 		}},
 	}))
 	subscriptionBody, err := fsStore.Read(ctx, "subscriptions/local/plain.json")
@@ -398,4 +394,35 @@ func TestFSStoreReadOnlyWriteError(t *testing.T) {
 
 	err := st.Write(ctx, "x.txt", []byte("x"))
 	require.Error(t, err)
+}
+
+func TestMetaStoreRejectsOldShareArgumentFields(t *testing.T) {
+	ctx := t.Context()
+	raw := store.NewFSStore(afero.NewMemMapFs())
+	meta := store.NewMetaStore(raw)
+	require.NoError(t, raw.Write(ctx, "shares/old.json", []byte(`{"id":"old","target_kind":"file","target_name":"client","link_args":{"profile":"home"}}`)))
+	_, err := meta.GetShare(ctx, "old")
+	require.Error(t, err)
+	_, err = meta.ListShares(ctx)
+	require.Error(t, err)
+	_, err = meta.UpdateShareArgs(ctx, "old", domain.Parameters[string]{}, time.Now())
+	require.Error(t, err)
+}
+
+func TestMetaStorePreservesProcessorParameterDeclarations(t *testing.T) {
+	ctx := t.Context()
+	meta := store.NewMetaStore(store.NewFSStore(afero.NewMemMapFs()))
+	entries := domain.Parameters[jsontext.Value]{{Key: "z", Value: jsontext.Value(`"01"`), Enabled: false, Comment: "paused"}, {Key: "a", Value: jsontext.Value(`{"n":[true,null,2]}`), Enabled: true}}
+	file := domain.FileSpec{Name: "params", Kind: domain.FileKindStatic, Source: domain.FileSource{Type: "inline", Content: "ok"}, Processors: []domain.ProcessorSpec{{Type: "custom", Stage: domain.StageFile, Params: entries}}}
+	require.NoError(t, meta.PutFile(ctx, file))
+	saved, err := meta.GetFile(ctx, "params")
+	require.NoError(t, err)
+	require.Len(t, saved.Processors[0].Params, len(entries))
+	for i, entry := range entries {
+		actual := saved.Processors[0].Params[i]
+		require.Equal(t, entry.Key, actual.Key)
+		require.Equal(t, entry.Enabled, actual.Enabled)
+		require.Equal(t, entry.Comment, actual.Comment)
+		require.JSONEq(t, string(entry.Value), string(actual.Value))
+	}
 }
