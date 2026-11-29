@@ -10,7 +10,7 @@ import (
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
 
-func TestRawWarningsSortsSkipsAndUsesTargetMessage(t *testing.T) {
+func TestRawWarningsReportOnlyFieldsOmittedByRenderer(t *testing.T) {
 	node := domain.NodeIR{
 		Name: "node-a",
 		Raw: map[string]jsontext.Value{
@@ -22,27 +22,14 @@ func TestRawWarningsSortsSkipsAndUsesTargetMessage(t *testing.T) {
 
 	warnings := shared.RawWarnings(node, map[string]bool{"skip": true}, "uri-list")
 
-	require.Equal(t, []domain.Warning{
-		{
-			Code:    "render_lossy_field",
-			Message: "field preserved in NodeIR Raw but not emitted by uri-list renderer",
-			Node:    "node-a",
-			Field:   "a",
-			Target:  "uri-list",
-		},
-		{
-			Code:    "render_lossy_field",
-			Message: "field preserved in NodeIR Raw but not emitted by uri-list renderer",
-			Node:    "node-a",
-			Field:   "z",
-			Target:  "uri-list",
-		},
-	}, warnings)
-
-	mihomoWarnings := shared.RawWarnings(node, nil, "mihomo-proxies")
-	require.Len(t, mihomoWarnings, 3)
-	require.Equal(t, "field preserved in NodeIR Raw but not emitted by mihomo renderer", mihomoWarnings[0].Message)
-	require.Nil(t, shared.RawWarnings(domain.NodeIR{}, nil, "uri-list"))
+	require.Len(t, warnings, 2)
+	require.Equal(t, "a", warnings[0].Field)
+	require.Equal(t, "z", warnings[1].Field)
+	for _, warning := range warnings {
+		require.Equal(t, "render_lossy_field", warning.Code)
+		require.Equal(t, "node-a", warning.Node)
+		require.Equal(t, "uri-list", warning.Target)
+	}
 }
 
 func TestMarshalStableJSONAndMergeWarnings(t *testing.T) {

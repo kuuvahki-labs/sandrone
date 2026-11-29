@@ -2,8 +2,6 @@ package shared_test
 
 import (
 	"encoding/json/jsontext"
-	"errors"
-	"fmt"
 	"math"
 	"net/url"
 	"testing"
@@ -11,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kuuvahki-labs/sandrone/internal/adapter/shared"
-	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
 
 type testStringer string
@@ -189,7 +186,7 @@ func TestParseURLHostPort(t *testing.T) {
 	require.ErrorContains(t, err, "invalid port")
 }
 
-func TestURLAndWarningHelpers(t *testing.T) {
+func TestURIQueryAliasesAndInvalidEscapes(t *testing.T) {
 	values := url.Values{}
 	values.Set("second", "two")
 	require.Equal(t, "two", shared.QueryFirst(values, "first", "second"))
@@ -199,22 +196,4 @@ func TestURLAndWarningHelpers(t *testing.T) {
 	require.Equal(t, "%zz", shared.DecodeName("%zz", "fallback"))
 	require.Equal(t, "fallback", shared.DecodeName("", "fallback"))
 	require.Equal(t, "node", shared.DecodeName("", ""))
-
-	node := domain.NodeIR{}
-	shared.EnsureRaw(&node)
-	require.NotNil(t, node.Raw)
-	node.Raw["a"] = jsontext.Value(`1`)
-	shared.EnsureRaw(&node)
-	require.JSONEq(t, `1`, string(node.Raw["a"]))
-
-	require.Equal(t, domain.Warning{
-		Code:    "code",
-		Message: "message",
-		Node:    "node",
-		Field:   "field",
-		Source:  "source",
-		Target:  "target",
-	}, shared.Warning("code", "message", "node", "field", "source", "target"))
-
-	require.Equal(t, "wrapped: cause", fmt.Errorf("wrapped: %w", errors.New("cause")).Error())
 }

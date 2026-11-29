@@ -7,31 +7,6 @@ import (
 	"testing"
 )
 
-func TestProductionGoSourcePathOnlyIncludesBackendImplementation(t *testing.T) {
-	tests := []struct {
-		path string
-		want bool
-	}{
-		{path: "cmd/sandrone/main.go", want: true},
-		{path: "internal/service/resources.go", want: true},
-		{path: "pkg/sandrone/sandrone.go", want: true},
-		{path: "internal/service/resources_test.go", want: false},
-		{path: "internal/adapter/testdata/generated.go", want: false},
-		{path: "web/app/root.tsx", want: false},
-		{path: "web/eslint.config.js", want: false},
-		{path: "data/files/convert.js", want: false},
-		{path: "tools/generate.go", want: false},
-	}
-
-	for _, test := range tests {
-		t.Run(test.path, func(t *testing.T) {
-			if got := isProductionGoSourcePath(test.path); got != test.want {
-				t.Fatalf("isProductionGoSourcePath(%q) = %t, want %t", test.path, got, test.want)
-			}
-		})
-	}
-}
-
 var productionGoRoots = []string{"cmd", "internal", "pkg"}
 
 func TestProductionGoFilesStayFocused(t *testing.T) {

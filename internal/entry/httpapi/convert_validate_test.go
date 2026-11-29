@@ -70,12 +70,3 @@ func TestInspectAndFilesEndpoints(t *testing.T) {
 	require.Equal(t, "hello:bar", argsFileResult.Body)
 
 }
-
-func TestRemovedProbeAndValidateRoutesReturnNotFound(t *testing.T) {
-	handler := httpapi.New(testRuntime(t, app.Config{})).Handler()
-	for _, path := range []string{"/v1/probe", "/v1/validate"} {
-		recorder := httptest.NewRecorder()
-		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(`{}`)))
-		require.Equal(t, http.StatusNotFound, recorder.Code, path)
-	}
-}

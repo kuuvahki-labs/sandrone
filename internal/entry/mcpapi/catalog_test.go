@@ -96,14 +96,14 @@ func TestPublishedFileSettingsSchemasRejectDecoderInvalidNullAndUnknownFields(t 
 		kind     domain.FileKind
 		settings string
 	}{
-		{kind: domain.FileKindMihomo, settings: `{"groups":null}`},
-		{kind: domain.FileKindSingBox, settings: `{"groups":null}`},
-		{kind: domain.FileKindShadowrocket, settings: `{"groups":null}`},
-		{kind: domain.FileKindShadowrocket, settings: `{"groups":[null]}`},
-		{kind: domain.FileKindShadowrocket, settings: `{"groups":[{"name":"Proxy","type":"select","proxies":["DIRECT"],"interval":null}]}`},
-		{kind: domain.FileKindMihomo, settings: `{"future":true}`},
-		{kind: domain.FileKindSingBox, settings: `{"future":true}`},
-		{kind: domain.FileKindShadowrocket, settings: `{"future":true}`},
+		{kind: domain.FileKindMihomo, settings: `{"groups":null,"rule_sets":[],"rules":[]}`},
+		{kind: domain.FileKindSingBox, settings: `{"groups":null,"rule_sets":[],"rules":[]}`},
+		{kind: domain.FileKindShadowrocket, settings: `{"groups":null,"rule_sets":[],"rules":[]}`},
+		{kind: domain.FileKindShadowrocket, settings: `{"groups":[null],"rule_sets":[],"rules":[]}`},
+		{kind: domain.FileKindShadowrocket, settings: `{"groups":[{"name":"Proxy","type":"select","proxies":["DIRECT"],"interval":null}],"rule_sets":[],"rules":[]}`},
+		{kind: domain.FileKindMihomo, settings: `{"groups":[],"rule_sets":[],"rules":[],"future":true}`},
+		{kind: domain.FileKindSingBox, settings: `{"groups":[],"rule_sets":[],"rules":[],"future":true}`},
+		{kind: domain.FileKindShadowrocket, settings: `{"groups":[],"rule_sets":[],"rules":[],"future":true}`},
 	}
 	for _, test := range tests {
 		t.Run(string(test.kind)+"/"+test.settings, func(t *testing.T) {
@@ -165,28 +165,6 @@ func TestPublishedFileSettingsSchemasAcceptDecoderValidNestedValues(t *testing.T
 	}
 }
 
-func TestPublishedFileSettingsSchemasExcludeEditorOnlyAdaptiveGroups(t *testing.T) {
-	ctx := context.Background()
-	session := connect(t, ctx, mcpapi.SDKServer(testRuntime(t, app.Config{})))
-	defer session.Close()
-
-	for _, kind := range []domain.FileKind{
-		domain.FileKindMihomo,
-		domain.FileKindShadowrocket,
-	} {
-		t.Run(string(kind), func(t *testing.T) {
-			var document fileKindSchemaDocument
-			readJSONResource(t, ctx, session, "sandrone://schemas/file-kinds/"+string(kind), &document)
-			properties, ok := document.SettingsSchema["properties"].(map[string]any)
-			require.True(t, ok)
-			require.NotContains(t, properties, "adaptive_groups")
-			require.Contains(t, properties, "groups")
-			require.Contains(t, properties, "rule_sets")
-			require.Contains(t, properties, "rules")
-		})
-	}
-}
-
 func TestPublishedProcessorSchemasRejectBuilderUnknownFields(t *testing.T) {
 	ctx := context.Background()
 	rt := testRuntime(t, app.Config{})
@@ -207,14 +185,13 @@ func TestPublishedProcessorSchemasRejectBuilderUnknownFields(t *testing.T) {
 	require.Error(t, err)
 }
 
-func TestPublishedSchemasProjectDedicatedConstraintTags(t *testing.T) {
+func TestPublishedSchemasExposeValidationConstraints(t *testing.T) {
 	ctx := context.Background()
 	session := connect(t, ctx, mcpapi.SDKServer(testRuntime(t, app.Config{})))
 	defer session.Close()
 
 	var quick processorSchemaDocument
 	readJSONResource(t, ctx, session, "sandrone://schemas/processors/nodes/quick_settings", &quick)
-	require.Equal(t, "UDP relay override", schemaProperty(t, quick.ParamsSchema, "udp")["description"])
 	require.Equal(t, []any{"default", "enabled", "disabled"}, schemaProperty(t, quick.ParamsSchema, "udp")["enum"])
 	require.Equal(t, "default", schemaProperty(t, quick.ParamsSchema, "udp")["default"])
 

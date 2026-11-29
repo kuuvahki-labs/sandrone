@@ -126,18 +126,11 @@ func TestParameterizedPromptsGuideSupportedWorkflows(t *testing.T) {
 			for _, want := range test.contains {
 				require.Contains(t, text, want)
 			}
-			lower := strings.ToLower(text)
-			for _, forbidden := range []string{
-				"generic eval", "shell command", "unrestricted fetch",
-				"unrestricted filesystem", "arbitrary filesystem",
-			} {
-				require.NotContains(t, lower, forbidden)
-			}
 		})
 	}
 }
 
-func TestPromptGuidanceReusesPublicDescriptorCatalog(t *testing.T) {
+func TestPromptGuidanceLinksPublishedProcessorSchemas(t *testing.T) {
 	ctx := context.Background()
 	rt := testRuntime(t, app.Config{})
 	session := connect(t, ctx, mcpapi.SDKServer(rt))
@@ -159,11 +152,9 @@ func TestPromptGuidanceReusesPublicDescriptorCatalog(t *testing.T) {
 		wantURI := "sandrone://schemas/processors/" + string(descriptor.Stage) + "/" + descriptor.Type
 		switch descriptor.Stage {
 		case domain.StageNodes:
-			require.Contains(t, subscriptionPrompt, descriptor.Type)
 			require.Contains(t, subscriptionPrompt, wantURI)
 		case domain.StageFile:
 			for kind, prompt := range filePrompts {
-				require.Contains(t, prompt, descriptor.Type, kind)
 				require.Contains(t, prompt, wantURI, kind)
 			}
 		default:

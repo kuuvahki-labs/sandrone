@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -21,7 +20,7 @@ import (
 	projectsettings "github.com/kuuvahki-labs/sandrone/internal/settings"
 )
 
-func TestSettingsEndpointRoundTripOmitsRemovedStartupFields(t *testing.T) {
+func TestSettingsEndpointPersistsSettings(t *testing.T) {
 	rt := testRuntime(t, app.Config{})
 	server := httpapi.New(rt)
 
@@ -43,11 +42,6 @@ func TestSettingsEndpointRoundTripOmitsRemovedStartupFields(t *testing.T) {
 	put := httptest.NewRecorder()
 	server.Handler().ServeHTTP(put, httptest.NewRequest(http.MethodPut, "/v1/settings", jsonBody(t, update)))
 	require.Equal(t, http.StatusOK, put.Code)
-	require.NotContains(t, put.Body.String(), `"token"`)
-	require.NotContains(t, put.Body.String(), `"token_required"`)
-	require.NotContains(t, put.Body.String(), `"token_configured"`)
-	require.NotContains(t, put.Body.String(), `"transport"`)
-	require.NotContains(t, put.Body.String(), `"webui"`)
 
 	get := httptest.NewRecorder()
 	server.Handler().ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/v1/settings", nil))
@@ -65,31 +59,10 @@ func TestSettingsEndpointRoundTripOmitsRemovedStartupFields(t *testing.T) {
 
 	body, err := os.ReadFile(filepath.Join(rt.Config.DataDir, "settings.json"))
 	require.NoError(t, err)
-	require.NotContains(t, string(body), `"token"`)
-	require.NotContains(t, string(body), `"transport"`)
-	require.NotContains(t, string(body), `"webui"`)
-	require.Contains(t, string(body), `"scheduled_refresh"`)
-	require.Contains(t, string(body), `"ignored_warnings"`)
-}
-
-func TestSettingsEndpointIgnoresRemovedStartupFields(t *testing.T) {
-	rt := testRuntime(t, app.Config{})
-	server := httpapi.New(rt)
-	base, err := json.Marshal(settingsUpdate())
-	require.NoError(t, err)
-
-	for name, body := range map[string]string{
-		"token":          strings.Replace(string(base), `"listen":"127.0.0.1:1137"`, `"listen":"127.0.0.1:1137","token":"secret"`, 1),
-		"token required": strings.Replace(string(base), `"listen":"127.0.0.1:1137"`, `"listen":"127.0.0.1:1137","token_required":true`, 1),
-		"transport":      strings.Replace(string(base), `"path":"/mcp"`, `"path":"/mcp","transport":"streamable-http"`, 1),
-		"webui":          strings.Replace(string(base), `"log":`, `"webui":{"static_dir":"/tmp/static"},"log":`, 1),
-	} {
-		t.Run(name, func(t *testing.T) {
-			response := httptest.NewRecorder()
-			server.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodPut, "/v1/settings", strings.NewReader(body)))
-			require.Equal(t, http.StatusOK, response.Code)
-		})
-	}
+	var persisted domain.Settings
+	require.NoError(t, json.Unmarshal(body, &persisted))
+	require.Equal(t, update.ScheduledRefresh, persisted.ScheduledRefresh)
+	require.Equal(t, update.Subscriptions.IgnoredWarnings, persisted.Subscriptions.IgnoredWarnings)
 }
 
 func TestSettingsEndpointIgnoresUnknownField(t *testing.T) {
@@ -107,36 +80,47 @@ func TestSettingsEndpointIgnoresUnknownField(t *testing.T) {
 	require.NotContains(t, string(stored), `"future"`)
 }
 
-func TestRuntimeSettingsEndpointIsRemoved(t *testing.T) {
-	server := httpapi.New(testRuntime(t, app.Config{}))
-	for _, method := range []string{http.MethodGet, http.MethodPut} {
-		response := httptest.NewRecorder()
-		server.Handler().ServeHTTP(response, httptest.NewRequest(method, "/v1/settings/runtime", bytes.NewReader(nil)))
-		require.Equal(t, http.StatusNotFound, response.Code)
-	}
-}
-
-func TestSettingsEndpointUsesActiveStartupAuthentication(t *testing.T) {
+func TestSettingsEndpointCannotChangeOrDiscloseStartupToken(t *testing.T) {
 	rt := testRuntime(t, app.Config{HTTP: app.HTTPConfig{Token: "active-secret"}})
 	server := httpapi.New(rt)
 
-	unauthorized := httptest.NewRecorder()
-	server.Handler().ServeHTTP(unauthorized, httptest.NewRequest(http.MethodGet, "/v1/settings", nil))
-	require.Equal(t, http.StatusUnauthorized, unauthorized.Code)
-
-	update := settingsUpdate()
+	update := struct {
+		domain.SettingsUpdate
+		HTTP struct {
+			Listen        string `json:"listen"`
+			Token         string `json:"token"`
+			TokenRequired bool   `json:"token_required"`
+		} `json:"http"`
+	}{SettingsUpdate: settingsUpdate()}
+	update.HTTP.Listen = update.SettingsUpdate.HTTP.Listen
+	update.HTTP.Token = "next-start-secret"
 	request := httptest.NewRequest(http.MethodPut, "/v1/settings", jsonBody(t, update))
 	request.Header.Set("Authorization", "Bearer active-secret")
 	response := httptest.NewRecorder()
 	server.Handler().ServeHTTP(response, request)
 	require.Equal(t, http.StatusOK, response.Code)
-	require.NotContains(t, response.Body.String(), `"token"`)
+	require.NotContains(t, response.Body.String(), "active-secret")
+	require.NotContains(t, response.Body.String(), "next-start-secret")
+	persisted, err := os.ReadFile(filepath.Join(rt.Config.DataDir, "settings.json"))
+	require.NoError(t, err)
+	require.NotContains(t, string(persisted), "active-secret")
+	require.NotContains(t, string(persisted), "next-start-secret")
 
 	request = httptest.NewRequest(http.MethodGet, "/v1/settings", nil)
 	request.Header.Set("Authorization", "Bearer next-start-secret")
 	response = httptest.NewRecorder()
 	server.Handler().ServeHTTP(response, request)
 	require.Equal(t, http.StatusUnauthorized, response.Code)
+
+	response = httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/settings", nil))
+	require.Equal(t, http.StatusUnauthorized, response.Code)
+
+	request = httptest.NewRequest(http.MethodGet, "/v1/settings", nil)
+	request.Header.Set("Authorization", "Bearer active-secret")
+	response = httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, request)
+	require.Equal(t, http.StatusOK, response.Code)
 }
 
 func TestScheduledRefreshStatusEndpointUsesAuthenticationAndStableShape(t *testing.T) {

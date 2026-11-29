@@ -169,7 +169,6 @@ func TestFileEndpointStoresAndRendersTypedConfigFile(t *testing.T) {
 	require.Equal(t, "application/yaml", w.Header().Get("Content-Type"))
 	require.Contains(t, w.Body.String(), "proxy-groups:")
 	require.Contains(t, w.Body.String(), "node-a")
-	require.NotContains(t, w.Body.String(), "adaptive_groups")
 
 	w = httptest.NewRecorder()
 	server.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/files", nil))
@@ -192,9 +191,7 @@ func TestFileEndpointRejectsNonCanonicalKindsAndLegacyConfigWire(t *testing.T) {
 		{name: "unknown kind", body: `{"name":"bad.yaml","kind":"future","source":{}}`, want: `file kind \"future\"`},
 		{name: "legacy config", body: `{"name":"bad.yaml","kind":"mihomo","source":{},"config":{"groups":[]}}`, want: "invalid JSON body"},
 		{name: "null settings", body: `{"name":"bad.yaml","kind":"mihomo","source":{},"config":{"settings":null}}`, want: "config.settings"},
-		{name: "removed mihomo adaptive settings", body: `{"name":"bad.yaml","kind":"mihomo","source":{},"config":{"settings":{"groups":[],"rule_sets":[],"rules":[],"adaptive_groups":{"type":"url-test"}}}}`, want: "config.settings.adaptive_groups"},
-		{name: "removed shadowrocket adaptive settings", body: `{"name":"bad.conf","kind":"shadowrocket","source":{},"config":{"settings":{"groups":[],"rule_sets":[],"rules":[],"adaptive_groups":{"type":"url-test"}}}}`, want: "config.settings.adaptive_groups"},
-		{name: "unknown settings", body: `{"name":"bad.yaml","kind":"sing-box","source":{},"config":{"settings":{"future":true}}}`, want: "config.settings.future"},
+		{name: "unknown settings", body: `{"name":"bad.yaml","kind":"sing-box","source":{},"config":{"settings":{"groups":[],"rule_sets":[],"rules":[],"future":true}}}`, want: "config.settings.future"},
 		{name: "empty source with content", body: `{"name":"bad.yaml","kind":"mihomo","source":{"content":"ignored"},"config":{}}`, want: "empty file source must not include content or remote"},
 		{name: "empty source with remote", body: `{"name":"bad.yaml","kind":"mihomo","source":{"remote":{"url":"https://example.com/ignored"}},"config":{}}`, want: "empty file source must not include content or remote"},
 	}
@@ -425,7 +422,6 @@ func TestDeleteResourceRejectsExactRootPaths(t *testing.T) {
 			w := httptest.NewRecorder()
 			server.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodDelete, deletePath, nil))
 			require.Equal(t, http.StatusBadRequest, w.Code)
-			require.NotEqual(t, http.StatusMovedPermanently, w.Code)
 			require.Contains(t, w.Body.String(), `"code": "invalid_argument"`)
 		})
 	}

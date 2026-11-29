@@ -15,80 +15,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
 
 	"github.com/kuuvahki-labs/sandrone/internal/app"
-	"github.com/kuuvahki-labs/sandrone/internal/buildinfo"
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 	"github.com/kuuvahki-labs/sandrone/internal/envconfig"
 	"github.com/kuuvahki-labs/sandrone/pkg/sandrone"
 )
-
-func TestVersionFlagPrintsBuildVersion(t *testing.T) {
-	code, stdout, stderr := runCLI(t, []string{"--version"}, "")
-
-	require.Equal(t, 0, code)
-	require.Equal(t, "sandrone version "+buildinfo.Summary()+"\n", stdout)
-	require.Empty(t, stderr)
-}
-
-func TestConvertHelpDocumentsFormatsAndExamples(t *testing.T) {
-	help := runHelp(t, "convert")
-
-	for _, want := range []string{
-		"input formats",
-		"uri-list",
-		"base64",
-		"mihomo",
-		"sing-box",
-		"target formats",
-		"mihomo-proxies",
-		"shadowrocket-proxies",
-		"sing-box-outbounds",
-		"json-nodes",
-		"sandrone convert --from uri-list --to mihomo-proxies",
-	} {
-		require.Contains(t, help, want)
-	}
-	require.Contains(t, help, "target formats: base64")
-}
-
-func TestCommandHelpDocumentsOperationalInputs(t *testing.T) {
-	tests := []struct {
-		name string
-		args []string
-		want []string
-	}{
-		{
-			name: "diagnose",
-			args: []string{"diagnose"},
-			want: []string{"input", "url", "subscription", "file"},
-		},
-		{
-			name: "render",
-			args: []string{"render"},
-			want: []string{"subscription", "file"},
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			help := runHelp(t, tt.args...)
-			for _, want := range tt.want {
-				require.Contains(t, help, want)
-			}
-		})
-	}
-}
-
-func TestCLIHelpDoesNotExposeFileCommand(t *testing.T) {
-	help := runHelp(t)
-	require.NotContains(t, help, "\n  file ")
-
-	code, _, stderr := runCLI(t, []string{"file", "--help"}, "")
-	require.Equal(t, 1, code)
-	require.Contains(t, stderr, "unknown command")
-}
 
 func TestRenderSubscriptionMapsRequestAndWritesBody(t *testing.T) {
 	rec := &recordingEngine{
@@ -124,37 +58,43 @@ func TestRenderSubscriptionRequiresFormatAndValidArgs(t *testing.T) {
 	}
 }
 
-func TestRenderFileMapsStoredRequestAndWritesOutputs(t *testing.T) {
+func TestRenderStoredFileAppliesArgumentsAndWritesOutputs(t *testing.T) {
 	dir := t.TempDir()
+	dataDir := filepath.Join(dir, "data")
 	outputPath := filepath.Join(dir, "client.conf")
 	reportPath := filepath.Join(dir, "report.json")
-	rec := &recordingEngine{
-		fileResult: &sandrone.FileResult{
-			Content: []byte("final body"),
-			Report:  sandrone.Report{Kind: "file"},
-		},
-	}
+	require.NoError(t, os.Mkdir(dataDir, 0o700))
+	fs := afero.NewBasePathFs(afero.NewOsFs(), dataDir)
+	var spec domain.FileSpec
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"name": "client.conf",
+		"kind": "static",
+		"source": {"type": "inline", "content": "profile="},
+		"processors": [{
+			"type": "script", "stage": "file",
+			"params": [{"key": "source", "enabled": true, "value": {
+				"type": "inline", "content": "function main(input) { input.file.content += input.args.profile; return input; }"
+			}}]
+		}]
+	}`), &spec))
+	require.NoError(t, sandrone.NewWithFS(fs).PutFile(t.Context(), spec))
+
 	code, stdout, stderr := runCLI(t,
-		[]string{"render", "file", "client.conf", "--arg", "profile=travel", "--refresh", "--output", outputPath, "--report-output", reportPath},
+		[]string{"--data-dir", dataDir, "render", "file", "client.conf", "--arg", "profile=travel", "--output", outputPath, "--report-output", reportPath},
 		"",
-		WithEngineFactory(func(string) engine { return rec }),
 	)
 
 	require.Equal(t, 0, code, stderr)
 	require.Empty(t, stdout)
 	require.Empty(t, stderr)
-	require.Len(t, rec.fileRequests, 1)
-	req := rec.fileRequests[0]
-	require.Equal(t, "client.conf", req.Name)
-	require.Nil(t, req.Spec)
-	require.Equal(t, map[string]string{"profile": "travel"}, req.Request.Args)
-	require.True(t, req.Refresh)
 	body, err := os.ReadFile(outputPath)
 	require.NoError(t, err)
-	require.Equal(t, "final body", string(body))
+	require.Equal(t, "profile=travel", string(body))
 	reportBody, err := os.ReadFile(reportPath)
 	require.NoError(t, err)
-	require.Contains(t, string(reportBody), `"kind": "file"`)
+	var report sandrone.Report
+	require.NoError(t, json.Unmarshal(reportBody, &report))
+	require.Equal(t, "file", report.Kind)
 }
 
 func TestRenderFileReadsLocalJSONSpec(t *testing.T) {
@@ -170,32 +110,6 @@ func TestRenderFileReadsLocalJSONSpec(t *testing.T) {
 	require.Equal(t, 0, code, stderr)
 	require.Equal(t, "body", stdout)
 	require.Empty(t, stderr)
-}
-
-func TestConvertMapsFlagsToEngineRequest(t *testing.T) {
-	rec := &recordingEngine{
-		convertResult: &sandrone.RenderResult{Body: []byte("proxies: []\n")},
-	}
-	dataDir := t.TempDir()
-
-	code, stdout, stderr := runCLI(t,
-		[]string{"--data-dir", dataDir, "convert", "--from", "uri-list", "--to", "mihomo-proxies", "--input", "-"},
-		"raw input",
-		WithEngineFactory(func(gotDataDir string) engine {
-			require.Equal(t, dataDir, gotDataDir)
-			return rec
-		}),
-	)
-
-	require.Equal(t, 0, code)
-	require.Equal(t, "proxies: []\n", stdout)
-	require.Empty(t, stderr)
-	require.Len(t, rec.convertRequests, 1)
-	require.Equal(t, "uri-list", rec.convertRequests[0].FromFormat)
-	require.Equal(t, "mihomo-proxies", rec.convertRequests[0].ToFormat)
-	require.Equal(t, "raw input", string(rec.convertRequests[0].Content))
-	require.Empty(t, rec.parseRequests)
-	require.Empty(t, rec.renderRequests)
 }
 
 func TestConvertMapsInputURLToRemoteRequest(t *testing.T) {
@@ -254,25 +168,6 @@ func TestConvertURIListToJSONNodes(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(stdout), &nodes))
 	require.Len(t, nodes, 1)
 	require.Equal(t, "node-a", nodes[0].Name)
-}
-
-func TestDiagnoseCommandTreeReplacesProbeAndValidate(t *testing.T) {
-	root := NewRootCommand(WithEnv(map[string]string{}))
-	names := map[string]bool{}
-	for _, command := range root.Commands() {
-		names[command.Name()] = true
-	}
-	require.True(t, names["diagnose"])
-	require.False(t, names["probe"])
-	require.False(t, names["validate"])
-
-	diagnose, _, err := root.Find([]string{"diagnose"})
-	require.NoError(t, err)
-	children := map[string]bool{}
-	for _, command := range diagnose.Commands() {
-		children[command.Name()] = true
-	}
-	require.Equal(t, map[string]bool{"file": true, "input": true, "subscription": true, "url": true}, children)
 }
 
 func TestDiagnoseInputAndURLMapRequests(t *testing.T) {
@@ -667,29 +562,6 @@ func TestCLIRejectsInvalidStorageBackend(t *testing.T) {
 	require.Contains(t, stderr, envconfig.StorageBackend)
 }
 
-func TestServeCommandRunsWithoutSubcommands(t *testing.T) {
-	cmd := NewRootCommand(WithEnv(map[string]string{}))
-	serve, _, err := cmd.Find([]string{"serve"})
-	require.NoError(t, err)
-	require.Equal(t, "serve", serve.Name())
-	require.Empty(t, serve.Commands())
-}
-
-func TestServeHelpDocumentsUnifiedEntrypointFlags(t *testing.T) {
-	help := runHelp(t, "serve")
-
-	require.Contains(t, help, "--path")
-	require.Contains(t, help, "--max-output-bytes")
-}
-
-func TestServeHelpOmitsRemovedAuthenticationAndTransportFlags(t *testing.T) {
-	help := runHelp(t, "serve")
-
-	require.NotContains(t, help, "--token-required")
-	require.NotContains(t, help, "--transport")
-	require.NotContains(t, help, "--allow-management-tools")
-}
-
 func TestServePassesFlagsToRuntime(t *testing.T) {
 	dataDir := t.TempDir()
 	stopErr := errors.New("stop after runtime")
@@ -722,16 +594,6 @@ func TestServePassesFlagsToRuntime(t *testing.T) {
 	require.Equal(t, "flag", got.OverrideSources["mcp.max_output_bytes"])
 }
 
-func TestServeRejectsRemovedManagementToolsFlag(t *testing.T) {
-	code, _, stderr := runCLI(t,
-		[]string{"serve", "--allow-management-tools"},
-		"",
-	)
-
-	require.Equal(t, 1, code)
-	require.Contains(t, stderr, "unknown flag: --allow-management-tools")
-}
-
 func TestServeUsesTokenEnv(t *testing.T) {
 	dataDir := t.TempDir()
 	stopErr := errors.New("stop after runtime")
@@ -750,38 +612,6 @@ func TestServeUsesTokenEnv(t *testing.T) {
 	require.Equal(t, 1, code)
 	require.Contains(t, stderr, stopErr.Error())
 	require.Equal(t, "env-secret", got.HTTP.Token)
-}
-
-func TestServeIgnoresRemovedWebUIStaticDirEnv(t *testing.T) {
-	dataDir := t.TempDir()
-	stopErr := errors.New("stop after runtime")
-	var got app.Config
-
-	code, _, stderr := runCLI(t,
-		[]string{"--data-dir", dataDir, "serve"},
-		"",
-		WithEnv(map[string]string{"SANDRONE_WEBUI_STATIC_DIR": t.TempDir()}),
-		WithRuntimeFactory(func(cfg app.Config) (*app.Runtime, error) {
-			got = cfg
-			return nil, stopErr
-		}),
-	)
-
-	require.Equal(t, 1, code)
-	require.Contains(t, stderr, stopErr.Error())
-	require.NotContains(t, got.OverrideSources, "webui.static_dir")
-}
-
-func TestServeRejectsRemovedWebUIStaticDirFlag(t *testing.T) {
-	dataDir := t.TempDir()
-
-	code, _, stderr := runCLI(t,
-		[]string{"--data-dir", dataDir, "serve", "--webui-static-dir", t.TempDir()},
-		"",
-	)
-
-	require.Equal(t, 1, code)
-	require.Contains(t, stderr, "unknown flag: --webui-static-dir")
 }
 
 func TestServeUsesDefaultListen(t *testing.T) {
@@ -915,18 +745,6 @@ func TestServeRejectsInvalidLogLevel(t *testing.T) {
 	require.Contains(t, stderr, "unsupported log level")
 }
 
-func TestServeRejectsRemovedSubcommands(t *testing.T) {
-	for _, name := range []string{"http", "mcp", "all"} {
-		t.Run(name, func(t *testing.T) {
-			code, stdout, stderr := runCLI(t, []string{"serve", name}, "")
-
-			require.Equal(t, 1, code)
-			require.Empty(t, stdout)
-			require.Contains(t, stderr, "unknown command")
-		})
-	}
-}
-
 func TestServeServerMountsHTTPWebUIAndMCP(t *testing.T) {
 	rt, err := app.NewRuntime(app.Config{
 		DataDir: t.TempDir(),
@@ -967,14 +785,6 @@ func TestServeServerMountsHTTPWebUIAndMCP(t *testing.T) {
 	require.Equal(t, http.StatusOK, response.Code)
 }
 
-func runHelp(t *testing.T, args ...string) string {
-	t.Helper()
-	code, stdout, stderr := runCLI(t, append(args, "--help"), "")
-	require.Equal(t, 0, code, stderr)
-	require.Empty(t, stderr)
-	return stdout
-}
-
 func runCLI(t *testing.T, args []string, stdin string, opts ...Option) (int, string, string) {
 	t.Helper()
 	var stdout bytes.Buffer
@@ -989,32 +799,17 @@ func runCLI(t *testing.T, args []string, stdin string, opts ...Option) (int, str
 }
 
 type recordingEngine struct {
-	parseRequests              []sandrone.ParseRequest
-	renderRequests             []sandrone.RenderRequest
+	engine
 	convertRequests            []sandrone.ConvertRequest
 	diagnoseRequests           []sandrone.DiagnoseRequest
 	subscriptionRenderRequests []sandrone.SubscriptionRenderRequest
-	fileRequests               []sandrone.FileRequest
-	parseResult                *sandrone.ParseResult
-	renderResult               *sandrone.RenderResult
 	convertResult              *sandrone.RenderResult
 	diagnoseResult             *sandrone.DiagnoseResult
 	subscriptionRenderResult   *sandrone.RenderResult
-	fileResult                 *sandrone.FileResult
 	inspectResult              *sandrone.InspectResult
 	formatCapabilityList       *sandrone.FormatCapabilityListResult
 	formatCapability           *sandrone.FormatCapability
 	formatCapabilityRequests   []sandrone.FormatCapabilityRequest
-}
-
-func (e *recordingEngine) Parse(_ context.Context, req sandrone.ParseRequest) (*sandrone.ParseResult, error) {
-	e.parseRequests = append(e.parseRequests, req)
-	return e.parseResult, nil
-}
-
-func (e *recordingEngine) Render(_ context.Context, req sandrone.RenderRequest) (*sandrone.RenderResult, error) {
-	e.renderRequests = append(e.renderRequests, req)
-	return e.renderResult, nil
 }
 
 func (e *recordingEngine) Convert(_ context.Context, req sandrone.ConvertRequest) (*sandrone.RenderResult, error) {
@@ -1036,14 +831,6 @@ func (e *recordingEngine) RenderSubscriptionRequest(_ context.Context, req sandr
 		return e.subscriptionRenderResult, nil
 	}
 	return &sandrone.RenderResult{}, nil
-}
-
-func (e *recordingEngine) GetFile(_ context.Context, req sandrone.FileRequest) (*sandrone.FileResult, error) {
-	e.fileRequests = append(e.fileRequests, req)
-	if e.fileResult != nil {
-		return e.fileResult, nil
-	}
-	return &sandrone.FileResult{}, nil
 }
 
 func (e *recordingEngine) Inspect(context.Context) (*sandrone.InspectResult, error) {

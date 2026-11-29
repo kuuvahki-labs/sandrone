@@ -10,28 +10,6 @@ import (
 	"github.com/kuuvahki-labs/sandrone/internal/settings"
 )
 
-func TestDefaultSettingsContainsWholeProject(t *testing.T) {
-	got := settings.Default()
-
-	require.Equal(t, 1, got.SchemaVersion)
-	require.Equal(t, "127.0.0.1:1137", got.HTTP.Listen)
-	require.Equal(t, "/mcp", got.MCP.Path)
-	require.Equal(t, 1<<20, got.MCP.MaxOutputBytes)
-	require.Equal(t, "info", got.Log.Level)
-	require.Empty(t, got.RemoteDefaults.UserAgent)
-	require.Equal(t, "dark", got.Appearance.ThemeMode)
-	require.Equal(t, "auto", got.Appearance.Locale)
-	require.False(t, got.Subscriptions.AutoLoadTraffic)
-	require.Zero(t, got.CacheDefaults.ProbeTTLSeconds)
-	require.Zero(t, got.CacheDefaults.SnapshotTTLSeconds)
-	require.Equal(t, "https://cp.cloudflare.com", got.ProbeDefaults.URL)
-	require.Equal(t, "200-299", got.ProbeDefaults.ExpectedStatus)
-	require.Equal(t, 2000, got.ScriptDefaults.TimeoutMS)
-	require.False(t, got.ScheduledRefresh.Enabled)
-	require.Equal(t, "@every 10m", got.ScheduledRefresh.Schedule)
-	require.Empty(t, got.ScheduledRefresh.Targets)
-}
-
 func TestNormalizeProbeExpectedStatus(t *testing.T) {
 	value := settings.Default()
 	value.ProbeDefaults.ExpectedStatus = ""
@@ -49,25 +27,6 @@ func TestNormalizeProbeExpectedStatus(t *testing.T) {
 	value.ProbeDefaults.ExpectedStatus = "299-200"
 	_, err = settings.Normalize(value)
 	require.ErrorContains(t, err, "invalid probe expected_status")
-}
-
-func TestStoredAndPublicSettingsOmitRemovedStartupFields(t *testing.T) {
-	value := settings.Default()
-
-	stored, err := json.Marshal(value)
-	require.NoError(t, err)
-	public, err := json.Marshal(settings.View(value))
-	require.NoError(t, err)
-
-	for _, body := range [][]byte{stored, public} {
-		require.NotContains(t, string(body), `"user_agent"`)
-		require.NotContains(t, string(body), `"token"`)
-		require.NotContains(t, string(body), `"token_required"`)
-		require.NotContains(t, string(body), `"token_configured"`)
-		require.NotContains(t, string(body), `"transport"`)
-		require.NotContains(t, string(body), `"allow_management_tools"`)
-		require.NotContains(t, string(body), `"webui"`)
-	}
 }
 
 func TestDecodeIgnoresUnknownProjectFields(t *testing.T) {

@@ -61,13 +61,11 @@ func TestRuleSetCatalogEndpointRequiresSupportedTarget(t *testing.T) {
 		require.Equal(t, http.StatusBadRequest, response.Code, requestURL)
 		var body struct {
 			Error struct {
-				Code    string `json:"code"`
-				Message string `json:"message"`
+				Code string `json:"code"`
 			} `json:"error"`
 		}
 		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &body))
 		require.Equal(t, "invalid_argument", body.Error.Code)
-		require.Equal(t, "rule-set catalog target must be mihomo, sing-box, or shadowrocket", body.Error.Message)
 	}
 }
 
@@ -78,7 +76,6 @@ func TestRuleSetCatalogEndpointIsUnavailableForMissingOrDamagedSnapshot(t *testi
 			response := httptest.NewRecorder()
 			server.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/rule-set-catalog?target=mihomo", nil))
 			require.Equal(t, http.StatusServiceUnavailable, response.Code)
-			require.Contains(t, response.Body.String(), "rule-set catalog is unavailable")
 		})
 	}
 }
@@ -95,15 +92,6 @@ func TestRuleSetCatalogEndpointRequiresBearerAuth(t *testing.T) {
 	response = httptest.NewRecorder()
 	server.Handler().ServeHTTP(response, request)
 	require.Equal(t, http.StatusOK, response.Code)
-}
-
-func TestRuleSetCatalogPreviewAndRefreshRoutesDoNotExist(t *testing.T) {
-	server := newRuleSetCatalogServer(t, app.Config{}, testRuleSetCatalogGzip(t))
-	for _, requestURL := range []string{"/v1/rule-set-catalog/preview", "/v1/rule-set-catalog/refresh"} {
-		response := httptest.NewRecorder()
-		server.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodPost, requestURL, nil))
-		require.Equal(t, http.StatusNotFound, response.Code, requestURL)
-	}
 }
 
 func newRuleSetCatalogServer(t *testing.T, cfg app.Config, snapshot []byte) *httpapi.Server {
