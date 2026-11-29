@@ -10,6 +10,7 @@
 ## 完成任务
 
 - [渲染客户端配置](how-to/render-client-config.md)：生成 Mihomo、sing-box 或 Shadowrocket 文件。
+- [复用处理链与检查节点预览](how-to/reuse-processor-chain.md)：复制和导入处理器，查看被移除的节点。
 - [按域名后缀使用直连 DoH](how-to/domain-suffix-doh.md)：为指定域名配置解析路径。
 - [编写 processor 脚本](how-to/write-processor-script.md)：挂载并验证 nodes-stage 或 file-stage 脚本。
 - [排查 Mihomo fake-IP](how-to/troubleshoot-mihomo-fake-ip.md)：按症状定位并验证最小修复。

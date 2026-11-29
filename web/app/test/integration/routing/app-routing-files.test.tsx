@@ -65,6 +65,22 @@ describe("React Router app file workflows", () => {
     expect(router.state.location.pathname).toBe("/files/remote.yaml/edit");
   });
 
+  it.each([
+    ["本地文件", "local", ""],
+    ["mihomo 配置", "mihomo", "mihomo.yaml"],
+    ["sing-box 配置", "sing-box", "sing-box.json"],
+    ["Shadowrocket 配置", "shadowrocket", "shadowrocket.conf"],
+  ])("opens the creation form for %s from the file list", async (label, source, name) => {
+    const user = userEvent.setup();
+    const { router } = renderApp("/files");
+
+    await user.click(await screen.findByRole("button", { name: "新建文件" }));
+    await user.click(await screen.findByRole("menuitem", { name: label }));
+
+    expect(await screen.findByRole("textbox", { name: "名称" })).toHaveValue(name);
+    expect(router.state.location).toMatchObject({ pathname: "/files/new", search: `?source=${source}` });
+  });
+
   it("keeps saved file text in the editor after refreshing the file list", async () => {
     const user = userEvent.setup();
     const requests: Array<{ url: string; init?: RequestInit }> = [];

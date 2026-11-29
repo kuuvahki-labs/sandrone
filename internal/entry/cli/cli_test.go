@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -95,6 +97,42 @@ func TestRenderStoredFileAppliesArgumentsAndWritesOutputs(t *testing.T) {
 	var report sandrone.Report
 	require.NoError(t, json.Unmarshal(reportBody, &report))
 	require.Equal(t, "file", report.Kind)
+}
+
+func TestRenderStoredFileRefreshBypassesRemoteCache(t *testing.T) {
+	var revision atomic.Int32
+	revision.Store(1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintf(w, "revision=%d", revision.Load())
+	}))
+	defer server.Close()
+
+	dataDir := t.TempDir()
+	fs := afero.NewBasePathFs(afero.NewOsFs(), dataDir)
+	require.NoError(t, sandrone.NewWithFS(fs).PutFile(t.Context(), domain.FileSpec{
+		Name: "client.conf",
+		Kind: domain.FileKindStatic,
+		Source: domain.FileSource{
+			Type: "remote",
+			Remote: &domain.RemoteInput{
+				URL: server.URL, CacheTTLSeconds: 60,
+			},
+		},
+	}))
+
+	args := []string{"--data-dir", dataDir, "render", "file", "client.conf"}
+	code, stdout, stderr := runCLI(t, args, "")
+	require.Equal(t, 0, code, stderr)
+	require.Equal(t, "revision=1", stdout)
+
+	revision.Store(2)
+	code, stdout, stderr = runCLI(t, args, "")
+	require.Equal(t, 0, code, stderr)
+	require.Equal(t, "revision=1", stdout)
+
+	code, stdout, stderr = runCLI(t, append(args, "--refresh"), "")
+	require.Equal(t, 0, code, stderr)
+	require.Equal(t, "revision=2", stdout)
 }
 
 func TestRenderFileReadsLocalJSONSpec(t *testing.T) {

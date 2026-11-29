@@ -1,6 +1,7 @@
 package buildinfo
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -391,12 +392,17 @@ func TestMakeInjectsBuildRevision(t *testing.T) {
 		t.Fatalf("make build-check failed: %v\n%s", err, output)
 	}
 	command := exec.Command(binary, "--version")
-	versionOutput, err := command.CombinedOutput()
+	var stderr bytes.Buffer
+	command.Stderr = &stderr
+	versionOutput, err := command.Output()
 	if err != nil {
-		t.Fatalf("built binary --version failed: %v\n%s", err, versionOutput)
+		t.Fatalf("built binary --version failed: %v\n%s", err, stderr.String())
 	}
 	if got, want := string(versionOutput), "sandrone version "+canonicalVersion(t)+" (deadbeefcafe; "+buildTime+")\n"; got != want {
 		t.Fatalf("built binary --version = %q, want %q", got, want)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("built binary --version wrote to stderr: %q", stderr.String())
 	}
 }
 

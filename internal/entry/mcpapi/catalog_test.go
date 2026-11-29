@@ -101,6 +101,7 @@ func TestPublishedFileSettingsSchemasRejectDecoderInvalidNullAndUnknownFields(t 
 		{kind: domain.FileKindShadowrocket, settings: `{"groups":null,"rule_sets":[],"rules":[]}`},
 		{kind: domain.FileKindShadowrocket, settings: `{"groups":[null],"rule_sets":[],"rules":[]}`},
 		{kind: domain.FileKindShadowrocket, settings: `{"groups":[{"name":"Proxy","type":"select","proxies":["DIRECT"],"interval":null}],"rule_sets":[],"rules":[]}`},
+		{kind: domain.FileKindShadowrocket, settings: `{"groups":[{"name":"Proxy","type":"select","proxies":["DIRECT"],"future":true}],"rule_sets":[],"rules":[]}`},
 		{kind: domain.FileKindMihomo, settings: `{"groups":[],"rule_sets":[],"rules":[],"future":true}`},
 		{kind: domain.FileKindSingBox, settings: `{"groups":[],"rule_sets":[],"rules":[],"future":true}`},
 		{kind: domain.FileKindShadowrocket, settings: `{"groups":[],"rule_sets":[],"rules":[],"future":true}`},

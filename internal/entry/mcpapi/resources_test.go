@@ -95,8 +95,11 @@ func TestSchemaResourcesExposeOwnerCatalogs(t *testing.T) {
 		readJSONResource(t, ctx, session, item.ResourceURI, &detail)
 		require.Equal(t, item.Kind, detail.Kind)
 		require.NotEmpty(t, detail.Description)
+		require.NotEmpty(t, detail.MediaType)
+		require.NotEmpty(t, detail.Syntax)
+		require.NotEmpty(t, detail.DefaultExtension)
 		require.NotNil(t, detail.SourceRules["required"])
-		require.NotEmpty(t, detail.SourceRules["allowed_types"])
+		require.ElementsMatch(t, []any{"inline", "remote"}, detail.SourceRules["allowed_types"])
 		require.NotEmpty(t, detail.Examples)
 		if item.Kind == "static" || item.Kind == "script" {
 			require.False(t, detail.SettingsSupported)
@@ -104,6 +107,12 @@ func TestSchemaResourcesExposeOwnerCatalogs(t *testing.T) {
 		} else {
 			require.True(t, detail.SettingsSupported)
 			require.Equal(t, "object", detail.SettingsSchema["type"])
+			require.NotEmpty(t, detail.Defaults)
+		}
+		if item.Kind == "script" {
+			require.Equal(t, "javascript", detail.Syntax)
+			require.Equal(t, ".js", detail.DefaultExtension)
+			require.Equal(t, true, detail.SourceRules["required"])
 		}
 	}
 
@@ -424,6 +433,9 @@ type processorSchemaDocument struct {
 type fileKindSchemaDocument struct {
 	Kind              string           `json:"kind"`
 	Description       string           `json:"description"`
+	MediaType         string           `json:"media_type"`
+	Syntax            string           `json:"syntax"`
+	DefaultExtension  string           `json:"default_extension"`
 	SettingsSupported bool             `json:"settings_supported"`
 	SettingsSchema    map[string]any   `json:"settings_schema"`
 	SourceRules       map[string]any   `json:"source_rules"`

@@ -46,6 +46,7 @@ ss://aes-128-gcm:demo-password@node-b.example.com:8389#Node-B
 2. “排序字段”填写 `+name`。
 
 处理器按页面中的声明顺序执行。保存组合订阅后，`demo-all` 会出现在订阅列表中。
+要将同一处理链用到其他资源，见[复制与导入处理器](../how-to/reuse-processor-chain.md#复制与导入处理器)。
 
 ## 4. 预览节点
 
@@ -56,6 +57,7 @@ ss://aes-128-gcm:demo-password@node-b.example.com:8389#Node-B
 - 本例通常没有预览警告。
 
 预览会读取来源并运行处理链，但不会修改已经保存的订阅定义。
+使用过滤或去重时，可[查看已移除的节点](../how-to/reuse-processor-chain.md#查看已移除的节点)。
 
 ## 5. 新建 Mihomo 配置
 

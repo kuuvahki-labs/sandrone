@@ -45,6 +45,10 @@ func TestResolveSettingsUsesDefaultsWhenFileIsMissing(t *testing.T) {
 	require.Equal(t, "127.0.0.1:1137", cfg.HTTP.Listen)
 	require.Equal(t, "info", cfg.Log.Level)
 	require.Equal(t, projectsettings.Default(), cfg.StoredSettings)
+	require.Empty(t, cfg.EffectiveSettings.RemoteDefaults.UserAgent)
+	require.Zero(t, cfg.EffectiveSettings.CacheDefaults.ProbeTTLSeconds)
+	require.Zero(t, cfg.EffectiveSettings.CacheDefaults.SnapshotTTLSeconds)
+	require.False(t, cfg.EffectiveSettings.Subscriptions.AutoLoadTraffic)
 }
 
 func TestResolveSettingsRejectsInvalidExistingFile(t *testing.T) {

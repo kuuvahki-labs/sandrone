@@ -5,10 +5,12 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/kuuvahki-labs/sandrone/internal/domain"
 	"github.com/kuuvahki-labs/sandrone/internal/processor"
 	fileproc "github.com/kuuvahki-labs/sandrone/internal/processor/file"
 	nodeproc "github.com/kuuvahki-labs/sandrone/internal/processor/node"
 	scriptproc "github.com/kuuvahki-labs/sandrone/internal/processor/script"
+	"github.com/kuuvahki-labs/sandrone/internal/service"
 )
 
 func TestRegistryBuiltInDescriptors(t *testing.T) {
@@ -36,6 +38,30 @@ func TestRegistryBuiltInDescriptors(t *testing.T) {
 
 	require.True(t, registry.HasFile("inject_nodes"), "inject_nodes must remain executable")
 	require.NotContains(t, descriptorKeys(registry.PublicDescriptors()), "file:inject_nodes")
+}
+
+func TestRegistryPublicDescriptorExamplesBuild(t *testing.T) {
+	registry := service.New().Registry()
+	for _, descriptor := range registry.PublicDescriptors() {
+		t.Run(string(descriptor.Stage)+"/"+descriptor.Type, func(t *testing.T) {
+			require.NotEmpty(t, descriptor.Examples)
+			for index, example := range descriptor.Examples {
+				spec := domain.ProcessorSpec{
+					Type: descriptor.Type, Stage: descriptor.Stage, Params: rawParams(t, example),
+				}
+				switch descriptor.Stage {
+				case domain.StageNodes:
+					_, err := registry.BuildNode(spec)
+					require.NoError(t, err, "example %d", index)
+				case domain.StageFile:
+					_, err := registry.BuildFile(spec)
+					require.NoError(t, err, "example %d", index)
+				default:
+					t.Fatalf("unexpected stage %q", descriptor.Stage)
+				}
+			}
+		})
+	}
 }
 
 func TestRegistryDescriptorOrderIsStableByStageThenType(t *testing.T) {

@@ -114,7 +114,7 @@ curl "$SANDRONE_URL/version"
 - `/mcp` 及其子路径默认是受保护的 MCP streamable HTTP，路径可由
   `serve --path` 调整；
 - `/s/:id` 是无需 bearer token 的[公开只读分享输出](shares.md)；
-- `/` 及其它不属于上述保留前缀的路径交给 SPA 和静态资源 handler；普通 Go
-  开发构建未嵌入 Web 产物时，这些路径返回 `404`。
+- `/` 及其它不属于上述保留前缀的路径交给 SPA 和静态资源 handler。这些请求无需
+  bearer token。普通 Go 开发构建未嵌入 Web 产物时，这些路径返回 `404`。
 
 Web UI fallback 不会接管 `/convert`、`/v1`、MCP 配置路径或 `/s` 保留前缀。

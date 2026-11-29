@@ -219,7 +219,6 @@ describe("React Router app share and delete workflows", () => {
     expect(within(sheet).getByRole("textbox", { name: "名称" })).toHaveValue("default.yaml");
     expect(within(sheet).getByRole("textbox", { name: "分享目标" })).toHaveValue("default.yaml");
     expect(within(sheet).queryByRole("combobox", { name: "默认输出格式" })).not.toBeInTheDocument();
-    expect(within(sheet).queryByText("此分享支持多种格式，这里只设置默认格式。")).not.toBeInTheDocument();
 
     await user.click(within(sheet).getByRole("button", { name: "1天" }));
     await user.click(within(sheet).getByRole("button", { name: "保存分享链接" }));
