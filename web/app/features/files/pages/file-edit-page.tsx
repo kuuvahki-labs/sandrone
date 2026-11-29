@@ -48,6 +48,7 @@ export function FileEditPage({ detail, detailPending = false, item, loadRuleSetC
   const [editSession, setEditSession] = useState(createEditSession);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [valid, setValid] = useState(true);
+  const [error, setError] = useState("");
   const editSessionRef = useRef(editSession);
   const savingRef = useRef(false);
   const dirty = isEditSessionDirty(editSession);
@@ -60,7 +61,9 @@ export function FileEditPage({ detail, detailPending = false, item, loadRuleSetC
   const previewDisabledReason = persistedResourceActionDisabledReason("preview", actionBlocker, t);
   const shareDisabledReason = persistedResourceActionDisabledReason("share", actionBlocker, t);
   const meta = detail?.meta ?? (item.description ? { description: item.description } : {});
-  const driver = fileDriver(detail?.kind ?? item.kind);
+  const initialKind = detail?.kind ?? item.kind;
+  const [kind, setKind] = useState(initialKind);
+  const driver = fileDriver(kind);
   const markDirty = useCallback(() => {
     const changed = changeEditSession(editSessionRef.current);
     editSessionRef.current = changed;
@@ -82,9 +85,12 @@ export function FileEditPage({ detail, detailPending = false, item, loadRuleSetC
     editSessionRef.current = started;
     setEditSession(started);
     let persisted = false;
+    setError("");
     try {
       await onSave(form);
       persisted = true;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("errors.fileSaveFailed"));
     } finally {
       const finished = finishEditSessionSave(editSessionRef.current, persisted);
       editSessionRef.current = finished;
@@ -133,6 +139,9 @@ export function FileEditPage({ detail, detailPending = false, item, loadRuleSetC
 
         <FileFormFields
           defaultName={detail?.name || item.name}
+          argsDefault={detail?.args}
+          kindOptions={initialKind === "static" || initialKind === "script" ? ["static", "script"] : undefined}
+          onKindChange={initialKind === "static" || initialKind === "script" ? setKind : undefined}
           configDefault={detail?.config}
           description={meta.description ?? item.description ?? ""}
           displayName={detail?.displayName ?? item.displayName ?? ""}
@@ -149,6 +158,7 @@ export function FileEditPage({ detail, detailPending = false, item, loadRuleSetC
           sourceDefault={detail?.source}
           subscriptions={subscriptions}
         />
+        {error ? <Alert severity="error">{error}</Alert> : null}
       </form>
       {confirmLeave ? <DiscardChangesDialog onCancel={() => setConfirmLeave(false)} onConfirm={onBack} /> : null}
     </section>

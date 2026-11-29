@@ -486,6 +486,42 @@ describe("file actions", () => {
     }
   });
 
+  it("preserves opaque definition metadata and processors while changing a generic file to script", async () => {
+    const { client, saveFileEdit } = setupActions();
+    const processors = [{ type: "future", stage: "file", custom: { value: [1, false] } }];
+    const form = new FormData();
+    form.set("kind", "script");
+    form.set("display_name", "Script display");
+    form.set("description", "Revised description");
+    form.set("source", JSON.stringify({ type: "inline", content: "function main(input) { return input; }" }));
+    form.set("processors", JSON.stringify(processors));
+    await saveFileEdit({ name: "port.js", title: "port.js", kind: "static" }, form, {
+      name: "port.js", kind: "static", source: { type: "inline", content: "original" }, processors: [],
+      meta: { description: "Old", owner: "preserve" }, rawSpec: { extension: { future: true } },
+    });
+    expect(client.createFile).toHaveBeenCalledWith(expect.objectContaining({
+      name: "port.js", kind: "script", display_name: "Script display", processors,
+      extension: { future: true }, meta: { owner: "preserve", description: "Revised description", ui: "web" },
+    }));
+  });
+
+  it("saves defaults only on script files and removes them when changing back to a general file", async () => {
+    const { client, createFile, saveFileEdit } = setupActions();
+    const args = [{ key: "nested", value: { list: [false, 0, null] }, enabled: true, comment: "Common" }, { key: "paused", value: false, enabled: false }];
+    const form = validCreateForm();
+    form.set("args", JSON.stringify(args));
+    await createFile("script", form);
+    expect(client.createFile).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "script", args }));
+    form.set("kind", "static");
+    await saveFileEdit({ name: "default.yaml", title: "default.yaml", kind: "script" }, form, {
+      name: "default.yaml", kind: "script", source: { type: "inline", content: "code" }, processors: [], args,
+      rawSpec: { args, future: true },
+    });
+    const payload = client.createFile.mock.calls.at(-1)![0];
+    expect(payload).toMatchObject({ kind: "static", future: true });
+    expect(payload).not.toHaveProperty("args");
+  });
+
 });
 
 function setupActions() {

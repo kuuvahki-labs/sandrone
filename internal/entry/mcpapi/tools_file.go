@@ -15,15 +15,16 @@ import (
 )
 
 type fileSpecOutput struct {
-	Name        string                `json:"name"`
-	DisplayName string                `json:"display_name,omitempty"`
-	Kind        domain.FileKind       `json:"kind"`
-	Source      domain.FileSource     `json:"source"`
-	Config      *fileConfigOutput     `json:"config,omitzero"`
-	Processors  []processorSpecOutput `json:"processors,omitempty"`
-	CreatedAt   time.Time             `json:"created_at,omitzero"`
-	UpdatedAt   time.Time             `json:"updated_at,omitzero"`
-	Meta        map[string]string     `json:"meta,omitempty"`
+	Name        string                 `json:"name"`
+	DisplayName string                 `json:"display_name,omitempty"`
+	Kind        domain.FileKind        `json:"kind"`
+	Source      domain.FileSource      `json:"source"`
+	Args        domain.Parameters[any] `json:"args,omitempty"`
+	Config      *fileConfigOutput      `json:"config,omitzero"`
+	Processors  []processorSpecOutput  `json:"processors,omitempty"`
+	CreatedAt   time.Time              `json:"created_at,omitzero"`
+	UpdatedAt   time.Time              `json:"updated_at,omitzero"`
+	Meta        map[string]string      `json:"meta,omitempty"`
 }
 
 type fileConfigOutput struct {
@@ -162,6 +163,16 @@ func newFileSpecOutput(spec domain.FileSpec) (fileSpecOutput, error) {
 	output := fileSpecOutput{
 		Name: spec.Name, DisplayName: spec.DisplayName, Kind: spec.Kind, Source: spec.Source,
 		CreatedAt: spec.CreatedAt, UpdatedAt: spec.UpdatedAt, Meta: spec.Meta,
+	}
+	if spec.Args != nil {
+		output.Args = make(domain.Parameters[any], 0, len(spec.Args))
+		for _, entry := range spec.Args {
+			var value any
+			if err := json.Unmarshal(entry.Value, &value, jsonvalue.PreserveNumbers); err != nil {
+				return fileSpecOutput{}, fmt.Errorf("args.%s: %w", entry.Key, err)
+			}
+			output.Args = append(output.Args, domain.Parameter[any]{Key: entry.Key, Value: value, Enabled: entry.Enabled, Comment: entry.Comment})
+		}
 	}
 	if spec.Config != nil {
 		config := &fileConfigOutput{Subscriptions: spec.Config.Subscriptions}

@@ -1,3 +1,4 @@
+import type { Parameter } from "~/shared/parameters/model";
 import type {
   PreviewWarning,
   ProcessorDetail,
@@ -51,6 +52,7 @@ export interface FileDetail {
   source: FileSourceDetail;
   config?: FileConfigDetail;
   processors: ProcessorDetail[];
+  args?: Parameter[];
   createdAt?: string;
   updatedAt?: string;
   meta?: Record<string, string>;

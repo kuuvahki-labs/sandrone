@@ -153,6 +153,7 @@ const (
 	DiagnoseCacheModeReuse   = domain.DiagnoseCacheModeReuse
 
 	FileKindStatic       = domain.FileKindStatic
+	FileKindScript       = domain.FileKindScript
 	FileKindMihomo       = domain.FileKindMihomo
 	FileKindSingBox      = domain.FileKindSingBox
 	FileKindShadowrocket = domain.FileKindShadowrocket

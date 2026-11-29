@@ -44,32 +44,38 @@ func fileScriptContextFrom(ctx context.Context) (*fileScriptContext, bool) {
 	return value, ok && value != nil && value.service != nil && value.state != nil
 }
 
-func (s *Service) loadScriptSource(ctx context.Context, source scriptproc.ScriptSource) (string, string, error) {
+func (s *Service) loadScriptSource(ctx context.Context, source scriptproc.ScriptSource) (scriptproc.LoadedSource, error) {
 	switch source.Type {
 	case "file":
 		return s.loadScriptFileResource(ctx, source)
 	case "remote":
-		return s.loadRemoteScriptSource(ctx, source)
+		content, id, err := s.loadRemoteScriptSource(ctx, source)
+		return scriptproc.LoadedSource{Content: content, ID: id}, err
 	case "inline":
-		return source.Content, "<inline>", nil
+		return scriptproc.LoadedSource{Content: source.Content, ID: "<inline>"}, nil
 	default:
-		return "", "", domain.NewError(domain.CodeProcessorConfigInvalid, "script source type must be inline, file, or remote")
+		return scriptproc.LoadedSource{}, domain.NewError(domain.CodeProcessorConfigInvalid, "script source type must be inline, file, or remote")
 	}
 }
 
-func (s *Service) loadScriptFileResource(ctx context.Context, source scriptproc.ScriptSource) (string, string, error) {
+func (s *Service) loadScriptFileResource(ctx context.Context, source scriptproc.ScriptSource) (scriptproc.LoadedSource, error) {
 	name := strings.TrimSpace(source.Name)
 	if name == "" {
-		return "", "", domain.NewError(domain.CodeProcessorConfigInvalid, "script file resource name is required")
+		return scriptproc.LoadedSource{}, domain.NewError(domain.CodeProcessorConfigInvalid, "script file resource name is required")
 	}
 	if strings.HasPrefix(name, "files/") {
-		return "", "", domain.NewError(domain.CodeProcessorConfigInvalid, "script path must be a file resource name, not a raw files/ key")
+		return scriptproc.LoadedSource{}, domain.NewError(domain.CodeProcessorConfigInvalid, "script path must be a file resource name, not a raw files/ key")
 	}
 	if _, err := store.CleanKey(name); err != nil {
-		return "", "", domain.WrapError(domain.CodeProcessorConfigInvalid, "invalid script file resource name", err)
+		return scriptproc.LoadedSource{}, domain.WrapError(domain.CodeProcessorConfigInvalid, "invalid script file resource name", err)
 	}
 	if s.metaStore == nil {
-		return "", "", storeUnavailable()
+		return scriptproc.LoadedSource{}, storeUnavailable()
+	}
+	ctx = s.withResourceReads(ctx)
+	spec, err := s.loadFileDefinition(ctx, name)
+	if err != nil {
+		return scriptproc.LoadedSource{}, err
 	}
 	state := &fileResolveState{
 		stack: map[string]bool{},
@@ -96,14 +102,24 @@ func (s *Service) loadScriptFileResource(ctx context.Context, source scriptproc.
 	}
 	result, err := s.getFile(ctx, req, state)
 	if err != nil {
-		return "", "", err
+		return scriptproc.LoadedSource{}, err
 	}
 	if hasSubscriptionCtx {
 		for _, dependency := range result.Report.Dependencies {
 			subscriptionCtx.addDependency(dependency)
 		}
 	}
-	return string(result.Content), name, nil
+	dependencies := append([]domain.ResourceRef{{Kind: "file", Name: name}}, result.Report.Dependencies...)
+	if collector, ok := ctx.Value(scriptDependenciesContextKey{}).(*[]domain.ResourceRef); ok {
+		for _, dependency := range dependencies {
+			*collector = appendResourceRef(*collector, dependency)
+		}
+	}
+	loaded := scriptproc.LoadedSource{Content: string(result.Content), ID: name}
+	if spec.Kind == domain.FileKindScript {
+		loaded.Args = spec.Args.Clone()
+	}
+	return loaded, nil
 }
 
 func (s *Service) loadRemoteScriptSource(ctx context.Context, source scriptproc.ScriptSource) (string, string, error) {
@@ -293,4 +309,13 @@ func reportForProducedSubscription(name string, nodeSet *domain.NodeSet) domain.
 	}
 	report.Warnings = append(report.Warnings, nodeSet.Warnings...)
 	return report
+}
+
+// Direct node entrypoints collect dependencies loaded while executing scripts.
+// Saved subscription and file flows additionally track them in their own state.
+type scriptDependenciesContextKey struct{}
+
+func withScriptDependencies(ctx context.Context) (context.Context, *[]domain.ResourceRef) {
+	dependencies := &[]domain.ResourceRef{}
+	return context.WithValue(ctx, scriptDependenciesContextKey{}, dependencies), dependencies
 }

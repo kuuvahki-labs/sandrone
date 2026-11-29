@@ -26,8 +26,8 @@ export const manySourceSubscriptions: SubscriptionItem[] = Array.from({ length: 
 
 export const scriptFiles: ResourceOption[] = [
   { name: "default.yaml", title: "default.yaml" },
-  { name: "rename.js", title: "rename.js" },
-  { name: "other.js", title: "other.js" },
+  { name: "rename.js", title: "rename.js", kind: "script" },
+  { name: "other.js", title: "other.js", kind: "script" },
 ];
 
 export const probeDefaults: ProbeDefaultsInput = {

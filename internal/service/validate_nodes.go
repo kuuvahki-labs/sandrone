@@ -8,6 +8,7 @@ import (
 )
 
 func (s *Service) ValidateNodes(ctx context.Context, req domain.ParseRequest) (*domain.ValidateResult, error) {
+	ctx, dependencies := withScriptDependencies(s.withResourceReads(ctx))
 	parsed, err := s.parseRequestInput(ctx, req)
 	if err != nil {
 		return nil, err
@@ -46,6 +47,7 @@ func (s *Service) ValidateNodes(ctx context.Context, req domain.ParseRequest) (*
 		counts.Errors += post.Counts.Errors
 		counts.Warnings += post.Counts.Warnings
 	}
+	report.Dependencies = append(report.Dependencies, (*dependencies)...)
 	report = s.prepareReport("validate_nodes", report)
 	return &domain.ValidateResult{
 		OK:     len(issues) == 0,

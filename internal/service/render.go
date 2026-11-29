@@ -41,6 +41,7 @@ func (s *Service) Render(ctx context.Context, req domain.RenderRequest) (*domain
 }
 
 func (s *Service) render(ctx context.Context, req domain.RenderRequest) (*domain.RenderResult, error) {
+	ctx, dependencies := withScriptDependencies(s.withResourceReads(ctx))
 	renderer, ok := s.renderers[normalizeFormat(req.Format)]
 	if !ok {
 		return nil, domain.NewError(domain.CodeInvalidArgument, fmt.Sprintf("unsupported render format %q", req.Format))
@@ -74,7 +75,7 @@ func (s *Service) render(ctx context.Context, req domain.RenderRequest) (*domain
 	if err != nil {
 		return nil, err
 	}
-	report := domain.Report{Render: renderReport, Warnings: append(warnings, renderReport.Warnings...)}
+	report := domain.Report{Render: renderReport, Warnings: append(warnings, renderReport.Warnings...), Dependencies: *dependencies}
 	report = s.prepareReport("render", report)
 	result := &domain.RenderResult{
 		ContentType: contentTypeFor(req.Format),

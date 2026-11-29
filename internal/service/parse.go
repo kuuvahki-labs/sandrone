@@ -41,6 +41,7 @@ func (s *Service) Parse(ctx context.Context, req domain.ParseRequest) (*domain.P
 }
 
 func (s *Service) parse(ctx context.Context, req domain.ParseRequest) (*domain.ParseResult, error) {
+	ctx, dependencies := withScriptDependencies(s.withResourceReads(ctx))
 	parsed, err := s.parseRequestInput(ctx, req)
 	if err != nil {
 		if parsed != nil {
@@ -88,6 +89,7 @@ func (s *Service) parse(ctx context.Context, req domain.ParseRequest) (*domain.P
 		nodes = validated.Nodes
 		report.Warnings = append(report.Warnings, validationWarnings...)
 	}
+	report.Dependencies = append(report.Dependencies, (*dependencies)...)
 	return &domain.ParseResult{Nodes: nodes, Source: source, Report: report}, nil
 }
 

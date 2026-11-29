@@ -4,6 +4,7 @@ import { fileDriver } from "~/features/files/drivers/registry";
 import type { FileDetail, FileItem } from "~/features/files/model/types";
 import type { ApiClient, FileSpecInput } from "~/shared/api/client";
 import { defaultTranslator, type Translator } from "~/shared/i18n/context";
+import { decodeParameters } from "~/shared/parameters/model";
 import { fileEditPath } from "~/shared/routing/paths";
 
 type FileNotice = (message: string, severity?: "success" | "error" | "warning") => void;
@@ -38,7 +39,12 @@ export function createFileActions({
     const existingKind = detail ? detail.kind : item.kind;
     assertRegisteredFileKind(existingKind);
     if ((detail?.config?.subscriptions?.length ?? 0) > 1) throw new Error("multiple subscriptions must be combined in a collection subscription before saving");
-    const payload = buildFilePayload(item.name, existingKind, form, fileTimestamps(detail, new Date().toISOString()));
+    const requestedKind = String(form.get("kind") ?? existingKind);
+    const kind = (existingKind === "static" || existingKind === "script") && (requestedKind === "static" || requestedKind === "script") ? requestedKind : existingKind;
+    const payload = { ...detail?.rawSpec, ...buildFilePayload(item.name, kind, form, fileTimestamps(detail, new Date().toISOString())) };
+    if (kind !== "script") delete payload.args;
+    const { description: _description, ...preservedMeta } = detail?.meta ?? {};
+    payload.meta = { ...preservedMeta, ...payload.meta };
     await client.createFile(payload);
     await refreshResources();
     showNotice(t("messages.fileSaved"));
@@ -68,6 +74,7 @@ function buildFilePayload(
     kind,
     source: parseOptionalObjectField(form, "source") ?? { type: "inline", content: "" },
     config,
+    ...(kind === "script" ? { args: decodeParameters(parseJSONField(form, "args") ?? []) } : {}),
     processors: parseArrayField(form, "processors"),
     meta: {
       ...(description ? { description } : {}),

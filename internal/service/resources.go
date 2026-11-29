@@ -122,10 +122,13 @@ func (s *Service) GetFileSource(ctx context.Context, name string) (*domain.FileD
 	kind := spec.Kind
 	var doc domain.FileDocument
 	switch kind {
-	case domain.FileKindStatic:
+	case domain.FileKindStatic, domain.FileKindScript:
 		doc, _, err = s.resolveFileSource(ctx, *spec)
-		doc.Kind = string(domain.FileKindStatic)
+		doc.Kind = string(kind)
 		doc.MediaType = "text/plain; charset=utf-8"
+		if kind == domain.FileKindScript {
+			doc.MediaType = "text/javascript; charset=utf-8"
+		}
 	default:
 		driver, lookupErr := s.typedFiles.Lookup(kind)
 		if lookupErr != nil {

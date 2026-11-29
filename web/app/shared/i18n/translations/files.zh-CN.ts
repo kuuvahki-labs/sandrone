@@ -1,4 +1,6 @@
 export const fileZhCN = {
+  "files.defaultArgs": "默认参数",
+  "files.kind.script": "脚本",
   "files.edit.unknownKindReadonly": "此文件类型未注册，只能查看定义和预览。",
   "files.edit.rawDefinition": "原始文件定义",
   "files.config.outputNames.group.select": "🚀 节点选择",

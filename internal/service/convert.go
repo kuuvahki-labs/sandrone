@@ -80,6 +80,9 @@ func (s *Service) Convert(ctx context.Context, req domain.ConvertRequest) (*doma
 		report.Status = parsed.Report.Status
 	}
 	report.SourceRefs = append(append([]domain.SourceRef{}, parsed.Report.SourceRefs...), report.SourceRefs...)
+	for _, dependency := range parsed.Report.Dependencies {
+		report.Dependencies = appendResourceRef(report.Dependencies, dependency)
+	}
 	report.Warnings = append(append([]domain.Warning{}, parsed.Report.Warnings...), report.Warnings...)
 	report = s.prepareReport("convert", report)
 	rendered.Report = report

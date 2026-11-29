@@ -18,18 +18,20 @@ describe("file driver codecs", () => {
       .toBe("unregistered file kind: (missing)");
   });
 
-  it("registers the exact four definitions and five creation presets in creation order", () => {
+  it("registers file types while retaining the original five creation presets in creation order", () => {
     expect(FILE_DRIVER_REGISTRY.drivers.map((driver) => [driver.kind, driver.configuration.mode])).toEqual([
       ["static", "none"],
       ["mihomo", "structured"],
       ["sing-box", "structured"],
       ["shadowrocket", "structured"],
+      ["script", "none"],
     ]);
     expect(FILE_DRIVER_REGISTRY.drivers.map((driver) => [driver.kind, driver.targetRendererFormat])).toEqual([
       ["static", undefined],
       ["mihomo", "mihomo-proxies"],
       ["sing-box", "sing-box-outbounds"],
       ["shadowrocket", undefined],
+      ["script", undefined],
     ]);
     expect(FILE_DRIVER_REGISTRY.get("static")).not.toHaveProperty("targetRendererFormat");
     expect(FILE_DRIVER_REGISTRY.createPresets).toEqual([

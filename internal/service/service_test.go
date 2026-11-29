@@ -85,7 +85,7 @@ func TestInspectReturnsLightweightRegisteredCapabilities(t *testing.T) {
 	require.Equal(t, []string{"base64", "json-nodes", "mihomo", "sing-box", "uri", "uri-list"}, result.Formats.Parse)
 	require.Equal(t, []string{"base64", "json-nodes", "mihomo-proxies", "shadowrocket-proxies", "sing-box-outbounds", "uri-list"}, result.Formats.Render)
 	require.NotContains(t, result.Processors.File, "inject_nodes")
-	require.Equal(t, []domain.FileKind{domain.FileKindStatic, domain.FileKindMihomo, domain.FileKindSingBox, domain.FileKindShadowrocket}, result.FileKinds)
+	require.Equal(t, []domain.FileKind{domain.FileKindStatic, domain.FileKindMihomo, domain.FileKindSingBox, domain.FileKindShadowrocket, domain.FileKindScript}, result.FileKinds)
 	require.Contains(t, result.Probe.Methods, domain.ProbeTCPConnect)
 	backendMethods := make([]domain.ProbeMethod, 0, len(result.Probe.Backends))
 	seenMethods := map[domain.ProbeMethod]bool{}

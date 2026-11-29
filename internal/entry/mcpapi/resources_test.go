@@ -88,7 +88,7 @@ func TestSchemaResourcesExposeOwnerCatalogs(t *testing.T) {
 		} `json:"file_kinds"`
 	}
 	readJSONResource(t, ctx, session, "sandrone://schemas/file-kinds", &fileKinds)
-	require.Len(t, fileKinds.FileKinds, 4)
+	require.Len(t, fileKinds.FileKinds, 5)
 	for _, item := range fileKinds.FileKinds {
 		require.Equal(t, "sandrone://schemas/file-kinds/"+item.Kind, item.ResourceURI)
 		var detail fileKindSchemaDocument
@@ -98,7 +98,7 @@ func TestSchemaResourcesExposeOwnerCatalogs(t *testing.T) {
 		require.NotNil(t, detail.SourceRules["required"])
 		require.NotEmpty(t, detail.SourceRules["allowed_types"])
 		require.NotEmpty(t, detail.Examples)
-		if item.Kind == "static" {
+		if item.Kind == "static" || item.Kind == "script" {
 			require.False(t, detail.SettingsSupported)
 			require.Nil(t, detail.SettingsSchema)
 		} else {

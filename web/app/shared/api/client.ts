@@ -117,6 +117,7 @@ export interface NodeInspectRequest {
 }
 
 export interface FileSpecInput {
+  args?: Parameter[];
   name: string;
   display_name?: string;
   kind: string;

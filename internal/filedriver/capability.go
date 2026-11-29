@@ -21,6 +21,7 @@ func (r *Registry) Capabilities() []filekind.Capability {
 		}
 		capabilities = append(capabilities, capabilityFromDescriptor(driver.Descriptor()))
 	}
+	capabilities = append(capabilities, scriptCapability())
 	return cloneCapabilities(capabilities)
 }
 
@@ -42,6 +43,29 @@ func staticCapability() filekind.Capability {
 			"source": map[string]any{
 				"type":    "inline",
 				"content": "hello\n",
+			},
+		}},
+	}
+}
+
+func scriptCapability() filekind.Capability {
+	return filekind.Capability{
+		Kind:             domain.FileKindScript,
+		Description:      "Serve JavaScript source content for script processor references without executing it.",
+		MediaType:        "text/javascript; charset=utf-8",
+		Syntax:           "javascript",
+		DefaultExtension: ".js",
+		SourceRules: filekind.SourceRules{
+			Required:     true,
+			AllowedTypes: []string{"inline", "remote"},
+		},
+		Defaults: map[string]any{},
+		Examples: []map[string]any{{
+			"name": "example.js",
+			"kind": string(domain.FileKindScript),
+			"source": map[string]any{
+				"type":    "inline",
+				"content": "function main(input) { return input; }\n",
 			},
 		}},
 	}

@@ -11,6 +11,12 @@ func (s *Service) validateFileSpecStructure(spec domain.FileSpec) error {
 	if err := domain.ValidateProcessorParameters(spec.Processors); err != nil {
 		return err
 	}
+	if err := spec.Args.Validate(); err != nil {
+		return domain.WrapError(domain.CodeInvalidArgument, "invalid script default arguments", err)
+	}
+	if len(spec.Args) > 0 && spec.Kind != domain.FileKindScript {
+		return domain.NewError(domain.CodeInvalidArgument, "default arguments are only allowed for script files")
+	}
 	if spec.Kind == "" {
 		return domain.NewError(domain.CodeInvalidArgument, "file kind is required")
 	}
@@ -21,12 +27,12 @@ func (s *Service) validateFileSpecStructure(spec domain.FileSpec) error {
 	if sourceType == "" && (spec.Source.Content != "" || spec.Source.Remote != nil) {
 		return domain.NewError(domain.CodeInvalidArgument, "empty file source must not include content or remote")
 	}
-	if spec.Kind == domain.FileKindStatic {
+	if spec.Kind == domain.FileKindStatic || spec.Kind == domain.FileKindScript {
 		if spec.Config != nil {
-			return domain.NewError(domain.CodeInvalidArgument, `file kind "static" does not allow config`)
+			return domain.NewError(domain.CodeInvalidArgument, fmt.Sprintf("file kind %q does not allow config", spec.Kind))
 		}
 		if sourceType == "" {
-			return domain.NewError(domain.CodeInvalidArgument, `file kind "static" requires an inline or remote source`)
+			return domain.NewError(domain.CodeInvalidArgument, fmt.Sprintf("file kind %q requires an inline or remote source", spec.Kind))
 		}
 		return nil
 	}

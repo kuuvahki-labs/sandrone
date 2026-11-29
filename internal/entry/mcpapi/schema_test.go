@@ -27,6 +27,9 @@ func TestToolSchemasExposeObjectValuesAndBoundaryValidation(t *testing.T) {
 	require.JSONEq(t, `{"type":"boolean"}`, extractSchema(
 		t, result.Tools, "sandrone_convert", "properties.parse_processors.items.properties.enabled",
 	))
+	require.JSONEq(t, `"array"`, extractSchema(
+		t, result.Tools, "sandrone_put_file", "properties.args.type",
+	))
 	require.JSONEq(t, `{"type":"object"}`, extractSchema(
 		t, result.Tools, "sandrone_put_file", "properties.config.properties.settings",
 	))

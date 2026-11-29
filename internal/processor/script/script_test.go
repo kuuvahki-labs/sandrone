@@ -47,9 +47,9 @@ func params(t *testing.T, m map[string]any) domain.Parameters[jsontext.Value] {
 }
 
 func registerScript(r *processor.Registry, opts ...script.RegisterOption) {
-	loader := script.WithLoader(func(_ context.Context, source script.ScriptSource) (string, string, error) {
+	loader := script.WithLoader(func(_ context.Context, source script.ScriptSource) (script.LoadedSource, error) {
 		body, err := os.ReadFile(source.Name)
-		return string(body), source.Name, err
+		return script.LoadedSource{Content: string(body), ID: source.Name}, err
 	})
 	script.Register(r, append([]script.RegisterOption{loader}, opts...)...)
 }
@@ -175,14 +175,14 @@ func TestScriptLoadsFileSourceAtExecutionWithContext(t *testing.T) {
 	ctx := context.WithValue(context.Background(), contextKey{}, "execution")
 	calls := 0
 	r := processor.NewRegistry()
-	registerScript(r, script.WithLoader(func(loadCtx context.Context, source script.ScriptSource) (string, string, error) {
+	registerScript(r, script.WithLoader(func(loadCtx context.Context, source script.ScriptSource) (script.LoadedSource, error) {
 		calls++
 		require.Equal(t, "execution", loadCtx.Value(contextKey{}))
 		require.Equal(t, "rename.js", source.Name)
-		return `function main(input) {
+		return script.LoadedSource{Content: `function main(input) {
   input.nodes.forEach(function(node) { node.name = "runtime-" + node.name; });
   return input;
-}`, source.Name, nil
+}`, ID: source.Name}, nil
 	}))
 
 	proc, err := r.BuildNode(domain.ProcessorSpec{
@@ -769,4 +769,26 @@ func inlineScriptSource(content string) map[string]any {
 
 func fileScriptSource(name string) map[string]any {
 	return map[string]any{"type": "file", "name": name}
+}
+
+func TestScriptFileDefaultsReloadForSameProcessor(t *testing.T) {
+	prefix := "first-"
+	r := processor.NewRegistry()
+	registerScript(r, script.WithLoader(func(_ context.Context, source script.ScriptSource) (script.LoadedSource, error) {
+		return script.LoadedSource{
+			Content: `function main(input) { input.nodes[0].name = input.args.prefix + input.nodes[0].name; return input; }`,
+			ID:      source.Name,
+			Args:    params(t, map[string]any{"prefix": prefix}),
+		}, nil
+	}))
+	proc, err := r.BuildNode(domain.ProcessorSpec{Type: "script", Stage: domain.StageNodes, Params: params(t, map[string]any{"source": map[string]any{"type": "file", "name": "same.js"}})})
+	require.NoError(t, err)
+	in := domain.NodeProcessInput{Nodes: []domain.NodeIR{{Name: "node", Type: domain.NodeTypeShadowsocks}}}
+	first, err := proc.ApplyNodes(t.Context(), in)
+	require.NoError(t, err)
+	require.Equal(t, "first-node", first.Nodes[0].Name)
+	prefix = "second-"
+	second, err := proc.ApplyNodes(t.Context(), in)
+	require.NoError(t, err)
+	require.Equal(t, "second-node", second.Nodes[0].Name)
 }

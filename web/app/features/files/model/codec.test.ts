@@ -27,6 +27,11 @@ const files = [
 ];
 
 describe("file model codec", () => {
+  it("retains script defaults and their editing state in authoritative details", () => {
+    const args = [{ key: "nested", value: { list: [false, 0, null] }, enabled: true, comment: "Common" }, { key: "paused", value: false, enabled: false }];
+    expect(fileDetailFromAPI({ name: "code", kind: "script", source: { type: "inline", content: "code" }, args }).args).toEqual(args);
+  });
+
   it("maps only usable rule-set catalog fields", () => {
     expect(ruleSetCatalogFromAPI({
       items: [

@@ -46,47 +46,61 @@ type PermissionConfig struct {
 	Resources []string `json:"resources,omitempty" jsonschema:"Controlled subscription and file resources the script may read"`
 }
 
-type Loader func(ctx context.Context, source ScriptSource) (content string, id string, err error)
+// LoadedSource contains the generated JavaScript and defaults owned by its file.
+type LoadedSource struct {
+	Content string
+	ID      string
+	Args    domain.Parameters[jsontext.Value]
+}
+
+type Loader func(ctx context.Context, source ScriptSource) (LoadedSource, error)
 
 const defaultTimeout = 2 * time.Second
 
-// loadScriptContent resolves Config.Source into the script body and a stable
-// identifier used by the JS compiler and source trace.
-func loadScriptContent(ctx context.Context, cfg Config, loader Loader) (string, string, error) {
+// loadScriptContent resolves the source without passing caller arguments to its
+// generation pipeline. File defaults are returned for the eventual execution.
+func loadScriptContent(ctx context.Context, cfg Config, loader Loader) (LoadedSource, error) {
 	if cfg.Source.Type == "inline" {
 		id := cfg.ScriptID
 		if id == "" {
 			id = "<inline>"
 		}
-		return cfg.Source.Content, id, nil
+		return LoadedSource{Content: cfg.Source.Content, ID: id}, nil
 	}
 	if cfg.Source.Type == "" {
-		return "", "", &domain.AppError{
+		return LoadedSource{}, &domain.AppError{
 			Code:    domain.CodeProcessorConfigInvalid,
 			Message: "script requires exactly one source",
 		}
 	}
 	if loader == nil {
-		return "", "", &domain.AppError{
+		return LoadedSource{}, &domain.AppError{
 			Code:    domain.CodeProcessorConfigInvalid,
 			Message: "script source loading is not configured",
 		}
 	}
-	body, id, err := loader(ctx, cfg.Source)
+	loaded, err := loader(ctx, cfg.Source)
 	if err != nil {
 		if domain.IsCode(err, domain.CodeFileDependencyCycle) {
-			return "", "", err
+			return LoadedSource{}, err
 		}
-		return "", "", &domain.AppError{
+		return LoadedSource{}, &domain.AppError{
 			Code:    domain.CodeProcessorConfigInvalid,
 			Message: fmt.Sprintf("load script %s", scriptSourceID(cfg.Source)),
 			Cause:   err,
 		}
 	}
-	if id == "" {
-		id = scriptSourceID(cfg.Source)
+	if err := loaded.Args.Validate(); err != nil {
+		return LoadedSource{}, &domain.AppError{
+			Code:    domain.CodeProcessorConfigInvalid,
+			Message: "invalid script default arguments",
+			Cause:   err,
+		}
 	}
-	return body, id, nil
+	if loaded.ID == "" {
+		loaded.ID = scriptSourceID(cfg.Source)
+	}
+	return loaded, nil
 }
 
 func scriptSourceID(source ScriptSource) string {
@@ -124,12 +138,12 @@ func newRunner(cfg Config, api *scriptAPI, loader Loader) (*runner, error) {
 		}
 		return r, nil
 	}
-	content, id, err := loadScriptContent(context.Background(), cfg, loader)
+	loaded, err := loadScriptContent(context.Background(), cfg, loader)
 	if err != nil {
 		return nil, err
 	}
-	r.id = id
-	r.program, err = compileScript(content, id)
+	r.id = loaded.ID
+	r.program, err = compileScript(loaded.Content, loaded.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -137,7 +151,7 @@ func newRunner(cfg Config, api *scriptAPI, loader Loader) (*runner, error) {
 }
 
 func (r *runner) run(ctx context.Context, envelope ScriptEnvelope) (ScriptEnvelope, error) {
-	program, id, err := r.programForRun(ctx)
+	program, id, defaultArgs, err := r.programForRun(ctx)
 	if err != nil {
 		return envelope, err
 	}
@@ -207,12 +221,14 @@ func (r *runner) run(ctx context.Context, envelope ScriptEnvelope) (ScriptEnvelo
 	}
 
 	configuredArgs := make(map[string]any)
-	for key, raw := range r.cfg.Args.Values() {
-		var value any
-		if err := json.Unmarshal(raw, &value); err != nil {
-			return envelope, err
+	for _, args := range []domain.Parameters[jsontext.Value]{defaultArgs, r.cfg.Args} {
+		for key, raw := range args.Values() {
+			var value any
+			if err := json.Unmarshal(raw, &value); err != nil {
+				return envelope, err
+			}
+			configuredArgs[key] = value
 		}
-		configuredArgs[key] = value
 	}
 	inputObj, err := envelopeToJSValue(vm, envelope, configuredArgs, nodeRuntimeIDSymbol)
 	if err != nil {
@@ -246,19 +262,19 @@ func (r *runner) run(ctx context.Context, envelope ScriptEnvelope) (ScriptEnvelo
 	return r.appendAPIWarnings(updated), nil
 }
 
-func (r *runner) programForRun(ctx context.Context) (*goja.Program, string, error) {
+func (r *runner) programForRun(ctx context.Context) (*goja.Program, string, domain.Parameters[jsontext.Value], error) {
 	if r.cfg.Source.Type == "inline" {
-		return r.program, r.id, nil
+		return r.program, r.id, nil, nil
 	}
-	content, id, err := loadScriptContent(ctx, r.cfg, r.loader)
+	loaded, err := loadScriptContent(ctx, r.cfg, r.loader)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
-	program, err := compileScript(content, id)
+	program, err := compileScript(loaded.Content, loaded.ID)
 	if err != nil {
-		return nil, "", err
+		return nil, "", nil, err
 	}
-	return program, id, nil
+	return program, loaded.ID, loaded.Args, nil
 }
 
 func compileScript(content, id string) (*goja.Program, error) {

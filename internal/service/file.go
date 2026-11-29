@@ -103,12 +103,15 @@ func (s *Service) getFile(ctx context.Context, req domain.FileRequest, state *fi
 
 func (s *Service) resolveFileDocument(ctx context.Context, spec domain.FileSpec, req domain.FileRequest, state *fileResolveState) (domain.FileDocument, *domain.SourceRef, []domain.Warning, error) {
 	switch spec.Kind {
-	case domain.FileKindStatic:
+	case domain.FileKindStatic, domain.FileKindScript:
 		doc, ref, err := s.resolveFileSource(ctx, spec)
 		if err != nil {
 			return domain.FileDocument{}, nil, nil, err
 		}
-		doc.Kind = string(domain.FileKindStatic)
+		doc.Kind = string(spec.Kind)
+		if spec.Kind == domain.FileKindScript {
+			doc.MediaType = "text/javascript; charset=utf-8"
+		}
 		return doc, ref, nil, nil
 	default:
 		return s.resolveConfigFile(ctx, spec, req, state)

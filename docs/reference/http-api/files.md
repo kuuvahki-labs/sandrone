@@ -25,7 +25,7 @@
 - `target` 是文件真实的 canonical `FileSpec.kind`；
 - `type` 只表示 `source.type`。
 
-调用方必须用 `target` 判断 `static`、`mihomo`、`sing-box` 或
+调用方必须用 `target` 判断 `static`、`script`、`mihomo`、`sing-box` 或
 `shadowrocket`，不能从 `type` 推断文件 kind。
 
 ### `POST /v1/files`

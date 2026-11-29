@@ -362,7 +362,7 @@ describe("ProcessorBuilder", () => {
     ]);
   });
 
-  it("binds shared script and custom key-value editors into one ordered chain", async () => {
+  it("edits file scripts and custom parameters in one ordered chain", async () => {
     const user = userEvent.setup();
     const { serializedProcessors } = renderProcessorBuilder({
       defaultValue: [

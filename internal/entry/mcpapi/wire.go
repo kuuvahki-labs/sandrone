@@ -75,16 +75,21 @@ func (config fileConfig) domain() (*domain.FileConfig, error) {
 }
 
 type fileSpec struct {
-	Name        string            `json:"name"`
-	DisplayName string            `json:"display_name,omitempty"`
-	Kind        domain.FileKind   `json:"kind"`
-	Source      domain.FileSource `json:"source"`
-	Config      *fileConfig       `json:"config,omitzero"`
-	Processors  []processorSpec   `json:"processors,omitempty"`
-	Meta        map[string]string `json:"meta,omitempty"`
+	Name        string                 `json:"name"`
+	DisplayName string                 `json:"display_name,omitempty"`
+	Kind        domain.FileKind        `json:"kind"`
+	Source      domain.FileSource      `json:"source"`
+	Args        domain.Parameters[any] `json:"args,omitempty"`
+	Config      *fileConfig            `json:"config,omitzero"`
+	Processors  []processorSpec        `json:"processors,omitempty"`
+	Meta        map[string]string      `json:"meta,omitempty"`
 }
 
 func (spec fileSpec) domain() (domain.FileSpec, error) {
+	args, err := rawParameters(spec.Args)
+	if err != nil {
+		return domain.FileSpec{}, fmt.Errorf("args: %w", err)
+	}
 	processors, err := processorSpecsDomain(spec.Processors)
 	if err != nil {
 		return domain.FileSpec{}, err
@@ -101,6 +106,7 @@ func (spec fileSpec) domain() (domain.FileSpec, error) {
 		DisplayName: spec.DisplayName,
 		Kind:        spec.Kind,
 		Source:      spec.Source,
+		Args:        args,
 		Config:      config,
 		Processors:  processors,
 		Meta:        spec.Meta,

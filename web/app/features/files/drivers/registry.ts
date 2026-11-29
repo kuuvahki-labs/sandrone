@@ -1,12 +1,14 @@
 import type { FileDriverDefinition } from "./core/file-driver";
 import { createFileDriverRegistry, type FileDriverRegistry } from "./core/registry";
 import { mihomoFileDriverDefinition } from "./mihomo/driver";
+import { scriptFileDriverDefinition } from "./script/driver";
 import { shadowrocketFileDriverDefinition } from "./shadowrocket/driver";
 import { singBoxFileDriverDefinition } from "./sing-box/driver";
 import { staticFileDriverDefinition } from "./static/driver";
 
 export const FILE_DRIVER_REGISTRY: FileDriverRegistry = createFileDriverRegistry([
   staticFileDriverDefinition,
+  scriptFileDriverDefinition,
   mihomoFileDriverDefinition,
   singBoxFileDriverDefinition,
   shadowrocketFileDriverDefinition,

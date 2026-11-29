@@ -3,6 +3,7 @@ import type { Parameter } from "~/shared/parameters/model";
 export type ResourceStatus = "ready" | "warning" | "empty" | "unknown";
 
 export interface ResourceOption {
+  kind?: string;
   name: string;
   title: string;
 }

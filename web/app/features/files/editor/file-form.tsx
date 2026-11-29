@@ -8,9 +8,12 @@ import type { LoadSubscriptionPreview } from "~/features/files/config/components
 import type { LoadRuleSetCatalog } from "~/features/files/config/components/rule-set-catalog-dialog";
 import type { ConfigNamingLocale } from "~/features/files/config/model/naming";
 import type { FileDriverDefinition } from "~/features/files/drivers/core/file-driver";
+import { fileDriver } from "~/features/files/drivers/registry";
 import type { FileConfigDetail, FileSourceDetail } from "~/features/files/model/types";
 import { FileProcessorBuilder, type FileProcessorBuilderHandle } from "~/features/files/processors/processor-builder";
 import { useI18n } from "~/shared/i18n/context";
+import type { Parameter } from "~/shared/parameters/model";
+import { ParameterEditor } from "~/shared/parameters/parameter-editor";
 import type { ProcessorDetail, RemoteInputDefaults, ResourceOption } from "~/shared/resources/types";
 
 import { requireFileDriverUI } from "./file-driver-ui-registry";
@@ -21,6 +24,10 @@ import { FileSourceEditor } from "./source-editor";
 export interface FileFormFieldsProps {
   defaultName: string;
   configDefault?: FileConfigDetail;
+  argsDefault?: Parameter[];
+  kindOptions?: string[];
+  onKindChange?: (kind: string) => void;
+  onNameChange?: (name: string) => void;
   description?: string;
   displayName?: string;
   driver: Readonly<FileDriverDefinition>;
@@ -38,8 +45,9 @@ export interface FileFormFieldsProps {
   subscriptions?: ResourceOption[];
 }
 
-export function FileFormFields({ configDefault, defaultName, description = "", displayName = "", driver, loadRuleSetCatalog, loadSubscriptionPreview, mode, onDirty, onValidityChange, processorsDefault, remoteDefaults, scriptFiles, scriptTimeoutMS, sourceDefault, sourceEditorKey, subscriptions = [] }: FileFormFieldsProps) {
+export function FileFormFields({ argsDefault, kindOptions, onKindChange, onNameChange, configDefault, defaultName, description = "", displayName = "", driver, loadRuleSetCatalog, loadSubscriptionPreview, mode, onDirty, onValidityChange, processorsDefault, remoteDefaults, scriptFiles, scriptTimeoutMS, sourceDefault, sourceEditorKey, subscriptions = [] }: FileFormFieldsProps) {
   const { locale, t } = useI18n();
+  const [fileArgs, setFileArgs] = useState<Parameter[]>(argsDefault ?? []);
   const initialConfigDraft = driver.configuration.mode === "structured"
     ? driver.configuration.adapter.decode(configDefault, locale)
     : undefined;
@@ -106,14 +114,18 @@ export function FileFormFields({ configDefault, defaultName, description = "", d
     <div className="grid gap-4">
       <WorkbenchGroupSection collapsible={false} id="file-basic-settings" label={t("files.form.basic")}>
         <div className="grid gap-4 md:grid-cols-2">
-          <TextField disabled={mode === "edit"} fullWidth required={mode === "create"} defaultValue={defaultName} label={t("labels.name")} name="name" />
+          <TextField disabled={mode === "edit"} fullWidth required={mode === "create"} defaultValue={defaultName} label={t("labels.name")} name="name" onChange={(event) => onNameChange?.(event.target.value)} />
           <TextField fullWidth defaultValue={displayName} label={t("files.form.displayName")} name="display_name" />
           <TextField fullWidth multiline className="md:col-span-2" defaultValue={description} label={t("files.form.description")} minRows={2} name="description" />
           <FileTypeSummary
             icon={driver.presentation.icon}
             label={t(driver.presentation.labelKey)}
             title={t("files.form.fileType")}
+            value={driver.kind}
+            options={kindOptions?.map((kind) => ({ value: kind, label: t(fileDriver(kind)!.presentation.labelKey) }))}
+            onChange={onKindChange ? (kind) => { onDirty?.(); onKindChange(kind); } : undefined}
           />
+          {kindOptions ? <input name="kind" type="hidden" value={driver.kind} /> : null}
         </div>
       </WorkbenchGroupSection>
       {isConfig ? (
@@ -151,13 +163,17 @@ export function FileFormFields({ configDefault, defaultName, description = "", d
         </section>
       ) : (
         <WorkbenchGroupSection collapsible={false} id="file-content-source" label={t("files.form.contentSource")}>
-          <FileSourceEditor defaultValue={sourceDefault} key={sourceEditorKey} onDirty={onDirty} remoteDefaults={remoteDefaults} />
+          <FileSourceEditor defaultValue={sourceDefault} key={sourceEditorKey} language={driver.source.syntax} onDirty={onDirty} remoteDefaults={remoteDefaults} />
+          <div hidden={driver.kind !== "script"}>
+            <input name="args" type="hidden" value={JSON.stringify(fileArgs)} />
+            <ParameterEditor label={t("files.defaultArgs")} value={fileArgs} valueKind="json" onChange={(args) => { onDirty?.(); setFileArgs(args); }} />
+          </div>
         </WorkbenchGroupSection>
       )}
       <WorkbenchGroupSection keepMounted count={currentProcessors.length} defaultExpanded headerActionsBeforeToggle headerActions={<span ref={setProcessorActionsContainer} />} id="file-processors" label={t("files.form.processors")}>
         {missingProcessorPresets.map((preset) => <Alert key={preset.id} severity="warning">{t(preset.configurationUse!.missingNoticeKey)}</Alert>)}
         {processorConfigurationNotices.map((notice, index) => <Alert key={`${notice.messageKey}-${index}`} severity="warning">{t(notice.messageKey, notice.params)}</Alert>)}
-        <FileProcessorBuilder actionsContainer={processorActionsContainer} ref={processorBuilderRef} onValueChange={handleProcessorsChange} defaultValue={initialProcessors} key={driver.kind} kind={driver.kind} onDirty={onDirty} onValidityChange={setProcessorsValid} remoteDefaults={remoteDefaults} scriptFiles={scriptFiles} scriptTimeoutMS={scriptTimeoutMS} />
+        <FileProcessorBuilder actionsContainer={processorActionsContainer} ref={processorBuilderRef} onValueChange={handleProcessorsChange} defaultValue={initialProcessors} key={driver.configuration.mode === "none" ? "raw" : driver.kind} kind={driver.kind} onDirty={onDirty} onValidityChange={setProcessorsValid} remoteDefaults={remoteDefaults} scriptFiles={scriptFiles} scriptTimeoutMS={scriptTimeoutMS} />
       </WorkbenchGroupSection>
     </div>
   );

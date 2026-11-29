@@ -66,6 +66,7 @@ export function fileDetailFromAPI(value: unknown): FileDetail {
     name: stringField(item.name),
     displayName: stringField(item.display_name) || undefined,
     kind,
+    ...(item.args === undefined ? {} : { args: decodeParameters(item.args) }),
     createdAt: stringField(item.created_at) || undefined,
     updatedAt: stringField(item.updated_at) || undefined,
     source: fileSourceFromAPI(item.source),

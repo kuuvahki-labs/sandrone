@@ -138,7 +138,7 @@ interface FileDriverBase {
     defaultBase: (namingLocale: ConfigNamingLocale) => string;
     basePlaceholder: string;
     remoteURLPlaceholder: string;
-    syntax: "text" | "yaml" | "json" | "ini";
+    syntax: "text" | "yaml" | "json" | "ini" | "javascript";
     strategy: "required" | "optional-base";
     validate: (source: FileSourceDetail) => FileInputValidationCode | null;
   };

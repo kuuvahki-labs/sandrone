@@ -11,8 +11,9 @@
 | `name` | string | 资源名。保存资源时必须非空；内联渲染时可由请求的 `name` 补入。 |
 | `display_name` | string | 可选显示名；保存时会去除首尾空白。 |
 | `kind` | string | 必填且区分大小写，必须是下列 canonical kind 之一。 |
-| `source` | object | `FileSource`。typed 文件可以用空对象选择内建 base；`static` 必须给出可读取的 source。 |
-| `config` | object | 仅供 typed 文件使用；`static` 出现此字段即报错。 |
+| `source` | object | `FileSource`。typed 文件可以用空对象选择内建 base；`static` 和 `script` 必须给出可读取的 source。 |
+| `config` | object | 仅供 typed 文件使用；`static` 和 `script` 出现此字段即报错。 |
+| `args` | array | 仅 `kind: script` 支持非空参数集合；作为该脚本被引用执行时的默认参数。格式见[参数集合](processors.md#参数集合)。 |
 | `processors` | array | `ProcessorSpec` 列表，按声明顺序选择并执行对应 stage。 |
 | `meta` | object<string,string> | 随文件保留的调用方元数据。 |
 | `created_at`、`updated_at` | RFC 3339 time | 可选资源时间戳，由存储层原样往返。 |
@@ -22,12 +23,16 @@
 | canonical kind | 文件语法 | 缺省 base | 节点渲染目标 |
 | --- | --- | --- | --- |
 | `static` | 不解释 | 无 | 无 |
+| `script` | JavaScript 正文 | 无 | 无 |
 | `mihomo` | YAML | 内建 Mihomo 基础配置 | Mihomo proxy 列表 |
 | `sing-box` | JSON | 内建 sing-box 基础配置 | sing-box outbound/endpoints |
 | `shadowrocket` | INI | `[General]` | 无；配置与客户端订阅节点分离 |
 
 因此 `kind: static` 也必须显式写出；空字符串、`Static`、` static ` 和未注册值
 均为无效输入。
+
+`script` 用于登记可引用的 JS 来源；读取该资源只生成正文，不执行其中的 JS。
+默认参数和调用方覆盖的优先级见[脚本 API](scripting-api.md#inputargs-合并)。
 
 ## FileSource
 
@@ -53,7 +58,7 @@
 
 对 typed kind，`source.type` 为空表示使用该 driver 的内建 base。若给出
 `inline` 或 `remote`，读取结果就是自定义 base，并必须能按该 kind
-的 YAML、JSON 或 INI 语法解析。对 `static`，空 `source.type` 会在读取时失败。
+的 YAML、JSON 或 INI 语法解析。对 `static` 和 `script`，空 `source.type` 会在读取时失败。
 
 ## FileConfig
 

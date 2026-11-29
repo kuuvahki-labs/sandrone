@@ -78,7 +78,7 @@ function mergeModeLabel(mode: FileMergeMode, t: Translator): string {
   return t(keys[mode]);
 }
 
-function mergePlaceholder(syntax: "text" | "yaml" | "json" | "ini"): string {
+function mergePlaceholder(syntax: "text" | "yaml" | "json" | "ini" | "javascript"): string {
   if (syntax === "json") return "{\n  \"log\": { \"level\": \"debug\" }\n}";
   if (syntax === "ini") return "[General]\nloglevel = notify\n\n[Rule+]\nFINAL,DIRECT";
   return "mode: global";

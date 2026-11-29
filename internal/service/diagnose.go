@@ -298,7 +298,7 @@ func looksLikeFileSpec(doc map[string]any) bool {
 	}
 	kind, _ := doc["kind"].(string)
 	switch domain.FileKind(strings.TrimSpace(kind)) {
-	case domain.FileKindStatic, domain.FileKindMihomo, domain.FileKindSingBox, domain.FileKindShadowrocket:
+	case domain.FileKindStatic, domain.FileKindScript, domain.FileKindMihomo, domain.FileKindSingBox, domain.FileKindShadowrocket:
 		return true
 	default:
 		return false
@@ -361,6 +361,7 @@ func decodeJSONDefinition[T any](content []byte, out *T) error {
 }
 
 func (s *Service) diagnoseNodes(ctx context.Context, req domain.DiagnoseRequest, result *domain.DiagnoseResult) error {
+	ctx, dependencies := withScriptDependencies(s.withResourceReads(ctx))
 	var (
 		parsed *parseInputResult
 		err    error
@@ -438,7 +439,8 @@ func (s *Service) diagnoseNodes(ctx context.Context, req domain.DiagnoseRequest,
 		return domain.NewError(domain.CodeNodeValidationFailed, "node input produced no final nodes")
 	}
 	result.Nodes = append([]domain.NodeIR{}, nodes...)
-	result.Report = s.prepareReport("diagnose", domain.Report{SourceResults: parsed.SourceResults, Warnings: append([]domain.Warning{}, result.Warnings...), SourceRefs: append([]domain.SourceRef{}, result.SourceRefs...)})
+	result.Dependencies = append(result.Dependencies, (*dependencies)...)
+	result.Report = s.prepareReport("diagnose", domain.Report{SourceResults: parsed.SourceResults, Warnings: append([]domain.Warning{}, result.Warnings...), SourceRefs: append([]domain.SourceRef{}, result.SourceRefs...), Dependencies: *dependencies})
 	return nil
 }
 

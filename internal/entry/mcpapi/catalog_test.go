@@ -56,12 +56,12 @@ func TestPublishedSchemasMatchRealProcessorAndFileDecoders(t *testing.T) {
 			Examples          []map[string]any   `json:"examples"`
 		}
 		readJSONResource(t, ctx, session, uri, &document)
-		if capability.Kind == domain.FileKindStatic {
+		if capability.Kind == domain.FileKindStatic || capability.Kind == domain.FileKindScript {
 			require.False(t, document.SettingsSupported)
 			require.Nil(t, document.SettingsSchema)
 			for _, settings := range []jsontext.Value{jsontext.Value(`{}`), jsontext.Value(`{"future":true}`)} {
 				spec := domain.FileSpec{
-					Name: "static.txt", Kind: domain.FileKindStatic,
+					Name: "raw-source", Kind: capability.Kind,
 					Source: domain.FileSource{Type: "inline", Content: "static"},
 					Config: &domain.FileConfig{Settings: settings},
 				}

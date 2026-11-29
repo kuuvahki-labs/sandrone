@@ -44,6 +44,7 @@ export function FilesPage({ createActions, items, loaded = true, onCopy, onDelet
   const localCount = items.filter((item) => !isConfigFile(item) && item.sourceType !== "remote").length;
   const remoteCount = items.filter((item) => item.sourceType === "remote").length;
   const configCount = items.filter(isConfigFile).length;
+  const scriptCount = items.filter((item) => item.kind === "script").length;
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return items.filter((item) => {
@@ -93,6 +94,13 @@ export function FilesPage({ createActions, items, loaded = true, onCopy, onDelet
               selected={fileFilter === "config"}
               value={loaded ? configCount : undefined}
               onSelect={() => setFileFilter((current) => current === "config" ? "all" : "config")}
+            />
+            <Metric
+              actionLabel={t("actions.filterBy", { label: t("files.kind.script") })}
+              label={t("files.kind.script")}
+              selected={fileFilter === "script"}
+              value={loaded ? scriptCount : undefined}
+              onSelect={() => setFileFilter((current) => current === "script" ? "all" : "script")}
             />
           </MetricGroup>
         )}
@@ -158,7 +166,7 @@ export function FilesPage({ createActions, items, loaded = true, onCopy, onDelet
   );
 }
 
-type FileListFilter = "all" | "config" | "local" | "remote";
+type FileListFilter = "all" | "config" | "local" | "remote" | "script";
 
 function fileMatchesFilter(item: FileItem, filter: FileListFilter): boolean {
   switch (filter) {
@@ -170,12 +178,14 @@ function fileMatchesFilter(item: FileItem, filter: FileListFilter): boolean {
       return !isConfigFile(item) && item.sourceType !== "remote";
     case "remote":
       return item.sourceType === "remote";
+    case "script":
+      return item.kind === "script";
   }
 }
 
 function fileIcon(item: FileItem) {
   const driver = fileDriver(item.kind);
-  if (driver && driver.configuration.mode !== "none") return <FileDriverIcon icon={driver.presentation.icon} />;
+  if (driver && (driver.configuration.mode !== "none" || item.kind === "script")) return <FileDriverIcon icon={driver.presentation.icon} />;
   return <FileDriverIcon icon={isRemoteFile(item) ? "remote" : "file"} />;
 }
 
@@ -185,7 +195,7 @@ function isRemoteFile(item: FileItem): boolean {
 
 function fileUsageLabel(item: FileItem, t: Translator): string {
   const driver = fileDriver(item.kind);
-  if (driver && driver.configuration.mode !== "none") return t(driver.presentation.labelKey);
+  if (driver && (driver.configuration.mode !== "none" || item.kind === "script")) return t(driver.presentation.labelKey);
   if (item.kind && !driver) return item.kind;
   if (item.sourceType === "remote") return t("files.usage.remote");
   return t("files.usage.local");

@@ -152,6 +152,10 @@ service 为同一次文件请求维护调用栈和 memo：
 
 typed `config.subscriptions` 是声明式依赖；脚本读取是动态依赖。两者都由 service 解析，processor 不直接访问 MetaStore。
 
+脚本处理器通过 `source.type: file` 读取脚本文件时，先按原文件管线生成 JS 正文，
+再将脚本文件的默认参数与调用方参数合并，见[脚本参数](../reference/scripting-api.md#inputargs-合并)。
+生成 JS 正文的过程不继承调用方参数，脚本文件 revision 参与订阅快照的依赖校验。
+
 ## 失败与发布原子性
 
 文件生成按请求在内存中构造下一份 `FileDocument`。driver compile 或任一 processor 失败时，`GetFile` 和 `ValidateFile` 返回错误，不发布部分 `FileResult`，也不把已经执行的中间正文作为成功响应。

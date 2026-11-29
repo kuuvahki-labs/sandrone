@@ -1,4 +1,4 @@
-import { type SyntheticEvent, useState } from "react";
+import { type SyntheticEvent, useRef, useState } from "react";
 import SaveIcon from "@mui/icons-material/Save";
 import Alert from "@mui/material/Alert";
 
@@ -41,7 +41,19 @@ export function FileNewPage({ existingFiles = [], loadRuleSetCatalog, loadSubscr
   const [pendingOverwrite, setPendingOverwrite] = useState<PendingFileOverwrite | null>(null);
   const [valid, setValid] = useState(true);
   const createPreset = FILE_DRIVER_REGISTRY.resolveCreatePreset(source) ?? FILE_DRIVER_REGISTRY.resolveCreatePreset("local")!;
-  const driver = FILE_DRIVER_REGISTRY.get(createPreset.kind)!;
+  const [kind, setKind] = useState(createPreset.kind);
+  const kindManuallySelected = useRef(false);
+  const driver = FILE_DRIVER_REGISTRY.get(kind)!;
+
+  function selectKind(nextKind: string) {
+    kindManuallySelected.current = true;
+    setKind(nextKind);
+  }
+
+  function inferKindFromName(name: string) {
+    if (kindManuallySelected.current) return;
+    setKind(name.trim().toLowerCase().endsWith(".js") ? "script" : "static");
+  }
 
   function requestBack() {
     if (dirty) {
@@ -97,7 +109,10 @@ export function FileNewPage({ existingFiles = [], loadRuleSetCatalog, loadSubscr
         <FileFormFields
           defaultName={createPreset.initialName}
           driver={driver}
-          key={`${driver.kind}:${createPreset.source}`}
+          key={createPreset.source}
+          kindOptions={createPreset.kind === "static" ? ["static", "script"] : undefined}
+          onKindChange={createPreset.kind === "static" ? selectKind : undefined}
+          onNameChange={createPreset.kind === "static" ? inferKindFromName : undefined}
           loadSubscriptionPreview={loadSubscriptionPreview}
           loadRuleSetCatalog={loadRuleSetCatalog}
           mode="create"

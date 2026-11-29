@@ -65,7 +65,7 @@ func (r *Registry) register(driver Driver) error {
 	if kind == "" {
 		return fmt.Errorf("typed file driver kind is required")
 	}
-	if kind == domain.FileKindStatic {
+	if kind == domain.FileKindStatic || kind == domain.FileKindScript {
 		return fmt.Errorf("typed file driver kind %q is reserved", kind)
 	}
 	if descriptor.MediaType == "" {

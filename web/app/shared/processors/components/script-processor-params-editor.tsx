@@ -174,7 +174,7 @@ type RemoteScriptSourceDraft = { type: "remote"; remote: RemoteScriptDraft; sha2
 
 function scriptFileOptionsFor(files: ResourceOption[], currentPath: string): ScriptFileOption[] {
   const options = files
-    .filter((file) => file.name.toLowerCase().endsWith(".js"))
+    .filter((file) => file.kind === "script")
     .map((file) => ({ label: resourceOptionText(file), value: file.name }))
     .sort((left, right) => left.value.localeCompare(right.value));
   const seen = new Set(options.map((option) => option.value));

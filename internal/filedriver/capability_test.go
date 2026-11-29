@@ -27,9 +27,17 @@ func TestCapabilities(t *testing.T) {
 		domain.FileKindMihomo,
 		domain.FileKindSingBox,
 		domain.FileKindShadowrocket,
+		domain.FileKindScript,
 	}, kinds)
 
 	for _, capability := range capabilities[1:] {
+		if capability.Kind == domain.FileKindScript {
+			require.Nil(t, capability.SettingsPrototype)
+			require.Equal(t, "javascript", capability.Syntax)
+			require.Equal(t, ".js", capability.DefaultExtension)
+			require.True(t, capability.SourceRules.Required)
+			continue
+		}
 		require.NotNil(t, capability.SettingsPrototype, "%s", capability.Kind)
 		require.NotEmpty(t, capability.MediaType, "%s", capability.Kind)
 		require.NotEmpty(t, capability.Syntax, "%s", capability.Kind)

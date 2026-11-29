@@ -38,7 +38,7 @@ export default function NewSubscriptionRoute() {
       probeCacheTTLSeconds={app.effectiveSettings.cache_defaults.probe_ttl_seconds}
       probeDefaults={app.effectiveSettings.probe_defaults}
       remoteDefaults={remoteInputDefaultsFromSettings(app.effectiveSettings)}
-      scriptFiles={files.items.map(({ name, title }) => ({ name, title }))}
+      scriptFiles={files.items.map(({ name, title, kind }) => ({ name, title, kind }))}
       scriptTimeoutMS={app.effectiveSettings.script_defaults.timeout_ms}
       sources={subscriptions.items}
       type={type}

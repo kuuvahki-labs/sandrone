@@ -44,6 +44,7 @@ func TestPublicFileKindAndConfigAliases(t *testing.T) {
 	}
 	require.Equal(t, sandrone.FileKind("mihomo"), kind)
 	require.Equal(t, sandrone.FileKind("static"), sandrone.FileKindStatic)
+	require.Equal(t, sandrone.FileKind("script"), sandrone.FileKindScript)
 	require.Equal(t, sandrone.FileKind("sing-box"), sandrone.FileKindSingBox)
 	require.Equal(t, sandrone.FileKind("shadowrocket"), sandrone.FileKindShadowrocket)
 	require.JSONEq(t, `{"groups":[]}`, string(config.Settings))

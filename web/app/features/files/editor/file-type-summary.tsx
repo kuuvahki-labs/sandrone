@@ -1,6 +1,7 @@
 import Typography from "@mui/material/Typography";
 
 import type { FileDriverIcon as FileDriverIconName } from "~/features/files/drivers/core/file-driver";
+import { SelectField } from "~/shared/ui/form-fields";
 
 import { FileDriverIcon } from "./file-driver-icon";
 
@@ -8,9 +9,16 @@ export interface FileTypeSummaryProps {
   icon: FileDriverIconName;
   label: string;
   title: string;
+  value?: string;
+  options?: Array<{ value: string; label: string }>;
+  onChange?: (value: string) => void;
 }
 
-export function FileTypeSummary({ icon, label, title }: FileTypeSummaryProps) {
+export function FileTypeSummary({ icon, label, title, value, options, onChange }: FileTypeSummaryProps) {
+  if (options && onChange) {
+    return <SelectField className="md:col-span-2" label={title} options={options} value={value ?? ""} onChange={onChange} />;
+  }
+
   return (
     <div
       aria-label={title}

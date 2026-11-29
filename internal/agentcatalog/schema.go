@@ -33,8 +33,9 @@ func FileSpecSchema(requireName bool) *jsonschema.Schema {
 	return closedObject(map[string]*jsonschema.Schema{
 		"name":         stringSchema(),
 		"display_name": stringSchema(),
-		"kind":         enumSchema("static", "mihomo", "sing-box", "shadowrocket"),
+		"kind":         enumSchema("static", "script", "mihomo", "sing-box", "shadowrocket"),
 		"source":       fileSourceSchema(),
+		"args":         ParameterSchema(nil),
 		"config":       fileConfigSchema(),
 		"processors":   arraySchema(processorSpecSchema()),
 		"meta":         stringMapSchema(),

@@ -12,7 +12,7 @@ export SANDRONE_TOKEN="sandrone"
 
 ## Nodes-stage：给节点名加前缀
 
-先把脚本保存为 `kind=static` 的受控文件资源：
+先把脚本保存为 `kind=script` 的受控文件资源：
 
 ```sh
 curl -sS -X POST "$SANDRONE_API/v1/files" \
@@ -20,7 +20,7 @@ curl -sS -X POST "$SANDRONE_API/v1/files" \
   -H "Content-Type: application/json" \
   --data '{
     "name": "rename.js",
-    "kind": "static",
+    "kind": "script",
     "source": {
       "type": "inline",
       "content": "function main(input, api) {\n  var prefix = input.args && input.args.prefix || \"\"\n  input.nodes = input.nodes.map(function (node) {\n    node.name = prefix + node.name\n    return node\n  })\n  return input\n}\n"
@@ -107,7 +107,7 @@ curl -sS -X POST \
 ```sh
 jq -Rs '{
   name: "normalize-nodes.js",
-  kind: "static",
+  kind: "script",
   source: {type: "inline", content: .}
 }' examples/scripts/normalize-nodes.js |
 curl -fsS -X POST "$SANDRONE_API/v1/files" \
@@ -162,10 +162,10 @@ curl -sS -X POST "$SANDRONE_API/v1/files" \
   -H "Content-Type: application/json" \
   --data '{
     "name": "patch-yaml.js",
-    "kind": "static",
+    "kind": "script",
     "source": {
       "type": "inline",
-      "content": "function main(input, api) {\n  var document = api.yaml.parse(input.file.content)\n  document[\"mixed-port\"] = input.args && input.args.port || 7890\n  input.file.content = api.yaml.stringify(document)\n  return input\n}\n"
+      "content": "function main(input, api) {\n  var document = api.yaml.parse(input.file.content)\n  document[\"mixed-port\"] = Number(input.args && input.args.port || 7890)\n  input.file.content = api.yaml.stringify(document)\n  return input\n}\n"
     }
   }'
 ```
@@ -230,6 +230,32 @@ curl -fsS \
 ```
 
 仅做 YAML、JSON 或 INI 的确定性结构合并时，优先使用 file-stage `merge`；脚本用于条件或计算逻辑。
+
+## 默认参数与客户端覆盖
+
+沿用“文件”页的新建文件入口，名称以 `.js` 结尾时会自动选择“脚本”类型；手动改过类型后以手选为准。
+填写内容来源和默认参数，客户端仍在原脚本处理器中选择文件引用，并按需填写自己的参数。
+
+接续上一节，为 `patch-yaml.js` 设置默认端口：
+
+```sh
+curl -fsS -H "Authorization: Bearer $SANDRONE_TOKEN" \
+  "$SANDRONE_API/v1/files/patch-yaml.js?mode=spec" |
+jq '.args = [{key:"port",value:7890,enabled:true}]' |
+curl -fsS -X POST "$SANDRONE_API/v1/files" \
+  -H "Authorization: Bearer $SANDRONE_TOKEN" \
+  -H "Content-Type: application/json" --data-binary @-
+```
+
+原客户端的 `port=7891` 仍覆盖默认端口；不提供本地 `port` 的客户端使用 `7890`：
+
+```sh
+curl -fsS -H "Authorization: Bearer $SANDRONE_TOKEN" \
+  "$SANDRONE_API/v1/files/script-demo.yaml" | grep '^mixed-port: 7891$'
+```
+
+默认参数、客户端参数和请求参数都进入原有 `input.args`，脚本中已有的参数过滤逻辑继续适用。
+修改脚本默认值不改写客户端定义，完整优先级见[脚本 API](../reference/scripting-api.md#inputargs-合并)。
 
 ## 查看 warning
 
