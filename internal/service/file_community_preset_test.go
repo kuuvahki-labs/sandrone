@@ -540,6 +540,34 @@ func TestServiceExampleScriptTailscaleNativeSwitch(t *testing.T) {
 	original, err := svc.GetFile(t.Context(), domain.FileRequest{Spec: &base})
 	require.NoError(t, err)
 
+	t.Run("share enables subnet routing by default", func(t *testing.T) {
+		spec := base
+		processor := tailscaleNativeExampleProcessor(t, script)
+		delete(processor.Params, "args")
+		spec.Processors = []domain.ProcessorSpec{processor}
+		require.NoError(t, svc.PutFile(t.Context(), spec))
+		share, err := svc.CreateShare(t.Context(), domain.ShareCreateRequest{
+			TargetKind: "file", TargetName: spec.Name,
+			LinkArgs: map[string]string{"tailscale": "1", "subnets": "192.168.8.0/24"},
+		})
+		require.NoError(t, err)
+		bare, err := svc.RenderShare(t.Context(), domain.ShareRenderRequest{ID: share.ID})
+		require.NoError(t, err)
+		doc := decodeSingBoxCommunityPresetResult(t, bare.Body)
+		endpoint := requireStringMapWithField(t, requireAnySlice(t, doc["endpoints"]), "tag", "ts-ep")
+		require.Equal(t, true, endpoint["accept_routes"])
+		route := requireStringMap(t, doc["route"])
+		require.Contains(t, requireAnySlice(t, route["rules"]), map[string]any{
+			"action": "route", "outbound": "ts-ep", "ip_cidr": []any{"192.168.8.0/24"},
+		})
+
+		_, err = svc.PatchShareLinkArgs(t.Context(), share.ID, domain.ShareLinkArgsPatch{LinkArgEnabled: map[string]bool{"tailscale": false}})
+		require.NoError(t, err)
+		disabled, err := svc.RenderShare(t.Context(), domain.ShareRenderRequest{ID: share.ID})
+		require.NoError(t, err)
+		require.JSONEq(t, string(original.Content), string(disabled.Body))
+	})
+
 	for _, tc := range []struct {
 		name    string
 		saved   any

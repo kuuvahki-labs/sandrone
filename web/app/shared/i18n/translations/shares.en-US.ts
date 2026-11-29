@@ -1,6 +1,7 @@
 export const shareEnUS = {
+  "shares.messages.toggleUnconfirmed": "The server did not confirm this change. Try again.",
   "shares.details.editArgs": "Edit parameters",
-  "shares.details.includeArgs": "Parameters to include in the link",
+  "shares.details.includeArgs": "Default parameters",
   "share.create.saving": "Saving…",
   "share.result.done": "Done",
   "share.ageRecipient": "age X25519 recipient public key",

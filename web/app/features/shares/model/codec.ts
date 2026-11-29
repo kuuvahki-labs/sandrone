@@ -29,6 +29,25 @@ export function decodeShareLinkArgs(response: unknown): Record<string, string> {
   return stringMapField(args);
 }
 
+export function decodeShareLinkSettings(response: unknown, id: string) {
+  const share = asRecord(asRecord(response).share);
+  if (share.id !== id) throw new Error("Invalid share detail response");
+  const updatedAt = stringField(share.updated_at);
+  return {
+    linkArgs: decodeShareLinkArgs(response),
+    linkArgEnabled: linkArgEnabledField(share.link_arg_enabled),
+    ...(updatedAt && { updatedAt }),
+  };
+}
+
+function linkArgEnabledField(value: unknown): Record<string, boolean> | undefined {
+  if (value == null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value) || Object.values(value).some((item) => typeof item !== "boolean")) {
+    throw new Error("Invalid share parameter enablement");
+  }
+  return value as Record<string, boolean>;
+}
+
 function shareItemFromRecord(item: Record<string, unknown>, publicBaseUrl: string): ShareItem | null {
   const base = publicBaseUrl.trim().replace(/\/+$/, "");
   const id = stringField(item.id);
@@ -58,6 +77,7 @@ function shareItemFromRecord(item: Record<string, unknown>, publicBaseUrl: strin
     validUntil,
     ageRecipient,
     linkArgs: item.link_args ? stringMapField(item.link_args) : undefined,
+    linkArgEnabled: linkArgEnabledField(item.link_arg_enabled),
     createdAt,
     updatedAt,
     status: shareStatus(validFrom, validUntil),

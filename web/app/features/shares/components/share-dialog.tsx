@@ -11,7 +11,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 
 import type { CopyShareResult } from "~/features/shares/data/create-share-actions";
-import { shareCopyFormats, shareUrlWithArgs } from "~/features/shares/model/share-formats";
+import { shareCopyFormats } from "~/features/shares/model/share-formats";
 import type { ShareItem, ShareTarget } from "~/features/shares/model/types";
 import { useI18n } from "~/shared/i18n/context";
 import { AppDialog } from "~/shared/ui/dialogs";
@@ -20,41 +20,40 @@ import { hasSelectionWithin, selectContents } from "~/shared/ui/text-transfer";
 
 import { ShareLinkArgsField } from "./share-link-args-field";
 import { ShareLinkOptions } from "./share-link-options";
+import { useShareDialogAction } from "./use-share-dialog-action";
 
 interface ShareDialogProps {
   target: ShareTarget;
   onClose: () => void;
   onCopy: (item: ShareItem) => Promise<CopyShareResult>;
   onSubmit: (form: FormData) => Promise<ShareItem | null>;
+  onToggle: (id: string, key: string, enabled: boolean) => Promise<Pick<ShareItem, "linkArgs" | "linkArgEnabled" | "updatedAt">>;
 }
 
-export function ShareDialog({ target, onClose, onCopy, onSubmit }: ShareDialogProps) {
+export function ShareDialog({ target, onClose, onCopy, onSubmit, onToggle }: ShareDialogProps) {
   const { t } = useI18n();
-  const [error, setError] = useState("");
+  const { busy: submitting, error, run } = useShareDialogAction();
   const [result, setResult] = useState<ShareItem | null>(null);
-  const [omittedArgs, setOmittedArgs] = useState<string[]>([]);
-  const [submitting, setSubmitting] = useState(false);
   const publicUrlElement = useRef<HTMLElement | null>(null);
 
   async function handleSubmit(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
-    setError("");
-    setSubmitting(true);
-    try {
+    await run(async () => {
       const created = await onSubmit(new FormData(event.currentTarget));
       if (created) setResult(created);
-    } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : t("errors.operationFailedRetry"));
-    } finally {
-      setSubmitting(false);
-    }
+    });
   }
 
   if (result) {
-    const url = shareUrlWithArgs(result.publicUrl, result.linkArgs, omittedArgs);
     return (
-      <AppDialog title={t("messages.shareCreated")} onClose={onClose}>
-        <ShareLinkOptions args={result.linkArgs} omitted={omittedArgs} onChange={setOmittedArgs} />
+      <AppDialog disableClose={submitting} title={t("messages.shareCreated")} onClose={onClose}>
+        <ShareLinkOptions args={result.linkArgs} enabled={result.linkArgEnabled} disabled={submitting} onChange={(key, enabled) => {
+          void run(async () => {
+            const settings = await onToggle(result.id, key, enabled);
+            setResult({ ...result, ...settings });
+          });
+        }} />
+        {error && <Alert severity="error">{error}</Alert>}
         <Typography
           className="block cursor-text break-words select-text"
           component="code"
@@ -65,15 +64,15 @@ export function ShareDialog({ target, onClose, onCopy, onSubmit }: ShareDialogPr
             }
           }}
         >
-          {url}
+          {result.publicUrl}
         </Typography>
         <div className="mt-5 grid gap-3">
-          <QrCodePanel label={t("shares.qrcode.label", { name: result.title })} value={url} />
+          <QrCodePanel label={t("shares.qrcode.label", { name: result.title })} value={result.publicUrl} />
         </div>
         <DialogActions className="px-0 pb-0">
-          <Button type="button" onClick={onClose}>{t("share.result.done")}</Button>
+          <Button disabled={submitting} type="button" onClick={onClose}>{t("share.result.done")}</Button>
           <Button type="button" variant="contained" onClick={async () => {
-            if (!(await onCopy({ ...result, publicUrl: url })).copied) selectContents(publicUrlElement.current);
+            if (!(await onCopy(result)).copied) selectContents(publicUrlElement.current);
           }}>
             {t("shares.actions.copy")}
           </Button>

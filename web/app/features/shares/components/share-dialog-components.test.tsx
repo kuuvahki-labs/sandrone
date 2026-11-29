@@ -163,13 +163,20 @@ describe("share dialog context", () => {
     expect(await screen.findByRole("dialog", { name: "分享链接已创建" })).toBeInTheDocument();
   });
 
-  it("turns user-entered arguments into selectable links in the creation result", async () => {
+  it("saves enabled arguments from the creation result without changing its public URL", async () => {
     const user = userEvent.setup();
     const writeText = installClipboardMock();
     const createShare = vi.fn().mockImplementation(async (payload) => ({
       share: { ...createResponse.share, link_args: payload.link_args },
     }));
-    renderDialog({ createShare, showNotice: vi.fn() });
+    const args = { tailscale: "1", chain_proxy: "0" };
+    const pending = deferred<unknown>();
+    const setShareLinkArgEnabled = vi.fn()
+      .mockImplementationOnce(() => pending.promise)
+      .mockResolvedValueOnce({ share: { id: "sh_new", link_args: args } })
+      .mockResolvedValueOnce({ share: { id: "sh_new", link_args: args, link_arg_enabled: { chain_proxy: false } } })
+      .mockResolvedValueOnce({ share: { id: "sh_new", link_args: args } });
+    renderDialog({ createShare, setShareLinkArgEnabled, showNotice: vi.fn() });
     await user.click(screen.getByRole("button", { name: "Open route share dialog" }));
     await user.type(screen.getByRole("textbox", { name: "链接参数" }), "tailscale=1{enter}chain_proxy=0");
     await user.click(screen.getByRole("button", { name: "保存分享链接" }));
@@ -177,11 +184,27 @@ describe("share dialog context", () => {
     const result = within(await screen.findByRole("dialog", { name: "分享链接已创建" }));
     expect(createShare).toHaveBeenCalledWith(expect.objectContaining({ link_args: { tailscale: "1", chain_proxy: "0" } }));
     expect(result.getByRole("checkbox", { name: "tailscale=1" })).toBeChecked();
-    await user.click(result.getByRole("checkbox", { name: "chain_proxy=0" }));
-    const expected = `${createdPublicUrl}&arg.tailscale=1`;
-    expect(result.getByText(expected)).toBeVisible();
+    expect(result.getByText(createdPublicUrl)).toBeVisible();
+    const checkbox = result.getByRole("checkbox", { name: "chain_proxy=0" });
+    await user.click(checkbox);
+    expect(setShareLinkArgEnabled).toHaveBeenCalledWith("sh_new", "chain_proxy", false);
+    expect(checkbox).toBeDisabled();
+    expect(checkbox).toBeChecked();
+    expect(setShareLinkArgEnabled).toHaveBeenCalledTimes(1);
+    pending.reject(new Error("write failed"));
+    expect(await result.findByRole("alert")).toHaveTextContent("write failed");
+    await user.click(checkbox);
+    expect(await result.findByRole("alert")).toHaveTextContent("服务端未确认");
+    expect(checkbox).toBeChecked();
+    await user.click(checkbox);
+    await waitFor(() => expect(checkbox).not.toBeChecked());
+    expect(result.getByText(createdPublicUrl)).toBeVisible();
     await user.click(result.getByRole("button", { name: "复制链接" }));
-    expect(writeText).toHaveBeenCalledWith(expected);
+    expect(writeText).toHaveBeenCalledWith(createdPublicUrl);
+    await user.click(checkbox);
+    expect(setShareLinkArgEnabled).toHaveBeenLastCalledWith("sh_new", "chain_proxy", true);
+    expect(checkbox).toBeChecked();
+    expect(result.getByText(createdPublicUrl)).toBeVisible();
   });
 
   it("preserves link selections across clipboard success and fallback", async () => {
@@ -240,12 +263,14 @@ const createdPublicUrl = "https://public.example/s/sh_new/mobile.txt?format=uri-
 
 function renderDialog({
   createShare,
+  setShareLinkArgEnabled,
   showNotice,
 }: {
   createShare: ReturnType<typeof vi.fn>;
+  setShareLinkArgEnabled?: ReturnType<typeof vi.fn>;
   showNotice: (message: string, severity?: "success" | "error" | "warning") => void;
 }) {
-  const client = { createShare } as unknown as ApiClient;
+  const client = { createShare, setShareLinkArgEnabled } as unknown as ApiClient;
   return render(
     <I18nProvider>
       <ShareDialogProvider client={client} publicBaseUrl="https://public.example" showNotice={showNotice}>

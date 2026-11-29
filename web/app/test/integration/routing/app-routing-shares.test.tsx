@@ -41,7 +41,7 @@ describe("React Router app share and delete workflows", () => {
     expect(within(dialog).getByRole("button", { name: "删除“provider”" })).toHaveTextContent("删除");
   });
 
-  it("shows full share URLs using the current origin when no public base URL is configured", async () => {
+  it("reopens a saved parameter choice on the same canonical link after a fresh list read", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async () => undefined);
     originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
@@ -50,7 +50,20 @@ describe("React Router app share and delete workflows", () => {
       value: { writeText },
     });
 
-    renderApp("/shares");
+    const defaultFetch = fetch;
+    const stored = { ...resources.shares[0], link_args: { feature: "0" }, link_arg_enabled: {} as Record<string, boolean> };
+    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/v1/shares") return jsonResponse({ shares: [stored] });
+      if (String(input) === "/v1/shares/sh_123" && init?.method === "PATCH") {
+        const body = JSON.parse(String(init.body));
+        expect(body).toEqual({ link_arg_enabled: { feature: false } });
+        Object.assign(stored.link_arg_enabled, body.link_arg_enabled);
+        return jsonResponse({ share: stored });
+      }
+      return defaultFetch(input, init);
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const first = renderApp("/shares");
 
     await screen.findByRole("heading", { level: 2, name: "分享" });
     const fullUrl = `${window.location.origin}/s/sh_123/mobile`;
@@ -58,9 +71,19 @@ describe("React Router app share and delete workflows", () => {
 
     await user.click(screen.getByRole("button", { name: "查看详情：mobile" }));
     const details = screen.getByRole("dialog", { name: "分享详情" });
+    const box = within(details).getByRole("checkbox", { name: "feature=0" });
+    expect(box).toBeChecked();
+    await user.click(box);
+    await waitFor(() => expect(box).not.toBeChecked());
+    expect(within(details).getByText(fullUrl)).toBeVisible();
     await user.click(within(details).getByRole("button", { name: "复制链接" }));
 
     expect(writeText).toHaveBeenCalledWith(fullUrl);
+    first.unmount();
+    renderApp("/shares");
+    await user.click(await screen.findByRole("button", { name: "查看详情：mobile" }));
+    expect(screen.getByRole("checkbox", { name: "feature=0" })).not.toBeChecked();
+    expect(fetcher.mock.calls.filter(([input]) => String(input) === "/v1/shares").length).toBeGreaterThanOrEqual(2);
   });
 
   it("generates and copies a fully encoded convert URL without executing it", async () => {

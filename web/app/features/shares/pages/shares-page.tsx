@@ -13,7 +13,7 @@ import Typography from "@mui/material/Typography";
 import { ManualCopyDialog } from "~/features/shares/components/manual-copy-dialog";
 import { ShareDetailsDialog, type ShareLinkArgsEditor } from "~/features/shares/components/share-details-dialog";
 import type { CopyShareResult } from "~/features/shares/data/create-share-actions";
-import { type ShareCopyFormat, shareCopyFormats, shareUrlWithArgs } from "~/features/shares/model/share-formats";
+import { type ShareCopyFormat, shareCopyFormats } from "~/features/shares/model/share-formats";
 import type { ShareItem } from "~/features/shares/model/types";
 import { type Translator, useI18n } from "~/shared/i18n/context";
 import { EmptyState } from "~/shared/ui/feedback";
@@ -40,12 +40,7 @@ export function SharesPage({ items, linkArgsEditor, loaded = true, onCopy, onCop
   const [query, setQuery] = useState("");
   const [queryFocused, setQueryFocused] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [omittedById, setOmittedById] = useState<ReadonlyMap<string, string[]>>(() => new Map());
-  const links = useMemo(() => items.map((item) => ({
-    ...item,
-    publicUrl: shareUrlWithArgs(item.publicUrl, item.linkArgs, omittedById.get(item.id)),
-  })), [items, omittedById]);
-  const selectedShare = links.find((item) => item.id === selectedId);
+  const selectedShare = items.find((item) => item.id === selectedId);
   const [statusFilter, setStatusFilter] = useState<ShareStatusFilter>("all");
   const [targetFilter, setTargetFilter] = useState<ShareTargetFilter>("all");
   const validCount = items.filter((item) => item.status === "valid").length;
@@ -54,7 +49,7 @@ export function SharesPage({ items, linkArgsEditor, loaded = true, onCopy, onCop
   const fileCount = items.filter((item) => item.targetKind === "file").length;
   const filteredItems = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    return links.filter((item) => {
+    return items.filter((item) => {
       if (!shareMatchesStatusFilter(item, statusFilter)) return false;
       if (targetFilter !== "all" && item.targetKind !== targetFilter) return false;
       if (!normalized) return true;
@@ -68,7 +63,7 @@ export function SharesPage({ items, linkArgsEditor, loaded = true, onCopy, onCop
         item.targetKind ? t(`shares.details.targetKind.${item.targetKind}`) : "",
       ].some((value) => String(value ?? "").toLowerCase().includes(normalized));
     });
-  }, [links, query, statusFilter, t, targetFilter]);
+  }, [items, query, statusFilter, t, targetFilter]);
   return (
     <section className="grid gap-6">
       <PageHeader
@@ -192,8 +187,6 @@ export function SharesPage({ items, linkArgsEditor, loaded = true, onCopy, onCop
           key={selectedShare.id}
           editor={linkArgsEditor}
           item={selectedShare}
-          omitted={omittedById.get(selectedShare.id) ?? []}
-          onChangeOmitted={(keys) => setOmittedById((current) => new Map(current).set(selectedShare.id, keys))}
           onClose={() => setSelectedId(null)}
           onCopy={() => onCopy(selectedShare)}
         />

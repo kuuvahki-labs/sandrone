@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createTranslator } from "~/shared/i18n/context";
 
-import { decodeShareLinkArgs, shareFromCreateResponse, sharesFromShareList } from "./codec";
+import { decodeShareLinkArgs, decodeShareLinkSettings, shareFromCreateResponse, sharesFromShareList } from "./codec";
 import { formatLinkArgs, parseLinkArgs } from "./parse-link-args";
 
 describe("share model codec", () => {
@@ -24,11 +24,23 @@ describe("share model codec", () => {
       public_filename: "mobile.yaml",
       format_filenames: { "mihomo-proxies": "mobile.yaml" },
       link_args: { enabled: "0", label: "a&b=c" },
+      link_arg_enabled: { enabled: false },
     } }, "https://public.example/base/")).toEqual(expect.objectContaining({
       id: "sh_new",
       linkArgs: { enabled: "0", label: "a&b=c" },
+      linkArgEnabled: { enabled: false },
       publicUrl: "https://public.example/base/s/sh_new/mobile.yaml?format=mihomo-proxies",
     }));
+  });
+
+  it("requires settings from the updated share and supports legacy enabled defaults", () => {
+    expect(() => decodeShareLinkSettings({ ok: true }, "s1")).toThrow();
+    expect(() => decodeShareLinkSettings({ share: { id: "s2" } }, "s1")).toThrow();
+    expect(() => decodeShareLinkSettings({ share: { id: "s1", link_arg_enabled: { opt: "false" } } }, "s1")).toThrow();
+    expect(decodeShareLinkSettings({ share: { id: "s1", link_args: { opt: "0" } } }, "s1"))
+      .toEqual({ linkArgs: { opt: "0" }, linkArgEnabled: undefined });
+    expect(decodeShareLinkSettings({ share: { id: "s1", updated_at: "2026-11-28T10:00:00Z" } }, "s1"))
+      .toMatchObject({ updatedAt: "2026-11-28T10:00:00Z" });
   });
 
   it.each([

@@ -273,6 +273,59 @@ func TestEngineShareResources(t *testing.T) {
 
 }
 
+func TestEngineRenderSubscriptionShareArgs(t *testing.T) {
+	ctx := t.Context()
+	engine := sandrone.NewWithFS(afero.NewMemMapFs())
+	require.NoError(t, engine.PutSubscription(ctx, sandrone.Subscription{
+		Name: "provider", Type: sandrone.SubscriptionTypeLocal, Format: "uri-list",
+		Content: "ss://aes-128-gcm:fixture@example.com:8388#node",
+		Processors: []sandrone.ProcessorSpec{{
+			Type: "script", Stage: sandrone.StageNodes,
+			Params: map[string]jsontext.Value{
+				"content": jsontext.Value(strconv.Quote(`function main(input) {
+  const args = input.args || {};
+  const request = input.request;
+  input.nodes[0].name = [args.label, args.profile, args.region, request.trace_id, request.meta?.client].join("-");
+  return input;
+}`)),
+			},
+		}},
+	}))
+	share, err := engine.CreateShare(ctx, sandrone.ShareCreateRequest{
+		TargetKind: "subscription", TargetName: "provider", TargetFormat: "uri-list",
+		LinkArgs:       map[string]string{"label": "saved", "profile": "work", "region": "east"},
+		LinkArgEnabled: map[string]bool{"label": false, "profile": false},
+	})
+	require.NoError(t, err)
+
+	request := sandrone.RequestInfo{
+		Args: map[string]string{"label": "explicit"}, TraceID: "trace", Meta: map[string]string{"client": "sdk"},
+	}
+	custom, err := engine.RenderShare(ctx, sandrone.ShareRenderRequest{
+		ID: share.ID, Request: request,
+	})
+	require.NoError(t, err)
+	require.Contains(t, string(custom.Body), "#explicit--east-trace-sdk")
+	require.Equal(t, map[string]string{"label": "explicit"}, request.Args)
+
+	bare, err := engine.RenderShare(ctx, sandrone.ShareRenderRequest{ID: share.ID})
+	require.NoError(t, err)
+	require.Contains(t, string(bare.Body), "#--east--")
+	_, err = engine.PatchShareLinkArgs(ctx, share.ID, sandrone.ShareLinkArgsPatch{LinkArgEnabled: map[string]bool{"profile": true}})
+	require.NoError(t, err)
+	updated, err := engine.UpdateShareLinkArgs(ctx, share.ID, map[string]string{"label": "new", "profile": "work"})
+	require.NoError(t, err)
+	require.Equal(t, map[string]bool{"label": false}, updated.LinkArgEnabled)
+	bare, err = engine.RenderShare(ctx, sandrone.ShareRenderRequest{ID: share.ID})
+	require.NoError(t, err)
+	require.Contains(t, string(bare.Body), "#-work---")
+	direct, err := engine.RenderSubscription(ctx, sandrone.SubscriptionRenderRequest{
+		Name: "provider", Format: "uri-list", Request: request,
+	})
+	require.NoError(t, err)
+	require.Contains(t, string(direct.Body), "#explicit---trace-sdk")
+}
+
 func TestEngineGetFileScriptProducesSubscriptionContent(t *testing.T) {
 	ctx := context.Background()
 	engine := sandrone.NewWithFS(afero.NewMemMapFs())

@@ -51,6 +51,13 @@ describe("resource list cache", () => {
     }));
     expect(client.cachedResourceList("shares")).toBeUndefined();
     await client.listShares();
+    await client.setShareLinkArgEnabled("share/id", "__proto__", false);
+    expect(fetcher).toHaveBeenLastCalledWith("/v1/shares/share%2Fid", expect.objectContaining({
+      method: "PATCH",
+      body: JSON.stringify({ link_arg_enabled: { ["__proto__"]: false } }),
+    }));
+    expect(client.cachedResourceList("shares")).toBeUndefined();
+    await client.listShares();
     await client.listSubscriptions();
     await client.deleteResource("files", "a");
     fetcher.mockResolvedValueOnce(response({}, 500));

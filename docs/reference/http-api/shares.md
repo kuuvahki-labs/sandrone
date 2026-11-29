@@ -26,8 +26,11 @@ Share 把一个现有文件或订阅暴露为公开、只读、按请求实时�
 
 ### `PATCH /v1/shares/:id`
 
-用 `{"link_args":{"profile":"travel"}}` 替换已有分享的链接候选参数。
-此接口只接受 `link_args` 对象，`{"link_args":{}}` 清空候选项。
+用 `{"link_args":{"profile":"travel"}}` 替换分享的参数值，用
+`{"link_arg_enabled":{"profile":false}}` 取消勾选 `profile` 并保留其值。
+两个字段可以同时提交。`link_arg_enabled` 只更新列出的参数，参数名必须存在于更新后的
+`link_args` 中。仅编辑值时，同名参数保留勾选状态，新增参数默认勾选。
+`{"link_args":{}}` 清空所有参数及其勾选状态。
 成功返回 `200` 和与单项读取相同的 `{"share": ...}`，并更新 `updated_at`。
 分享不存在时返回 `404`。
 
@@ -75,7 +78,8 @@ Share 把一个现有文件或订阅暴露为公开、只读、按请求实时�
 | `valid_from` | 可选 RFC 3339 时间，闭区间起点 |
 | `valid_until` | 可选 RFC 3339 时间，开区间终点 |
 | `age_recipient` | 可选，只接受一个 age X25519 recipient 公钥 |
-| `link_args` | 可选字符串键值表，保存生成分享链接时可勾选的参数。键填原始参数名（如 `profile`），必须非空且无首尾空白。值按原文保存，允许空字符串。 |
+| `link_args` | 分享的默认请求参数，由服务端读取。键填原始参数名（如 `profile`），必须非空且无首尾空白。值为字符串，允许空值。 |
+| `link_arg_enabled` | 各参数的勾选状态，如 `{"profile":false}`。未列出的参数默认启用。 |
 | `meta` | 可选字符串 map，随管理响应返回 |
 
 `valid_from` 和 `valid_until` 同时存在时，前者必须早于后者。`id`、`name` 和
@@ -87,18 +91,17 @@ Share 把一个现有文件或订阅暴露为公开、只读、按请求实时�
 ```text
 GET /s/mobile?format=sing-box-outbounds
 GET /s/mobile/mobile.json?format=sing-box-outbounds
-GET /s/mobile?arg.profile=travel
+GET /s/mobile?arg.profile=home
 ```
 
 创建分享时可逐行填写 `参数名=值`；已有分享可在详情里点「编辑参数」修改。
-参数默认全部勾选。取消勾选会同步从显示的链接、复制结果和二维码中移除该参数，
-已保存的候选项仍可重新勾选。例如勾选 `chain_proxy=0` 会跳过链式代理脚本，
-取消该项则沿用处理器自身的设置。
+服务端保存勾选状态，每次访问时应用已勾选的参数。修改勾选后，所有持有原分享链接的人
+在下次请求时使用新设置，链接和二维码始终相同。
 
-Web 为勾选的参数名添加 `arg.` 前缀，并对名称和值做 URL 编码。公开渲染只使用
-当前 URL 的查询参数。上例中，访问 `/s/mobile` 会使用处理链本身的配置，
-访问 `/s/mobile?arg.profile=travel` 才会向处理链传入 `profile=travel`。
-用相同 `id` 覆盖分享时，省略 `link_args` 或提交空对象可以清空已保存的候选参数。
+例如分享保存并勾选了 `profile=travel`，访问 `/s/mobile` 会用 `travel`；
+取消勾选后，相同地址会沿用处理器自身的设置。URL 显式传入的 `arg.*` 优先，
+包括已取消勾选或未在后台填写的参数。`?arg.profile=home` 仅让本次请求使用
+`home`，`?arg.profile=` 会传入空字符串。
 
 对订阅 share，`format` 覆盖保存的 `target_format`，可用值为：
 
@@ -111,10 +114,9 @@ Web 为勾选的参数名添加 `arg.` 前缀，并对名称和值做 URL 编码
 | `shadowrocket-proxies` | `application/yaml` | `.yaml` |
 | `json-nodes` | `application/json` | `.json` |
 
-对 sing-box 和 Mihomo 文件分享，`/s/mobile/mobile.json?arg.subscription=B`
-让这次生成只使用已登记订阅 `B` 的节点。去掉该参数或留空会恢复文件原来配置的订阅。
-例如文件原配订阅 A，分享的「链接参数」填 `subscription=B`：默认复制的链接和二维码使用 B。
-在详情里取消勾选这一项后，两者都使用 A；再次勾选即可切回 B。
+对 sing-box 和 Mihomo 文件分享，假设文件原配订阅 A，分享的「链接参数」填了
+`subscription=B`。勾选时，打开 `/s/mobile/mobile.json` 使用 B；取消勾选后，
+打开同一地址使用 A。手动加 `?arg.subscription=C` 会使用 C。
 
 文件 share 忽略 `format`，始终执行目标文件当前定义的处理链。
 各类分享都会把 `arg.<name>=<value>` 作为本次请求的 `args` 传给处理链，
@@ -210,7 +212,7 @@ canonical 路径把该文件名 percent-encode 为单个 path segment。订阅 s
 管理权限。
 
 持有 sing-box 或 Mihomo 文件分享链接的人可以用 `arg.subscription` 选择任意已登记订阅，
-包括没有单独分享的订阅。这也适用于已有文件分享；`link_args` 中的候选值不限制选择范围。
+包括没有单独分享的订阅。这也适用于已有文件分享；`link_args` 中的默认值不限制选择范围。
 
 未启用 age 时，链接持有者直接取得明文。启用 age 时，链接持有者仍能取得
 密文，并看到 HTTP 状态、建议文件名和原内容类型；只有对应私钥

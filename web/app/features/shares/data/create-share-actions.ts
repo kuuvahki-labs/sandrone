@@ -1,4 +1,4 @@
-import { shareFromCreateResponse } from "~/features/shares/model/codec";
+import { decodeShareLinkSettings, shareFromCreateResponse } from "~/features/shares/model/codec";
 import { parseLinkArgs } from "~/features/shares/model/parse-link-args";
 import { type ShareCopyFormat, shareUrlWithFormat } from "~/features/shares/model/share-formats";
 import type { ShareItem } from "~/features/shares/model/types";
@@ -68,10 +68,20 @@ export function createShareActions({
     return copyShareUrl(publicUrl);
   }
 
+  async function setLinkArgEnabled(id: string, key: string, enabled: boolean) {
+    const response = await client.setShareLinkArgEnabled(id, key, enabled);
+    const settings = decodeShareLinkSettings(response, id);
+    if (!Object.hasOwn(settings.linkArgs, key) || (settings.linkArgEnabled?.[key] !== false) !== enabled) {
+      throw new Error(t("shares.messages.toggleUnconfirmed"));
+    }
+    return settings;
+  }
+
   return {
     copyShare,
     copyShareUrl,
     createShare,
+    setLinkArgEnabled,
   };
 }
 

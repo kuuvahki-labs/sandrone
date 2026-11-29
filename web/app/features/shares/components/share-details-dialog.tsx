@@ -14,23 +14,21 @@ import { hasSelectionWithin, selectContents } from "~/shared/ui/text-transfer";
 
 import { ShareLinkArgsField } from "./share-link-args-field";
 import { ShareLinkOptions } from "./share-link-options";
+import { useShareDialogAction } from "./use-share-dialog-action";
 
 export interface ShareLinkArgsEditor {
   load: (id: string) => Promise<Record<string, string>>;
   save: (id: string, args: Record<string, string>) => Promise<void>;
+  toggle: (id: string, key: string, enabled: boolean) => Promise<void>;
 }
 
 export function ShareDetailsDialog({
   item,
-  omitted,
-  onChangeOmitted,
   editor,
   onClose,
   onCopy,
 }: {
   item: ShareItem;
-  omitted: readonly string[];
-  onChangeOmitted: (keys: string[]) => void;
   editor?: ShareLinkArgsEditor;
   onClose: () => void;
   onCopy: () => Promise<CopyShareResult>;
@@ -38,36 +36,23 @@ export function ShareDetailsDialog({
   const { locale, t } = useI18n();
   const publicUrlElement = useRef<HTMLElement | null>(null);
   const [editing, setEditing] = useState<Record<string, string> | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const { busy, error, run, clearError } = useShareDialogAction();
 
   async function openEditor() {
     if (!editor) return;
-    setBusy(true);
-    setError("");
-    try {
+    await run(async () => {
       setEditing(await editor.load(item.id));
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("errors.operationFailedRetry"));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   async function saveArgs(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
     if (!editor) return;
-    setBusy(true);
-    setError("");
-    try {
+    await run(async () => {
       const args = parseLinkArgs(String(new FormData(event.currentTarget).get("link_args") ?? ""), t);
       await editor.save(item.id, args);
       setEditing(null);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("errors.operationFailedRetry"));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   async function copyLink() {
@@ -77,7 +62,7 @@ export function ShareDetailsDialog({
   }
 
   if (editing !== null) {
-    const cancel = () => { setEditing(null); setError(""); };
+    const cancel = () => { setEditing(null); clearError(); };
     return (
       <AppDialog disableClose={busy} title={t("shares.details.editArgs")} onClose={cancel}>
         <form className="grid gap-3" onSubmit={(event) => { void saveArgs(event); }}>
@@ -93,7 +78,7 @@ export function ShareDetailsDialog({
   }
 
   return (
-    <AppDialog title={t("shares.details.title")} onClose={onClose}>
+    <AppDialog disableClose={busy} title={t("shares.details.title")} onClose={onClose}>
       <dl className="grid grid-cols-[minmax(7rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-3">
         <DetailRow label={t("shares.details.name")} value={item.title} />
         <DetailRow label={t("shares.details.id")} value={item.id} mono />
@@ -116,7 +101,9 @@ export function ShareDetailsDialog({
       </dl>
       {(editor || Object.keys(item.linkArgs ?? {}).length > 0) && (
         <div className="my-3 flex flex-wrap items-start justify-between gap-2">
-          <ShareLinkOptions args={item.linkArgs} omitted={omitted} onChange={onChangeOmitted} />
+          <ShareLinkOptions args={item.linkArgs} enabled={item.linkArgEnabled} disabled={busy || !editor} onChange={(key, enabled) => {
+            if (editor) void run(() => editor.toggle(item.id, key, enabled));
+          }} />
           {editor && <Button disabled={busy} size="small" onClick={() => { void openEditor(); }}>{t("shares.details.editArgs")}</Button>}
         </div>
       )}
@@ -145,7 +132,7 @@ export function ShareDetailsDialog({
         <QrCodePanel label={t("shares.qrcode.label", { name: item.title })} value={item.publicUrl} />
       </div>
       <DialogActions className="px-0 pb-0">
-        <Button type="button" onClick={onClose}>{t("actions.close")}</Button>
+        <Button disabled={busy} type="button" onClick={onClose}>{t("actions.close")}</Button>
         <Button type="button" variant="contained" onClick={() => { void copyLink(); }}>
           {t("shares.actions.copy")}
         </Button>

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"sort"
 	"strings"
@@ -169,9 +170,6 @@ func (s *Service) CreateShare(ctx context.Context, req domain.ShareCreateRequest
 	if err := validateShareTimeRange(req.ValidFrom, req.ValidUntil); err != nil {
 		return nil, err
 	}
-	if err := validateShareLinkArgs(req.LinkArgs); err != nil {
-		return nil, err
-	}
 	ageRecipient := strings.TrimSpace(req.AgeRecipient)
 	if ageRecipient != "" {
 		if _, err := age.ParseX25519Recipient(ageRecipient); err != nil {
@@ -203,8 +201,10 @@ func (s *Service) CreateShare(ctx context.Context, req domain.ShareCreateRequest
 		ValidFrom:    req.ValidFrom.UTC(),
 		ValidUntil:   req.ValidUntil.UTC(),
 		AgeRecipient: ageRecipient,
-		LinkArgs:     cloneStringMap(req.LinkArgs),
 		Meta:         cloneStringMap(req.Meta),
+	}
+	if err := share.ApplyLinkArgs(domain.ShareLinkArgsPatch{LinkArgs: req.LinkArgs, LinkArgEnabled: req.LinkArgEnabled}); err != nil {
+		return nil, err
 	}
 	if err := s.metaStore.PutShare(ctx, share); err != nil {
 		return nil, err
@@ -255,26 +255,18 @@ func (s *Service) GetShare(ctx context.Context, id string) (*domain.Share, error
 	return &share, nil
 }
 
-func validateShareLinkArgs(args map[string]string) error {
-	for name := range args {
-		if name == "" || strings.TrimSpace(name) != name {
-			return domain.NewError(domain.CodeInvalidArgument, "share link_args keys must be non-empty without surrounding whitespace")
-		}
-	}
-	return nil
+func (s *Service) UpdateShareLinkArgs(ctx context.Context, id string, args map[string]string) (*domain.Share, error) {
+	return s.PatchShareLinkArgs(ctx, id, domain.ShareLinkArgsPatch{LinkArgs: args})
 }
 
-func (s *Service) UpdateShareLinkArgs(ctx context.Context, id string, args map[string]string) (*domain.Share, error) {
+func (s *Service) PatchShareLinkArgs(ctx context.Context, id string, patch domain.ShareLinkArgsPatch) (*domain.Share, error) {
 	if s.metaStore == nil {
 		return nil, storeUnavailable()
 	}
-	if args == nil {
-		return nil, domain.NewError(domain.CodeInvalidArgument, "link_args object is required")
+	if patch.LinkArgs == nil && patch.LinkArgEnabled == nil {
+		return nil, domain.NewError(domain.CodeInvalidArgument, "link_args or link_arg_enabled object is required")
 	}
-	if err := validateShareLinkArgs(args); err != nil {
-		return nil, err
-	}
-	share, err := s.metaStore.UpdateShareLinkArgs(ctx, id, cloneStringMap(args), s.now().UTC())
+	share, err := s.metaStore.PatchShareLinkArgs(ctx, id, patch, s.now().UTC())
 	if err != nil {
 		return nil, err
 	}
@@ -315,6 +307,16 @@ func (s *Service) RenderShare(ctx context.Context, req domain.ShareRenderRequest
 	}
 	if !shareCurrentlyValid(share, s.now()) {
 		return nil, os.ErrNotExist
+	}
+	if len(share.LinkArgs) > 0 {
+		args := maps.Clone(share.LinkArgs)
+		for name, enabled := range share.LinkArgEnabled {
+			if !enabled {
+				delete(args, name)
+			}
+		}
+		maps.Copy(args, req.Request.Args)
+		req.Request.Args = args
 	}
 	var out domain.ShareRenderResult
 	var finalFileName string

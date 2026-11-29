@@ -8,6 +8,7 @@ export interface ShareItem {
   validUntil?: string;
   ageRecipient?: string;
   linkArgs?: Record<string, string>;
+  linkArgEnabled?: Record<string, boolean>;
   createdAt?: string;
   updatedAt?: string;
   status: "valid" | "upcoming" | "expired";

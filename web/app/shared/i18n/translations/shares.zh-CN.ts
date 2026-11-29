@@ -1,4 +1,5 @@
 export const shareZhCN = {
+  "shares.messages.toggleUnconfirmed": "服务端未确认参数状态，请重试。",
   "share.create.saving": "保存中…",
   "share.result.done": "完成",
   "share.ageRecipient": "age X25519 加密公钥",
@@ -40,7 +41,7 @@ export const shareZhCN = {
   "shares.convert.validation.urlScheme": "远程订阅 URL 必须使用 HTTP 或 HTTPS。",
   "shares.details.createdAt": "创建时间",
   "shares.details.editArgs": "编辑参数",
-  "shares.details.includeArgs": "加入链接的参数",
+  "shares.details.includeArgs": "默认参数",
   "shares.details.encryption": "加密",
   "shares.details.id": "分享 ID",
   "shares.details.name": "名称",

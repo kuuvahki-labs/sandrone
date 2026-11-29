@@ -253,23 +253,34 @@ const routes = [
   { project: "desktop", path: "/subscriptions/new?type=local", heading: "新建订阅", content: "内容", focus: true },
 ];
 
-test("share details apply the selected arguments to the link, clipboard and QR code", async ({ page, context }, testInfo) => {
+test("share details persist argument selections without changing the public URL", async ({ page, context }, testInfo) => {
   const share = {
     id: "sh_network", name: "网络订阅", target_kind: "subscription",
     target_name: "provider", target_format: "base64", public_filename: "provider.txt",
   };
   let savedArgs: Record<string, string> = { tailscale: "1", chain_proxy: "0" };
   let editableArgs: Record<string, string> = { ...savedArgs, filter_group: "1" };
-  let patch: unknown;
-  await page.route("**/v1/shares", (route) => route.fulfill({ json: { shares: [{ ...share, link_args: savedArgs }] } }));
+  let savedEnabled: Record<string, boolean> = {};
+  type Patch = { link_args?: Record<string, string>; link_arg_enabled?: Record<string, boolean> };
+  const patches: Patch[] = [];
+  function withArgs(args: Record<string, string>) {
+    return { ...share, link_args: args, link_arg_enabled: Object.keys(savedEnabled).length ? savedEnabled : undefined };
+  }
+  await page.route("**/v1/shares", (route) => route.fulfill({
+    json: { shares: [withArgs(savedArgs)] },
+  }));
   await page.route("**/v1/shares/sh_network", async (route) => {
     if (route.request().method() === "PATCH") {
-      const body = route.request().postDataJSON() as { link_args: Record<string, string> };
-      patch = body;
-      savedArgs = body.link_args;
-      editableArgs = savedArgs;
+      const body = route.request().postDataJSON() as Patch;
+      patches.push(body);
+      if (body.link_args) {
+        savedArgs = body.link_args;
+        editableArgs = savedArgs;
+        savedEnabled = Object.fromEntries(Object.entries(savedEnabled).filter(([key]) => Object.hasOwn(savedArgs, key)));
+      }
+      Object.assign(savedEnabled, body.link_arg_enabled);
     }
-    await route.fulfill({ json: { share: { ...share, link_args: editableArgs } } });
+    await route.fulfill({ json: { share: withArgs(editableArgs) } });
   });
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const issues: string[] = [];
@@ -291,24 +302,32 @@ test("share details apply the selected arguments to the link, clipboard and QR c
   await expect(tailscale).toBeChecked();
   await expect(chain).toBeChecked();
   await expect(qr).toBeVisible();
-  const initialUrl = new URL(await link.innerText());
-  expect(initialUrl.pathname).toBe("/s/sh_network/provider.txt");
-  expect(Object.fromEntries(initialUrl.searchParams)).toEqual({
-    format: "base64", "arg.tailscale": "1", "arg.chain_proxy": "0",
-  });
+  const publicUrl = "https://example.com/s/sh_network/provider.txt?format=base64";
+  await expect(link).toHaveText(publicUrl);
   const initialQR = await qr.innerHTML();
 
-  await chain.uncheck();
-  const selectedUrl = new URL(initialUrl);
-  selectedUrl.searchParams.delete("arg.chain_proxy");
-  await expect(link).toHaveText(selectedUrl.href);
-  await expect.poll(() => qr.innerHTML()).not.toBe(initialQR);
-  await dialog.getByRole("button", { name: "复制链接" }).click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(selectedUrl.href);
+  async function expectPublicLink() {
+    await expect(link).toHaveText(publicUrl);
+    await expect.poll(() => qr.innerHTML()).toBe(initialQR);
+    await dialog.getByRole("button", { name: "复制链接" }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(publicUrl);
+  }
+  await chain.click();
+  await expect.poll(() => patches.at(-1)).toEqual({ link_arg_enabled: { chain_proxy: false } });
+  await expect(chain).not.toBeChecked();
+  await tailscale.click();
+  await expect.poll(() => patches.at(-1)).toEqual({ link_arg_enabled: { tailscale: false } });
+  await expect(tailscale).not.toBeChecked();
+  await expectPublicLink();
+  await tailscale.click();
+  await expect.poll(() => patches.at(-1)).toEqual({ link_arg_enabled: { tailscale: true } });
+  await expect(tailscale).toBeChecked();
+  await page.reload();
+  await openDetails.click();
+  await expect(tailscale).toBeChecked();
+  await expect(chain).not.toBeChecked();
+  await expectPublicLink();
   await page.screenshot({ path: testInfo.outputPath("share-link-parameters.png") });
-  await chain.check();
-  await expect(link).toHaveText(initialUrl.href);
-  await expect.poll(() => qr.innerHTML()).toBe(initialQR);
 
   await Promise.all([
     page.waitForResponse((response) => response.url().endsWith("/v1/shares/sh_network") && response.request().method() === "GET"),
@@ -317,15 +336,15 @@ test("share details apply the selected arguments to the link, clipboard and QR c
   const editor = page.getByRole("textbox", { name: "链接参数" });
   await expect(editor).toBeVisible();
   expect((await editor.inputValue()).split("\n").sort()).toEqual(["chain_proxy=0", "filter_group=1", "tailscale=1"]);
-  await editor.fill("filter_group=0");
+  await editor.fill("chain_proxy=1\nprofile=travel & home");
   await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect.poll(() => patch).toEqual({ link_args: { filter_group: "0" } });
+  await expect.poll(() => patches.at(-1)).toEqual({ link_args: { chain_proxy: "1", profile: "travel & home" } });
   await page.reload();
   await openDetails.click();
-  await expect(dialog.getByRole("checkbox", { name: "filter_group=0" })).toBeChecked();
-  expect(Object.fromEntries(new URL(await link.innerText()).searchParams)).toEqual({
-    format: "base64", "arg.filter_group": "0",
-  });
+  await expect(dialog.getByRole("checkbox")).toHaveCount(2);
+  await expect(dialog.getByRole("checkbox", { name: "chain_proxy=1" })).not.toBeChecked();
+  await expect(dialog.getByRole("checkbox", { name: "profile=travel & home" })).toBeChecked();
+  await expectPublicLink();
   expect(issues).toEqual([]);
 });
 

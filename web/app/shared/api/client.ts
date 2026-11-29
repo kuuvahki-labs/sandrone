@@ -47,6 +47,7 @@ export interface ShareCreateRequest {
   valid_until?: string;
   age_recipient?: string;
   link_args?: Record<string, string>;
+  link_arg_enabled?: Record<string, boolean>;
   meta?: Record<string, string>;
 }
 
@@ -467,6 +468,13 @@ export class ApiClient {
 
   updateShareLinkArgs(id: string, linkArgs: Record<string, string>): Promise<unknown> {
     return this.request(`/v1/shares/${encodeURIComponent(id)}`, { method: "PATCH", body: { link_args: linkArgs } });
+  }
+
+  setShareLinkArgEnabled(id: string, key: string, enabled: boolean): Promise<unknown> {
+    return this.request(`/v1/shares/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: { link_arg_enabled: { [key]: enabled } },
+    });
   }
 
   deleteShare(id: string): Promise<unknown> {

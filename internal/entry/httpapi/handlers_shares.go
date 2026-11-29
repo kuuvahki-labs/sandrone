@@ -1,10 +1,26 @@
 package httpapi
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"net/http"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
+)
+
+// JSON null must not disable a switch or turn a PATCH field into an absent field.
+func nonNullShareField[T any](d *jsontext.Decoder, _ *T) error {
+	if d.PeekKind() == 'n' {
+		return errors.New("expected a non-null value")
+	}
+	return errors.ErrUnsupported
+}
+
+var shareSwitchJSON = json.UnmarshalFromFunc(nonNullShareField[bool])
+var sharePatchJSON = json.JoinUnmarshalers(shareSwitchJSON,
+	json.UnmarshalFromFunc(nonNullShareField[map[string]bool]),
+	json.UnmarshalFromFunc(nonNullShareField[map[string]string]),
 )
 
 func (s *Server) listShares(w http.ResponseWriter, r *http.Request) {
@@ -27,7 +43,7 @@ func (s *Server) listShares(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) createShare(w http.ResponseWriter, r *http.Request) {
 	var req domain.ShareCreateRequest
-	if !decodeJSON(w, r, &req) {
+	if !decodeJSON(w, r, &req, json.WithUnmarshalers(shareSwitchJSON)) {
 		return
 	}
 	for _, candidate := range []struct {
@@ -81,13 +97,11 @@ func (s *Server) updateShareLinkArgs(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err, http.StatusBadRequest)
 		return
 	}
-	var req struct {
-		LinkArgs map[string]string `json:"link_args"`
-	}
-	if !decodeJSON(w, r, &req, json.RejectUnknownMembers(true)) {
+	var req domain.ShareLinkArgsPatch
+	if !decodeJSON(w, r, &req, json.RejectUnknownMembers(true), json.WithUnmarshalers(sharePatchJSON)) {
 		return
 	}
-	share, err := s.rt.Service.UpdateShareLinkArgs(r.Context(), id, req.LinkArgs)
+	share, err := s.rt.Service.PatchShareLinkArgs(r.Context(), id, req)
 	writeResult(w, map[string]any{"share": share}, err)
 }
 
@@ -97,12 +111,13 @@ func (s *Server) publicShare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err, http.StatusBadRequest)
 		return
 	}
+	query := r.URL.Query()
 	result, err := s.rt.Service.RenderShare(r.Context(), domain.ShareRenderRequest{
 		ID:                id,
-		Format:            r.URL.Query().Get("format"),
+		Format:            query.Get("format"),
 		PresentedFilename: filename,
 		Request: domain.RequestInfo{
-			Args: queryArgs(r.URL.Query()),
+			Args: queryArgs(query),
 		},
 	})
 	if err != nil {

@@ -6,10 +6,11 @@ import FormLabel from "@mui/material/FormLabel";
 
 import { useI18n } from "~/shared/i18n/context";
 
-export function ShareLinkOptions({ args, omitted, onChange }: {
+export function ShareLinkOptions({ args, enabled, disabled, onChange }: {
   args?: Record<string, string>;
-  omitted: readonly string[];
-  onChange: (keys: string[]) => void;
+  enabled?: Record<string, boolean>;
+  disabled: boolean;
+  onChange: (key: string, enabled: boolean) => void;
 }) {
   const { t } = useI18n();
   const entries = Object.entries(args ?? {});
@@ -21,9 +22,7 @@ export function ShareLinkOptions({ args, omitted, onChange }: {
         {entries.map(([key, value]) => (
           <FormControlLabel
             key={key}
-            control={<Checkbox checked={!omitted.includes(key)} onChange={(event) => {
-              onChange(event.target.checked ? omitted.filter((entry) => entry !== key) : [...omitted, key]);
-            }} />}
+            control={<Checkbox checked={enabled?.[key] !== false} disabled={disabled} onChange={(event) => onChange(key, event.target.checked)} />}
             label={<code className="break-all">{key}={value}</code>}
           />
         ))}

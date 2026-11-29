@@ -85,7 +85,7 @@ func (s *MetaStore) GetShare(ctx context.Context, id string) (domain.Share, erro
 	return s.readJSON[domain.Share](ctx, "shares", id)
 }
 
-func (s *MetaStore) UpdateShareLinkArgs(ctx context.Context, id string, args map[string]string, updatedAt time.Time) (domain.Share, error) {
+func (s *MetaStore) PatchShareLinkArgs(ctx context.Context, id string, patch domain.ShareLinkArgsPatch, updatedAt time.Time) (domain.Share, error) {
 	var share domain.Share
 	key, err := resourceKey("shares", id)
 	if err != nil {
@@ -100,7 +100,9 @@ func (s *MetaStore) UpdateShareLinkArgs(ctx context.Context, id string, args map
 		if err := json.Unmarshal(body, &share); err != nil {
 			return err
 		}
-		share.LinkArgs = args
+		if err := share.ApplyLinkArgs(patch); err != nil {
+			return err
+		}
 		share.UpdatedAt = updatedAt
 		body, err = marshalStoreJSON(share)
 		if err != nil {

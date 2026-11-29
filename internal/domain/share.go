@@ -1,35 +1,81 @@
 package domain
 
-import "time"
+import (
+	"fmt"
+	"maps"
+	"strings"
+	"time"
+)
 
 type Share struct {
-	ID           string            `json:"id" yaml:"id"`
-	Name         string            `json:"name,omitempty" yaml:"name,omitempty"`
-	TargetKind   string            `json:"target_kind" yaml:"target_kind"`
-	TargetName   string            `json:"target_name" yaml:"target_name"`
-	TargetFormat string            `json:"target_format,omitempty" yaml:"target_format,omitempty"`
-	ContentType  string            `json:"content_type,omitempty" yaml:"content_type,omitempty"`
-	CreatedAt    time.Time         `json:"created_at,omitzero" yaml:"created_at,omitempty"`
-	UpdatedAt    time.Time         `json:"updated_at,omitzero" yaml:"updated_at,omitempty"`
-	ValidFrom    time.Time         `json:"valid_from,omitzero" yaml:"valid_from,omitempty"`
-	ValidUntil   time.Time         `json:"valid_until,omitzero" yaml:"valid_until,omitempty"`
-	AgeRecipient string            `json:"age_recipient,omitempty" yaml:"age_recipient,omitempty"`
-	LinkArgs     map[string]string `json:"link_args,omitempty" yaml:"link_args,omitempty"`
-	Meta         map[string]string `json:"meta,omitempty" yaml:"meta,omitempty"`
+	ID             string            `json:"id" yaml:"id"`
+	Name           string            `json:"name,omitempty" yaml:"name,omitempty"`
+	TargetKind     string            `json:"target_kind" yaml:"target_kind"`
+	TargetName     string            `json:"target_name" yaml:"target_name"`
+	TargetFormat   string            `json:"target_format,omitempty" yaml:"target_format,omitempty"`
+	ContentType    string            `json:"content_type,omitempty" yaml:"content_type,omitempty"`
+	CreatedAt      time.Time         `json:"created_at,omitzero" yaml:"created_at,omitempty"`
+	UpdatedAt      time.Time         `json:"updated_at,omitzero" yaml:"updated_at,omitempty"`
+	ValidFrom      time.Time         `json:"valid_from,omitzero" yaml:"valid_from,omitempty"`
+	ValidUntil     time.Time         `json:"valid_until,omitzero" yaml:"valid_until,omitempty"`
+	AgeRecipient   string            `json:"age_recipient,omitempty" yaml:"age_recipient,omitempty"`
+	LinkArgs       map[string]string `json:"link_args,omitempty" yaml:"link_args,omitempty"`
+	LinkArgEnabled map[string]bool   `json:"link_arg_enabled,omitempty" yaml:"link_arg_enabled,omitempty"`
+	Meta           map[string]string `json:"meta,omitempty" yaml:"meta,omitempty"`
 }
 
 type ShareCreateRequest struct {
-	ID           string            `json:"id,omitempty" yaml:"id,omitempty"`
-	Name         string            `json:"name,omitempty" yaml:"name,omitempty"`
-	TargetKind   string            `json:"target_kind" yaml:"target_kind"`
-	TargetName   string            `json:"target_name" yaml:"target_name"`
-	TargetFormat string            `json:"target_format,omitempty" yaml:"target_format,omitempty"`
-	ContentType  string            `json:"content_type,omitempty" yaml:"content_type,omitempty"`
-	ValidFrom    time.Time         `json:"valid_from,omitzero" yaml:"valid_from,omitempty"`
-	ValidUntil   time.Time         `json:"valid_until,omitzero" yaml:"valid_until,omitempty"`
-	AgeRecipient string            `json:"age_recipient,omitempty" yaml:"age_recipient,omitempty"`
-	LinkArgs     map[string]string `json:"link_args,omitempty" yaml:"link_args,omitempty"`
-	Meta         map[string]string `json:"meta,omitempty" yaml:"meta,omitempty"`
+	ID             string            `json:"id,omitempty" yaml:"id,omitempty"`
+	Name           string            `json:"name,omitempty" yaml:"name,omitempty"`
+	TargetKind     string            `json:"target_kind" yaml:"target_kind"`
+	TargetName     string            `json:"target_name" yaml:"target_name"`
+	TargetFormat   string            `json:"target_format,omitempty" yaml:"target_format,omitempty"`
+	ContentType    string            `json:"content_type,omitempty" yaml:"content_type,omitempty"`
+	ValidFrom      time.Time         `json:"valid_from,omitzero" yaml:"valid_from,omitempty"`
+	ValidUntil     time.Time         `json:"valid_until,omitzero" yaml:"valid_until,omitempty"`
+	AgeRecipient   string            `json:"age_recipient,omitempty" yaml:"age_recipient,omitempty"`
+	LinkArgs       map[string]string `json:"link_args,omitempty" yaml:"link_args,omitempty"`
+	LinkArgEnabled map[string]bool   `json:"link_arg_enabled,omitempty" yaml:"link_arg_enabled,omitempty"`
+	Meta           map[string]string `json:"meta,omitempty" yaml:"meta,omitempty"`
+}
+
+// ShareLinkArgsPatch replaces the argument definitions when LinkArgs is non-nil
+// and changes only the switches named in LinkArgEnabled.
+type ShareLinkArgsPatch struct {
+	LinkArgs       map[string]string `json:"link_args,omitzero" yaml:"link_args,omitempty"`
+	LinkArgEnabled map[string]bool   `json:"link_arg_enabled,omitzero" yaml:"link_arg_enabled,omitempty"`
+}
+
+func (s *Share) ApplyLinkArgs(patch ShareLinkArgsPatch) error {
+	args := s.LinkArgs
+	if patch.LinkArgs != nil {
+		for name := range patch.LinkArgs {
+			if name == "" || strings.TrimSpace(name) != name {
+				return NewError(CodeInvalidArgument, "share link_args keys must be non-empty without surrounding whitespace")
+			}
+		}
+		args = maps.Clone(patch.LinkArgs)
+	}
+	for name := range patch.LinkArgEnabled {
+		if _, ok := args[name]; !ok {
+			return NewError(CodeInvalidArgument, fmt.Sprintf("share link_arg_enabled references unknown argument %q", name))
+		}
+	}
+	var disabled map[string]bool
+	for name := range args {
+		enabled, ok := patch.LinkArgEnabled[name]
+		if !ok {
+			enabled, ok = s.LinkArgEnabled[name]
+		}
+		if ok && !enabled {
+			if disabled == nil {
+				disabled = make(map[string]bool)
+			}
+			disabled[name] = false
+		}
+	}
+	s.LinkArgs, s.LinkArgEnabled = args, disabled
+	return nil
 }
 
 type ShareListResult struct {

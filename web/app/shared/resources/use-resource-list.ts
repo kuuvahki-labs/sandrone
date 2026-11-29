@@ -10,6 +10,7 @@ export interface ResourceListState<T> {
   loaded: boolean;
   loading: boolean;
   reload: () => Promise<void>;
+  updateItems: (update: (current: T[]) => T[]) => void;
 }
 
 export function useResourceList<T>({
@@ -57,6 +58,12 @@ export function useResourceList<T>({
 
   const reload = useCallback(() => refresh(true), [refresh]);
 
+  const updateItems = useCallback((update: (current: T[]) => T[]) => {
+    generation.current += 1;
+    setLoading(false);
+    setItems(update);
+  }, []);
+
   useEffect(() => {
     const previous = cached?.();
     if (previous) {
@@ -70,5 +77,5 @@ export function useResourceList<T>({
     };
   }, [cached, map, refresh]);
 
-  return { items, loaded, loading, reload };
+  return { items, loaded, loading, reload, updateItems };
 }

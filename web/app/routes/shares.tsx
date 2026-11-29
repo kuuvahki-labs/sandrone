@@ -38,6 +38,10 @@ export default function SharesRoute() {
             await app.client.updateShareLinkArgs(id, args);
             await shares.reload();
           },
+          toggle: async (id, key, enabled) => {
+            const settings = await shareActions.setLinkArgEnabled(id, key, enabled);
+            shares.updateItems((items) => items.map((item) => item.id === id ? { ...item, ...settings } : item));
+          },
         }}
         loaded={shares.loaded}
         onCopy={shareActions.copyShare}
