@@ -103,28 +103,16 @@ nodes-stage processor 接收节点切片、目标、来源上下文和请求 met
 把“本次核心无法测活”作为显式过滤策略删除该节点，`keep` 和 `error` 则继续保留，交给
 最终客户端 renderer 按自身能力决定输出或跳过。
 
-执行规则是稳定契约：
-
-- specs 严格按声明顺序运行，不按处理器类型自动重排。
-- 明确写出的 `stage` 决定所属阶段。
-- 某类型只注册在一个阶段时，registry 可以推断空 stage。
-- 同时注册 nodes/file 的类型必须显式写 stage；`script` 属于这种情况。
-- 每一步读取上一步结果，后一步不会看到原始输入的旁路副本。
-- processor 失败会终止当前调用，service 不把中间节点作为成功结果交付；运行时
-  完全没有 probe backend 时，内建 probe processor 按
-  [probe 降级契约](../reference/processors.md#probe)返回 warning，不视为失败。
-
-处理器可由内建实现或 JavaScript 提供；脚本受同步 envelope、超时和注入 API 限制。
-
 processor 将输入视为只读并返回新 output；资源、远程读取和探测经 service 注入的
-窄接口完成，包依赖见[架构总览](overview.md#依赖边界)。参数与错误约定见
-[Processor 参考](../reference/processors.md)，脚本边界见[脚本 API](../reference/scripting-api.md)。
+窄接口完成，包依赖见[架构总览](overview.md#依赖边界)。阶段、声明顺序与失败契约见
+[Processor 参考](../reference/processors.md)。
 
 `ParseRequest` 可以在解析后声明节点链，`RenderRequest` 可以在渲染前声明节点链；`ConvertRequest` 保持前者先于后者。它们都处于同一个逻辑 nodes stage，并各自保持声明顺序。
 
 ## 5. Render：`NodeIR` 进入目标节点格式
 
 renderer 只接收已经校验和处理的节点，生成目标节点片段。它不读取原订阅、不执行 file-stage processor，也不拼装完整客户端配置。
+探测结果不会隐式影响渲染，运行时观测见[节点探测](probing.md)。
 
 支持报告的 renderer 同时返回正文与 `RenderReport`。service 把 renderer warnings 与上游解析、校验和 processor warnings 合并为顶层 `Report`。
 
@@ -151,12 +139,3 @@ adapter capability catalog 描述格式方向、节点类型、字段状态、�
 service 汇总本次 source refs、dependencies、validation、processor 和 renderer 的诊断。
 正常日志记录计数和耗时，避免记录节点 payload；report 中的来源上下文可能含凭据，
 其处理边界见[错误与诊断参考](../reference/errors.md)。
-
-## 与其它管线的关系
-
-- typed file driver 复用节点 renderer 生成片段，但节点片段只是完整文件编译的输入。
-- probe 是运行时观测；renderer 不根据探测结果隐式删除节点。
-- 只有显式 `probe` processor 或脚本才会按探测结果过滤、排序或写入 `NodeIR.Meta`。
-- 订阅 traffic 与 probe result 都不提升为稳定协议字段。
-
-领域对象关系见[领域模型](domain-model.md)，probe 的后端和缓存语义见[节点探测](probing.md)，结构化错误见[错误与诊断参考](../reference/errors.md)。

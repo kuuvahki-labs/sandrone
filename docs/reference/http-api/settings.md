@@ -121,15 +121,7 @@ HTTP listen、MCP 设置和日志级别属于启动组，保存后列入 `restar
 当前 listener、MCP 路径与 tool catalog、鉴权边界和其它启动组件不会热切换。
 
 设置记录不存在时使用内建默认值；第一次成功保存才创建。文件系统后端使用原子替换
-并保持 `0600` 权限；S3 后端写入对象存储。`data_dir` 不属于该记录或 API。
-
-最小读取示例：
-
-```sh
-curl -fsS \
-  -H "Authorization: Bearer ${SANDRONE_TOKEN}" \
-  "${SANDRONE_URL}/v1/settings"
-```
+并保持 `0600` 权限；S3 后端写入对象存储。
 
 ## 定时更新
 
@@ -225,8 +217,7 @@ data/<safe-store-key>
 manifest 必须恰好包含 `format`、`storage_schema_version`、`created_at` 和
 `app_version`。恢复只接受当前 `storage_schema_version=1`。
 
-归档会在任何 Store 修改前完整校验。若包含 `settings.json`，还会严格校验设置
-schema 和字段；恢复写入使用对应 Store 的原子写入；文件系统权限为 `0600`。成功替换后，动态设置
+归档会在任何 Store 修改前完整校验。成功替换后，动态设置
 立即刷新，启动设置变化进入 `restart_required`。不含 `settings.json` 的备份
 仍然有效，恢复后使用内建默认值。
 

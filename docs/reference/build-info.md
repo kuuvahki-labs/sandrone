@@ -29,8 +29,8 @@ Go metadata 的 `vcs.time` 是 commit time，不是 binary build time，不能�
 `build_time`。
 
 `sandrone --version` 和 Web 关于页使用 12 位短 revision，并显示完整 RFC3339
-build time；公开 `GET /version` 接口返回完整 revision 和 `build_time`。例如开发
-构建显示 `dev (2026-08-30T03:15:42Z)`，tag 构建显示
+build time；公开 `GET /version` 接口返回完整 revision 和 `build_time`，缺失时使用
+空字符串。开发构建可显示 `dev (2026-08-30T03:15:42Z)`，tag 构建可显示
 `v0.1.12 (0123456789ab; 2026-08-30T03:15:42Z)`。
 Go metadata 标记为 `vcs.modified=true`，或者 Make 检测到 staged、unstaged 或
 untracked 改动时，构建身份统一为 `dev` 且不报告 revision，但仍报告 build time。
@@ -147,7 +147,8 @@ tag 的容器和原生附件发布都等待 Go/Web 检查通过。旧版本 tag 
 
 ```sh
 make image
-SANDRONE_IMAGE=ghcr.io/kuuvahki-labs/sandrone:local docker compose up
+SANDRONE_IMAGE=ghcr.io/kuuvahki-labs/sandrone:local \
+  docker compose run --rm --publish 127.0.0.1:1137:1137 sandrone serve
 ```
 
 最终镜像还包含标准 OCI labels：

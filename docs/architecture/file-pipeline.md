@@ -6,10 +6,10 @@
 
 文件分为两条路径。
 
-静态文件：
+正文型文件：
 
 ```text
-FileSpec(kind=static) -> read source -> FileDocument -> process(file) -> serve
+FileSpec(kind=static or script) -> read source -> FileDocument -> process(file) -> serve
 ```
 
 类型化配置文件：
@@ -34,45 +34,25 @@ settings 或 processors 中，可查看、修改、排序和删除。统一入�
 新建默认只在创建时物化，保存或重开不会强制补回用户删除的处理器。
 具体预设参数与已有文件行为见[社区配置预设](../reference/community-config-presets.md)。
 
-## 公共契约
-
-`FileSpec.kind` 必须显式使用 canonical 值，`static` 也不能省略。缺失、大小写变体、首尾空白或未注册 kind 返回 `invalid_argument`，不会回退为其它类型。
-
-`static` 不允许携带 `config`。typed file 的公共 `FileConfig` 只包含：
-
-- `subscriptions`：仅供声明节点 renderer 的 typed driver 在编译时物化；
-  config-only driver 拒绝非空值。
-- `settings`：客户端专属 JSON object，由对应 driver 严格解码。
-
-公共 service 不读取 Mihomo、sing-box 或 Shadowrocket 的联合 settings，也不通过字段形状推断目标客户端。未知公共 config 字段会在领域解码时拒绝；unknown settings 字段和类型错误由选中的 driver 拒绝。
-
-settings 的结构、必填项和编译语义由各 driver 定义；当前内建客户端的要求见
-[FileSpec 参考](../reference/file-spec.md)。driver 按保存的定义编译，不隐式补回用户策略。
-
 ## Source 读取
 
-`FileSource` 有两类受控来源：
-
-- `inline`：使用定义内的正文。
-- `remote`：通过统一 HTTP(S) fetcher 读取，并应用超时、User-Agent、代理与 TTL cache 设置。
-
-source 读取不会让 processor 获得任意宿主路径；remote 内容受 fetcher 的协议、
-响应状态和大小边界限制。
+读取 [FileSource](../reference/file-spec.md#filesource) 时，远程正文经统一 fetcher
+校验协议、响应状态和大小。
 
 `GetFileSource` 返回编译前的 source：
 
-- 对 static 文件，它是读取后的原始文档。
+- 对 static 或 script 文件，它是读取后的原始文档。
 - 对 typed 文件，它是显式 source，或没有显式 source 时的 driver 默认 base。
 - 它不物化订阅、不执行 driver compile，也不运行 file-stage processors。
 
 持久化与[缓存](storage.md#cache)由存储层管理。最终 driver compile 与 file-stage
 processor 每次请求都会执行；服务不缓存完整 `FileResult`。
 
-## Static 路径
+## 正文型文件路径
 
-static 路径解析并校验定义、读取 source，形成 `FileDocument` 后执行 file-stage
-processors。它不隐式解析正文中的节点，也不按扩展名选择 typed driver；动态读取
-订阅可使用受控脚本 API，完整客户端编译可使用 typed file。
+static 和 script 文件以 source 正文构造 `FileDocument`，再运行 file-stage processors。
+脚本文件的 `main` 只在被处理器引用执行时运行，见
+[脚本来源](../reference/scripting-api.md#file)。
 
 ## Typed 路径
 
@@ -85,7 +65,8 @@ typed-file registry 是 service 私有组合边界。每个 driver descriptor �
 - 可选默认 base。
 - 可选的节点片段 render format；config-only driver 不声明此字段。
 
-driver 还拥有 settings 校验和完整客户端结构编译。service 只根据 `kind` lookup driver，再执行统一编排，不包含按具体客户端名称分支的公共业务逻辑。
+service 根据 `kind` 选择 driver 后执行统一编排，settings 校验和完整客户端结构编译
+由 driver 负责。字段与必填项见 [FileSpec 参考](../reference/file-spec.md)。
 
 注册时会拒绝空 kind、保留的 `static`、缺失必填 descriptor 字段或重复 kind。
 运行时还会确认 descriptor 声明的节点 renderer 已注册。Shadowrocket 是
@@ -123,18 +104,8 @@ driver 接收 base、可选节点片段和 settings，严格解码并校验客�
 
 ## `process(file)` 阶段
 
-static source 读取完成或 typed driver 编译完成后，service 才运行 file-stage processor。所有 specs 严格按 `FileSpec.processors` 的声明顺序执行，每一步读取上一步返回的 `FileDocument`。
-
-`merge` 提供以下结构化修改：
-
-- YAML/JSON overlay 处理对象递归合并和整体替换。
-- YAML/JSON override 提供有序的数组与强制替换语义。
-- INI override 以 section 运算修改文档，并保留未修改文本的格式。
-- 语法或类型不匹配返回带 part/path 上下文的 `file_merge_failed`。
-
-需要请求参数、资源组合或项目私有逻辑时，可以使用 file-stage `script`。脚本通过序列化 envelope 修改最终文档，并且只能使用 service 注入的受控 API；它没有通用文件系统、子进程或网络访问。
-
-其它已注册 file processor 属于同一阶段，当前可用集合由 runtime capability summary 给出。脚本接口与示例见[脚本编写指南](../how-to/write-processor-script.md)。
+正文型文件读取 source 后、typed 文件完成编译后，才会执行 [file-stage processors](../reference/processors.md#file-stage)。
+各步骤依声明顺序接收上一步返回的 `FileDocument`。
 
 ## 依赖与递归读取
 
@@ -142,19 +113,14 @@ file-stage script 可以通过窄接口读取已保存 subscription 的节点或
 
 service 为同一次文件请求维护调用栈和 memo：
 
-- file-backed script 独立渲染脚本文件资源，不继承当前 processor 或请求参数；
-  脚本保存的 `args` 参数数组先过滤禁用项，再与当前请求参数合并为运行时 `input.args`。
-- `api.subscription.produce` 与 `api.file.content` 的子调用参数只来自各自显式
-  `options.args`，不会继承父文件请求参数。
+- 脚本文件按独立请求生成 JS 正文，其 revision 参与订阅快照的依赖校验。
 - 动态 subscription/file 引用加入 report dependencies。
 - 重复读取可以复用本次请求中的结果。
 - 文件循环依赖返回 `file_dependency_cycle`，不继续展开。
 
 typed `config.subscriptions` 是声明式依赖；脚本读取是动态依赖。两者都由 service 解析，processor 不直接访问 MetaStore。
 
-脚本处理器通过 `source.type: file` 读取脚本文件时，先按原文件管线生成 JS 正文，
-再将脚本文件的默认参数与调用方参数合并，见[脚本参数](../reference/scripting-api.md#inputargs-合并)。
-生成 JS 正文的过程不继承调用方参数，脚本文件 revision 参与订阅快照的依赖校验。
+脚本文件、父请求和子调用之间的参数边界见[脚本参数](../reference/scripting-api.md#inputargs-合并)。
 
 ## 失败与发布原子性
 

@@ -10,15 +10,6 @@ canonical stage、processor、file kind、Subscription、FileSpec 和脚本 API�
 调用方不应维护另一份手写 schema。HTTP 客户端使用本页路由；MCP 客户端使用
 [MCP resources 与 schema templates](../mcp.md#resources-与-schema-templates)。
 
-字段的执行语义不在本页重复：
-
-- processor stage、声明顺序、参数与失败边界见
-  [Processors 参考](../processors.md)；
-- `FileSpec` source、typed `config`、driver 和生成语义见
-  [FileSpec 参考](../file-spec.md)；
-- script config、envelope、注入 API 与 sandbox 见
-  [JavaScript 脚本 API](../scripting-api.md)。
-
 ## 路由
 
 | 路由 | 成功响应的用途 |
@@ -33,15 +24,14 @@ canonical stage、processor、file kind、Subscription、FileSpec 和脚本 API�
 | `GET /v1/schemas/file-spec` | 返回完整、封闭的具名 FileSpec 写入 schema。 |
 
 所有路由都没有请求体和查询参数。processor stage 只有 `nodes`、`file`；
-`{type}` 必须来自 processor catalog。file kind 只有 `static`、`mihomo`、
-`sing-box`、`shadowrocket`；运行时先读根目录或对应索引，不要从版本号猜测可用项。
+`{type}` 和 `{kind}` 以当前实例的目录为准。
 
 ## 使用写入 schema
 
 按需读取 Subscription、FileSpec 和对应 processor/file-kind schema，获取字段、
 枚举、必填项及示例；字段执行语义分别见
-[订阅接口](subscriptions.md)、[FileSpec](../file-spec.md)和
-[Processors](../processors.md)。
+[订阅接口](subscriptions.md)、[FileSpec](../file-spec.md)、[Processors](../processors.md)和
+[脚本 API](../scripting-api.md)。
 
 写入 schema 使用 `additionalProperties: false` 描述公开的写入字段集合。
 HTTP handler 的未知字段处理不都等于该 schema：例如 Subscription 的时间戳
@@ -65,6 +55,7 @@ typed `config.settings` 仍由对应 driver 严格校验。
 - 不存在的 script API 版本、额外 path segment 或未注册路径由 router 返回
   `404`；错误方法返回 `405`。这些 router 响应可能是 `text/plain`，不能假定
   都是 JSON。
+
 ## 示例
 
 列出 schema 根目录与 processor/file-kind 索引：

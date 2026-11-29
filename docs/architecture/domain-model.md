@@ -24,14 +24,9 @@ JSON 字段名区分大小写；重复对象成员、非法 UTF-8 和同一输�
 
 ## 参数定义与执行参数
 
-分享、脚本和处理器把可编辑参数保存为有序项，每项拥有名称、值、启停状态和可选备注。
-禁用项仍属于资源定义，编辑模式切换、保存和重新打开时保留；备注和顺序也不依赖
-Web 本地状态。执行边界只把启用项投影为键值对象，供处理器校验或与请求参数合并。
-请求携带的临时参数和脚本运行时 `input.args` 使用键值对象，不承担编辑状态。
-字段与文本编辑语法见[参数集合](../reference/processors.md#参数集合)。
-
-`kind: script` 的 `FileSpec.args` 保存脚本默认参数；引用它的原脚本处理器继续
-拥有阶段、超时和客户端参数。默认值只在执行该 JS 时合并，不复制到引用方。
+资源保存[带编辑状态的有序参数集合](../reference/processors.md#参数集合)，执行时投影为
+键值对象。脚本文件拥有共享默认值，引用它的处理器拥有阶段、超时和本地覆盖值，
+优先级见[脚本参数](../reference/scripting-api.md#inputargs-合并)。
 
 ## `NodeIR`
 
@@ -98,20 +93,8 @@ subscription 的定义见 [`subscription.go`](../../internal/domain/subscription
 
 ## `FileSpec` 与 `FileDocument`
 
-`FileSpec` 是可持久化的文件定义，描述：
-
-- 稳定的 canonical `kind`。
-- inline、remote 或 typed driver 的内建 base。
-- typed file 的公共 `config` envelope。
-- 按顺序声明的 file-stage processors。
-- 名称、时间与 metadata。
-
-typed file 的公共 `FileConfig` 只包含：
-
-- `subscriptions`：编译时要物化的命名订阅。
-- `settings`：JSON object，由对应 typed-file driver 严格解码。
-
-客户端 schema 和编译语义属于 driver；公共模型不根据 settings 形状推断客户端。
+`FileSpec` 保存文件定义，其中 `kind` 决定使用的编译路径。typed file 的订阅引用由
+service 解析，客户端 settings 由对应 driver 解释。字段见 [FileSpec 参考](../reference/file-spec.md)。
 
 `FileDocument` 是一次请求中的运行时文件，携带正文、media type、encoding、metadata、warnings，以及处理器需要时使用的 parts。静态 source 读取和 typed driver 编译都会先形成 `FileDocument`，但生成结果不会写回 `FileSpec`。
 

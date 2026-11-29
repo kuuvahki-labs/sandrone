@@ -4,7 +4,7 @@
 生成与订阅节点分离的 Shadowrocket `.conf`。假设服务已经启动，且订阅
 `default` 可以成功 preview。
 
-完整字段定义见 [FileSpec 参考](../reference/file-spec.md)；这里仅保留可直接改造的最小范式。
+完整字段及校验规则见 [FileSpec 参考](../reference/file-spec.md)。
 
 ## 选择 canonical kind
 
@@ -67,8 +67,7 @@ curl -fsS \
 
 ## sing-box
 
-sing-box 的 group、rule set 和 rule 使用对象结构：
-需要按名称正则生成成员时，在 Web 组编辑器选择“正则筛选”；处理器配置和
+需要按名称正则生成成员时，在 Web 组编辑器选择“正则筛选”。处理器配置和
 API/CLI 调用要求见[出站配置适配](../reference/community-config-presets.md#出站配置适配)。
 
 ```sh
@@ -133,8 +132,7 @@ curl -sS -X POST "$SANDRONE_API/v1/files" \
   }'
 ```
 
-对应节点订阅可使用分享 URL 的 `format=shadowrocket-proxies`；它返回与
-`mihomo-proxies` 同形的 Clash YAML。配置文件和节点订阅是两个独立入口。
+分享 URL 上的 `format=shadowrocket-proxies` 返回与 `mihomo-proxies` 同形的 Clash YAML。
 
 渲染：
 
@@ -178,6 +176,6 @@ curl -fsS \
 - Mihomo/sing-box 的 `config.subscriptions` 引用了不存在或无法生成节点的订阅，
   或 Shadowrocket FileSpec 携带了非空 `config.subscriptions`；
 - 分组、规则或规则集互相引用的名称不一致；
-- typed file 的 `config.settings.groups`、`rule_sets`、`rules` 不能省略；需要空输出时显式提交 `[]`。
+- typed settings 的[必填数组](../reference/file-spec.md#typed-settings-完整性)缺失。
 
-需要结构化修改编译结果时使用 file-stage `merge`；只有开放式逻辑才使用 `script`。两者都写在 `processors` 中，并按声明顺序执行。详情见 [processor 参考](../reference/processors.md)。
+编译后还可用 [file-stage processors](../reference/processors.md#file-stage)修改正文。

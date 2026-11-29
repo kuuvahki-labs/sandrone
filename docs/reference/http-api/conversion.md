@@ -290,7 +290,7 @@ catalog 路径按需读取。
     "nodes": ["dedup", "filter", "probe", "quick_settings", "rename", "script", "sort"],
     "file": ["json_patch", "merge", "script", "template", "yaml_patch"]
   },
-  "file_kinds": ["static", "mihomo", "sing-box", "shadowrocket"],
+  "file_kinds": ["static", "mihomo", "sing-box", "shadowrocket", "script"],
   "probe": {
     "methods": ["tcp_connect"],
     "backends": [{"method": "tcp_connect", "name": "tcp_connect"}]

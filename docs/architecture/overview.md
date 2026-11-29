@@ -6,7 +6,7 @@ Sandrone 用统一领域模型连接订阅格式、节点处理链、完整客�
 ## 主要路径
 
 - [节点管线](node-pipeline.md)：来源解析为 `NodeIR`，处理后输出目标节点片段。
-- [文件管线](file-pipeline.md)：按 `FileSpec.kind` 读取静态文件或编译完整配置，再执行文件处理器。
+- [文件管线](file-pipeline.md)：按 `FileSpec.kind` 读取正文或编译完整配置，再执行文件处理器。
 - [节点探测](probing.md)：返回一次运行时观测，区分不可达与所选后端不支持。
 - [存储](storage.md)：保存资源定义、项目设置、分享，以及可重建缓存。
 

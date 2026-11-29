@@ -4,12 +4,7 @@
 
 ## 准备
 
-需要：
-
-- Go 1.27.0；
-- 一个 Sandrone 仓库 checkout；
-- 支持 POSIX shell 的终端。
-
+安装[开发环境](../../CONTRIBUTING.md#准备开发环境)中的 Go 和 GNU Make，
 在仓库根目录构建 CLI：
 
 ```sh
@@ -35,13 +30,7 @@ printf '%s\n' \
   > nodes.txt
 ```
 
-这里使用 `example.com` 和示例凭据，不会连接真实节点。检查文件：
-
-```sh
-wc -l nodes.txt
-```
-
-预期为两行。
+示例 URI 使用保留域名与占位凭据。
 
 ## 2. 执行转换
 
@@ -55,8 +44,6 @@ wc -l nodes.txt
   --output proxies.yaml
 ```
 
-命令成功时不需要额外交互，结果写入 `proxies.yaml`。
-
 ## 3. 检查结果
 
 查看文件：
@@ -65,13 +52,8 @@ wc -l nodes.txt
 sed -n '1,40p' proxies.yaml
 ```
 
-输出应是包含 `proxies` 的 YAML，并能看到 `Node-A` 和 `Node-B`。Sandrone 在这一步执行：
-
-```text
-读取输入 -> 解析 URI -> 规范化节点 -> 渲染 Mihomo 节点
-```
-
-它只生成节点片段，不会补齐 DNS、代理组或规则等完整客户端配置。
+在 `proxies` 下应能看到 `Node-A` 和 `Node-B`。这份 YAML 是节点片段，完整的
+代理组、DNS 和规则由[客户端配置生成](../how-to/render-client-config.md)提供。
 
 ## 4. 查看诊断报告
 

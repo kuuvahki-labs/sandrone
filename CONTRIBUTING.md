@@ -1,27 +1,13 @@
 # 贡献指南
 
-本文件是 Sandrone 人类贡献流程的唯一权威。自动化代理的快速约束见 [AGENTS.md](AGENTS.md)，产品与系统文档从[文档索引](docs/README.md)进入。
-
 参与讨论和提交变更即表示你同意遵守[行为准则](CODE_OF_CONDUCT.md)。
 
 ## 准备开发环境
 
-在仓库根目录运行 Go 命令。建议准备：
-
-- Go `1.27.0`，版本以 `go.mod` 为准。
-- Node.js `24.17.0` 和 pnpm `11.24.0`，仅 Web 开发需要。
-- Docker 与 Docker Compose，用于验证容器运行路径。
-- 支持当前 Go 版本的 `golangci-lint`，运行 `make check` 或 `make lint` 时需要。
-
-首次进行 Web 开发时安装依赖：
-
-```sh
-nvm install 24.17.0
-nvm use 24.17.0
-corepack enable
-corepack install --global pnpm@11.24.0
-pnpm --dir web install --frozen-lockfile
-```
+在仓库根目录运行 Go 命令。Go 版本见 [go.mod](go.mod)，`golangci-lint` 版本见
+[CI](.github/workflows/ci.yml)。Makefile 使用 GNU Make，macOS 可用 `gmake`。
+Web 环境和依赖安装见 [Web README](web/README.md#环境与安装)，验证容器运行路径需要
+Docker 与 Docker Compose。
 
 运行 `make help` 可以查看维护的 Make targets。`make build` 和 `make build-bin` 会按锁定
 版本生成规则集目录快照；默认质量门 `make check` 使用已有源码完成检查，不依赖该下载
@@ -30,14 +16,12 @@ pnpm --dir web install --frozen-lockfile
 
 ## 贡献流程
 
-1. 从请求和现有上下文确定要解决的问题、范围与完成标准；明确的授权无需重复确认。
-2. 检查工作树和邻近代码/测试。契约、架构或命令不明确时，只查对应文档章节；已读且未变化的资料不重复读取。
-3. 实现最小完整改动。行为变化或缺陷修复在最接近契约的位置补充必要回归测试；纯文案、样式或机械整理不强制新增测试。
-4. 按下文风险范围验证，同步更新拥有变化事实的 canonical 文档。
-5. 删除或重命名时清理本任务相关的旧内容并扫描旧标识，保留仍有效的兼容说明和回归测试。
-6. 仅在任务包含提交或 PR 时执行对应流程。
-
-不要覆盖或顺手整理无关工作树改动。必要的关联修复可在已授权目标内继续；扩大到新的目标前说明原因并取得授权。
+1. 检查工作树和邻近代码、测试，保留无关改动。按[架构总览](docs/architecture/overview.md)
+   确认职责，按[文档索引](docs/README.md)查相关契约。
+2. 实现变更，在最接近契约的位置测试数据丢失、竞态、安全、对外格式和业务规则等回归风险。
+   用可观察结果验证契约。纯文案、样式和机械整理使用现有检查。
+3. 按风险选择验证，更新拥有变化事实的文档。删除或重命名时用 `rg` 查找旧标识，
+   清理失效说明和测试，保留仍有效的兼容说明和回归覆盖。
 
 ## 任务完成标准
 
@@ -45,19 +29,10 @@ pnpm --dir web install --frozen-lockfile
 | --- | --- |
 | 只读审查或方案 | 给出有位置与证据的问题、影响及调整方案；用户要求确认后修改时，在此等待。 |
 | 实现或修复 | 完成已授权结果、匹配风险的验证、必要文档与本任务清理；交付实际结果及残余限制。 |
-| 本地提交 | 实现完成后检查暂存 diff 与 `git diff --cached --check`，仅提交授权范围，确认 commit 和剩余工作树状态。 |
+| 本地提交 | 通过下文的提交检查，确认 commit 和剩余工作树状态。 |
 | PR、发布或部署 | 仅在任务包含该动作时执行，满足相应检查和授权边界，并确认动作结果。 |
 
-已授权的诊断并修复任务应继续到修复完成，不因诊断报告或阶段计划而停工。
-检查通过后，无新改动、失败或未解决风险，不重复验证。遇到问题先在授权范围内解决；
-缺少必要信息或授权时才询问，并继续独立工作。环境阻碍应报告具体命令、缺口和替代检查，
-不得把受阻验证声称为通过，也不为无关失败扩大修复范围。
-
-## 架构边界
-
-[架构总览](docs/architecture/overview.md)说明层级职责和依赖方向；领域对象见[领域模型](docs/architecture/domain-model.md)。完整数据流分别归属[节点管线](docs/architecture/node-pipeline.md)和[文件管线](docs/architecture/file-pipeline.md)，运行时观测与持久化边界见[节点探测](docs/architecture/probing.md)和[存储架构](docs/architecture/storage.md)。
-
-Web 依赖方向和 FileDriver 分工见 [Web 模块约定](web/AGENTS.md)。
+验证受阻时记录具体命令、环境缺口和替代检查。
 
 ## 选择验证范围
 
@@ -103,7 +78,6 @@ make test PKGS=./internal/service TESTFLAGS='-run ^TestName$'
 - probe：默认门禁覆盖 sing-box；修改 Mihomo backend 时额外运行
   `go test -mod=readonly -tags probe_mihomo ./internal/probe ./internal/service`。
 - 用户可见 API、CLI、文件模型或 processor 行为：同时核对 canonical reference 和相关 tutorial/how-to。
-- 删除功能：用 `rg` 查找旧标识，清理失效实现与说明，保留仍有效的兼容和回归覆盖。
 
 ### 跨协议与客户端影响矩阵
 
@@ -151,9 +125,4 @@ PR 使用[模板](.github/pull_request_template.md)，说明具体变化和实�
 仅在触发时填写文档、跨格式、兼容性与迁移影响，删除不适用章节；无需为每个无关项写说明。
 界面变化难以用文字说明时，附能展示结果的脱敏截图或录屏。
 
-提交时检查暂存范围、diff 卫生和敏感数据；验证按上文选择，不因本地提交或 PR
-一律追加无关 Go/Web 检查。涉及语义、删除、文档或专项流程时，确认对应证据与清理已完成。
-
-## 安全报告
-
-安全漏洞请按 [SECURITY.md](SECURITY.md) 使用 GitHub private vulnerability reporting 报告。不要在公开 issue 或 PR 中披露漏洞细节、真实凭据或未脱敏诊断信息。
+提交时检查暂存范围和敏感数据，并运行 `git diff --cached --check`。

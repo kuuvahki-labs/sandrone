@@ -1,7 +1,6 @@
 # Sandrone Web UI
 
-Sandrone Web UI 是一个静态 React Router SPA。本页提供安装、开发、运行、
-构建和验证的快速入口；模块所有权、依赖与测试放置规则见
+Sandrone Web UI 是静态 React Router SPA。模块依赖与测试位置见
 [Web UI 模块约定](AGENTS.md)。
 
 以下 pnpm 命令都从本 `web/` 目录运行；`make` 和 `go` 等仓库级命令会另行
@@ -9,10 +8,12 @@ Sandrone Web UI 是一个静态 React Router SPA。本页提供安装、开发�
 
 ## 环境与安装
 
-Web 开发使用 Node.js 24.17.0 LTS（见 [`.nvmrc`](.nvmrc)）和 pnpm
-11.24.0：
+Node.js 版本见 [`.nvmrc`](.nvmrc)，pnpm 版本由 [`package.json`](package.json) 锁定。
+使用 nvm 时，从 `web/` 运行：
 
 ```sh
+nvm install
+nvm use
 corepack enable
 corepack install
 pnpm install --frozen-lockfile
@@ -72,21 +73,11 @@ CI 中 Vercel 和 Release 使用同一次 workflow 中通过 E2E 的 Web 产物�
 pnpm start
 ```
 
-预览地址默认为 `http://127.0.0.1:4173`。完成 `make build-webui` 后，在仓库根目录
-启动带嵌入资源的 Sandrone HTTP server：
-
-```sh
-go run -mod=readonly -tags probe_singbox ./cmd/sandrone serve
-```
-
-然后访问 `http://127.0.0.1:1137/`。
-
-列表的短期复用、后台刷新与写后失效见[页面数据复用](AGENTS.md#页面数据复用)。
+预览地址默认为 `http://127.0.0.1:4173`。完成 `make build-webui` 后，也可用
+[开发](#开发)中的 Go 命令启动内嵌 Web UI，再访问 `http://127.0.0.1:1137/`。
 
 程序日志的页面使用与保留范围见[程序日志](../docs/reference/http-api/logs.md)。
 
 ## 验证
 
-验证范围统一按[贡献指南](../CONTRIBUTING.md#选择验证范围)选择：局部行为先运行
-相关 Vitest；共享逻辑变化扩大测试范围，路由、浏览器集成和响应式变化使用 Playwright。
-默认 Playwright 流程已构建 SPA，无需在同一版本上重复执行 build。
+命令和适用范围见[贡献指南](../CONTRIBUTING.md#选择验证范围)。

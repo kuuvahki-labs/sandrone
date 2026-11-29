@@ -42,10 +42,6 @@ path segment，`kind` 也必须显式使用 canonical 值，包括 `static`。�
 }
 ```
 
-保存时完整 `FileSpec` 写入一个 JSON record。`inline` 正文继续位于
-`source.content`，之后 `mode=spec` 会返回同一完整定义；`remote` 只记录抓取
-描述。保存 typed 文件只校验结构，不会在此请求中编译最终客户端配置。
-
 ### `GET /v1/files/{name}`
 
 按所选阶段读取文件。请求没有正文，可使用下列查询参数：

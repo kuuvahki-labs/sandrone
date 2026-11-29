@@ -4,7 +4,7 @@
 [`domain-suffix-doh.js`](../../examples/scripts/domain-suffix-doh.js)，
 让指定域名及其子域名通过自定义 DoH 解析。脚本支持 Mihomo、使用新版 typed DNS
 配置的 sing-box 1.12+ 和 Shadowrocket；其他文件类型会明确报错。
-Shadowrocket 分支添加 Host DoH 映射和直连规则，目标网站也会直连。
+在 Mihomo 文件的基础配置中先开启 `dns.enable`。
 
 ## 在 Web UI 使用
 
@@ -34,7 +34,7 @@ DoH 地址直接使用 IP 时不需要 bootstrap；证书仍需对该 IP 有效�
 
 ## 多个文件复用
 
-把脚本正文保存为名为 `domain-suffix-doh.js`、类型为 `static` 的 Sandrone 文件资源。
+把脚本正文保存为名为 `domain-suffix-doh.js`、类型为 `script` 的 Sandrone 文件资源。
 然后在不同客户端文件的处理器中选择文件来源，引用同一个资源名：
 
 ```yaml
@@ -54,7 +54,7 @@ params:
 ```
 
 这里的 `name` 是已登记资源名，不能直接填写本机脚本路径。
-登记方法见[编写 processor 脚本](write-processor-script.md#nodes-stage给节点名加前缀)。
+登记方法见[复用仓库脚本](write-processor-script.md#复用仓库脚本)。
 
 ## 预览与边界
 

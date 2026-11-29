@@ -34,7 +34,7 @@ API，不启动本地控制接口。
 
 裸 `go build` 或 `go test` 不带 tag 时只有 TCP backend。仓库的 Makefile 默认使用 `probe_singbox`，发布 Docker 构建也包含 sing-box backend；因此“模块在 `go.mod` 中”与“能力进入这次二进制”是两个不同事实。
 
-当前构建实际注册的 backend 由 runtime capability summary 给出，架构文档不维护运行实例清单。
+运行实例的可用 backend 可通过[能力发现](../reference/capabilities.md#运行时能力发现)查询。
 
 ## Backend 选择
 
@@ -47,8 +47,6 @@ method 选择以下探测行为：
 - `url_test` 通过节点出站访问 HTTP URL，支持 sing-box 和 Mihomo。
 
 省略 method 时使用 `url_test`；省略需要的 core 时使用 `sing-box`。
-
-`udp_ntp` 通过节点出站发送 NTP 请求，用来观察 UDP 链路，不等价于 HTTP 代理语义。`url_test` 通过选定核心访问测试 URL，比 TCP connect 覆盖更多协议握手与转发路径。
 
 请求指定 core 时，只能选择该 core 注册的 backend。所需 backend 未编译、core 不存在或多个候选无法唯一选择时返回结构化错误，不静默降级为 TCP；否则“探测成功”会表达另一种语义。
 
@@ -100,8 +98,9 @@ timeout、attempts 和结果语义版本；连接字段决定 `ConnectionKey`。
 `error_counts` 只统计真正的失败，并按 method、core 提供 dimensions。
 
 service 汇总输入、validation、renderer 和 backend 的诊断，以及 dependency/source
-trace。单节点失败和不支持保留在 results；backend 未注册、启动失败、payload 整体
-构造失败或引擎结果无效属于调用级错误。report 随调用返回，不写回资源定义。
+trace。引擎结果无效属于调用级错误。report 随调用返回，不写回资源定义。结果字段见
+[`internal/domain/probe.go`](../../internal/domain/probe.go)，错误码与 warning 见
+[错误与诊断参考](../reference/errors.md)。
 
 ## 安全与日志
 
@@ -109,5 +108,3 @@ probe backend 不需要任意宿主文件访问，也不会从 processor 接收�
 
 正常完成日志只记录 method、core、计数、缓存状态和耗时，不记录节点 payload。
 report 可能携带上游原始输入，不能假定已脱敏；处理要求见[错误与诊断参考](../reference/errors.md)。
-
-错误码与 warning wire 语义见[错误与诊断参考](../reference/errors.md)，探测结果字段以 [`internal/domain/probe.go`](../../internal/domain/probe.go) 为准。

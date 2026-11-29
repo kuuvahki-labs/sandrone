@@ -19,10 +19,9 @@ validation issue 和 warning 结构见[错误与诊断参考](../errors.md)。
 ## 通用请求约定
 
 所有路径都相对于 HTTP server 根地址，例如默认本地地址
-`http://127.0.0.1:1137`。方法是路由契约的一部分；错误方法可能由 exact route
-或资源前缀 handler 分别返回 `405`、`404` 或 endpoint 级 `400`，调用方不能
-依赖统一的 method-mismatch status。未注册的受保护路径在通过鉴权后返回
-`404 Not Found`。不要给精确路径自行添加尾斜杠；例如 `/version/` 不是版本接口。
+`http://127.0.0.1:1137`。精确路径要按文档填写，例如版本接口使用 `/version`。
+方法不匹配时，可能返回 `405`、`404` 或 endpoint 级 `400`。未注册的受保护路径
+在通过鉴权后返回 `404 Not Found`。
 
 本目录的 shell 示例使用以下占位环境变量：
 
@@ -52,14 +51,7 @@ header 必须与配置值精确匹配。缺失或不匹配时返回 `401`，erro
 `invalid_argument`。未配置 token 的本地监听不要求该 header；绑定非本地地址
 时，启动配置校验要求提供 token。
 
-以下路径不使用 bearer token：
-
-- 健康检查与版本查询；
-- 公开的一次性转换 `/convert`；
-- Web UI 页面和静态资源；
-- 持有链接即可读取的公开分享输出。
-
-公开分享的持有者权限、有效期和加密边界见[分享接口](shares.md)。
+鉴权适用路径见[入口边界](#webmcp-与分享路径边界)。
 
 ## 响应与失败
 
@@ -102,12 +94,12 @@ curl "$SANDRONE_URL/healthz"
 {
   "name": "sandrone",
   "version": "0.1.0",
-  "revision": "0123456789abcdef0123456789abcdef01234567"
+  "revision": "0123456789abcdef0123456789abcdef01234567",
+  "build_time": "2026-08-30T03:15:42Z"
 }
 ```
 
-`version` 是构建版本，`revision` 是完整 Git object ID；无 VCS metadata 时为
-空字符串。字段来源与容器追溯见[构建身份](../build-info.md)。
+字段来源、空值和容器追溯见[构建身份](../build-info.md#来源与展示)。
 
 ```sh
 curl "$SANDRONE_URL/version"
@@ -121,9 +113,8 @@ curl "$SANDRONE_URL/version"
 - `/v1/*` 是受保护的管理 HTTP API；
 - `/mcp` 及其子路径默认是受保护的 MCP streamable HTTP，路径可由
   `serve --path` 调整；
-- `/s/:id` 是无需 bearer token 的公开只读分享输出；
+- `/s/:id` 是无需 bearer token 的[公开只读分享输出](shares.md)；
 - `/` 及其它不属于上述保留前缀的路径交给 SPA 和静态资源 handler；普通 Go
   开发构建未嵌入 Web 产物时，这些路径返回 `404`。
 
 Web UI fallback 不会接管 `/convert`、`/v1`、MCP 配置路径或 `/s` 保留前缀。
-MCP 与 Web 只是同 server 上的独立入口，不是 REST 专题的一部分。

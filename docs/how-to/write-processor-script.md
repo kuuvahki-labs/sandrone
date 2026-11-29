@@ -148,9 +148,7 @@ curl -fsS -X POST "$SANDRONE_API/v1/files" \
 
 重编号脚本使用同样的登记和引用方法，放在会改变节点顺序的处理器之后。
 
-引用文件脚本时，Sandrone 会先渲染目标文件资源，再把最终正文作为脚本执行。
-脚本文件资源自身的 processors 使用各自配置的参数，不继承当前 script processor
-或请求的参数；当前脚本的业务参数放在 `params` 中 `key: args` 的参数数组内。
+文件资源如何生成脚本正文见[脚本来源](../reference/scripting-api.md#file)。
 
 ## File-stage：补充 YAML 字段
 
