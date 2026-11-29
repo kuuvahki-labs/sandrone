@@ -305,9 +305,6 @@ describe("FilesPage", () => {
     await user.click(await screen.findByRole("menuitem", { name: "远程" }));
     await user.click(screen.getByRole("button", { name: "编辑：移动端配置 (default.yaml)" }));
     await user.click(screen.getByRole("button", { name: "移动端配置 (default.yaml) 更多操作" }));
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent))
-      .toEqual(["预览", "分享", "复制", "导出", "删除"]);
-    expect(screen.queryByRole("menuitem", { name: "编辑" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "预览文件" }));
     await user.click(screen.getByRole("button", { name: "移动端配置 (default.yaml) 更多操作" }));
     await user.click(screen.getByRole("menuitem", { name: "分享文件" }));

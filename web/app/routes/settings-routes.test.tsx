@@ -107,7 +107,7 @@ describe("SettingsServiceRoute", () => {
     expect(client.downloadBackup).not.toHaveBeenCalled();
   });
 
-  it("runs scheduled refresh after saving when requested", async () => {
+  it("waits for the saved settings before starting the requested refresh", async () => {
     const user = userEvent.setup();
     const settings = {
       ...defaultProjectSettings,
@@ -118,16 +118,20 @@ describe("SettingsServiceRoute", () => {
       },
     };
     const { client, showNotice, updateSettings } = mockSettingsServiceApp(settings);
+    let finishSave!: () => void;
+    updateSettings.mockReturnValueOnce(new Promise<void>((resolve) => { finishSave = resolve; }));
 
     renderSettingsServiceRoute(true);
     const runAfterSave = await screen.findByRole("checkbox", { name: "保存后立即执行一次" });
     await user.click(runAfterSave);
     await user.click(screen.getByRole("button", { name: "保存设置" }));
+    expect(updateSettings).toHaveBeenCalled();
+    expect(client.runScheduledRefresh).not.toHaveBeenCalled();
 
-    await waitFor(() => expect(client.runScheduledRefresh).toHaveBeenCalledTimes(1));
-    expect(updateSettings.mock.invocationCallOrder[0]).toBeLessThan(client.runScheduledRefresh.mock.invocationCallOrder[0]);
+    finishSave();
+    await waitFor(() => expect(showNotice).toHaveBeenCalledWith(expect.any(String)));
+    expect(client.runScheduledRefresh).toHaveBeenCalledTimes(1);
     expect(client.getScheduledRefreshStatus).toHaveBeenCalledWith({ fresh: true });
-    expect(showNotice).toHaveBeenCalledWith("已启动一次更新");
   });
 
   it("reports a saved setting when the immediate run cannot start", async () => {

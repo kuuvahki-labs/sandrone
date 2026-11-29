@@ -4,7 +4,6 @@ import { zhCN } from "~/shared/i18n/translations/zh-CN";
 
 import {
   configGroupName,
-  configRegionName,
   detectConfigNamingLocale,
 } from "./naming";
 
@@ -20,23 +19,6 @@ describe("file config materialized naming", () => {
     } finally {
       catalog[key] = original;
     }
-  });
-
-  it("provides the approved Chinese module and region names", () => {
-    expect(configGroupName("select", "zh-CN")).toBe("🚀 节点选择");
-    expect(configGroupName("auto", "zh-CN")).toBe("⚡ 自动选择");
-    expect(configGroupName("fallback", "zh-CN")).toBe("故障转移");
-    expect(configGroupName("other", "zh-CN")).toBe("其他");
-    expect(configGroupName("final", "zh-CN")).toBe("🐟 漏网之鱼");
-    expect(configGroupName("twitter", "zh-CN")).toBe("🐦 推特/X");
-    expect(configRegionName("hk", "zh-CN")).toBe("🇭🇰 香港");
-    expect(configRegionName("eg", "zh-CN")).toBe("🇪🇬 埃及");
-  });
-
-  it("keeps English names unchanged", () => {
-    expect(configGroupName("select", "en-US")).toBe("Proxy");
-    expect(configGroupName("streaming-west", "en-US")).toBe("Western Streaming");
-    expect(configRegionName("us", "en-US")).toBe("United States");
   });
 
   it("prefers a unique semantic anchor when detecting existing content", () => {

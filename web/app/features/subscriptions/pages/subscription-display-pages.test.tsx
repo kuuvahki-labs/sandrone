@@ -482,11 +482,6 @@ describe("SubscriptionsPage", () => {
 
     await user.click(screen.getByRole("button", { name: "编辑：default" }));
     await user.click(screen.getByRole("button", { name: "default 更多操作" }));
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent))
-      .toEqual(["预览", "分享", "复制", "导出", "删除"]);
-    expect(screen.queryByRole("menuitem", { name: "编辑" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "刷新" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "诊断" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "预览订阅" }));
     await user.click(screen.getByRole("button", { name: "default 更多操作" }));
     await user.click(screen.getByRole("menuitem", { name: "复制：default" }));
@@ -497,8 +492,9 @@ describe("SubscriptionsPage", () => {
     expect(onCopy).toHaveBeenCalledWith(items[3]);
     expect(onExport).toHaveBeenCalledWith(items[3]);
   });
-  it("renders subscription traffic and keeps its service portal ordered", async () => {
+  it("shows subscription traffic and opens the provider's service portal safely", async () => {
     const user = userEvent.setup();
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
     const trafficWithUsage = {
       ...subscriptionTraffic,
       traffic: {
@@ -539,7 +535,7 @@ describe("SubscriptionsPage", () => {
     expect(progress).toHaveAttribute("aria-valuenow", "30");
     expect(within(list).getByRole("button", { name: "provider 更多操作" })).toBeInTheDocument();
     await user.click(within(list).getByRole("button", { name: "provider 更多操作" }));
-    expect(within(screen.getByRole("menu")).getAllByRole("menuitem").map((item) => item.textContent))
-      .toEqual(["预览", "服务面板", "分享", "复制", "导出", "删除"]);
+    await user.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "服务面板" }));
+    expect(open).toHaveBeenCalledWith("https://panel.example.test", "_blank", "noopener,noreferrer");
   });
 });

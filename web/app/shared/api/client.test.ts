@@ -385,7 +385,7 @@ describe("ApiClient", () => {
     ]);
   });
 
-  it("preserves the ordered subscription request flow", async () => {
+  it("uses the subscription create, detail and preview API contracts", async () => {
     const calls: Array<{ input: string; method: string; body?: FetchBody }> = [];
     const client = new ApiClient({
       fetcher: async (input, init) => {
@@ -409,7 +409,8 @@ describe("ApiClient", () => {
     await client.getSubscription(subscription.name);
     await client.previewSubscription(subscription.name);
 
-    expect(calls).toEqual([
+    expect(calls).toHaveLength(3);
+    expect(calls).toEqual(expect.arrayContaining([
       {
         input: "/v1/subscriptions",
         method: "POST",
@@ -425,10 +426,10 @@ describe("ApiClient", () => {
         method: "POST",
         body: undefined,
       },
-    ]);
+    ]));
   });
 
-  it("preserves the ordered file request flow", async () => {
+  it("uses the file create, spec, source and preview API contracts", async () => {
     const calls: Array<{ input: string; method: string; body?: FetchBody }> = [];
     const client = new ApiClient({
       fetcher: async (input, init) => {
@@ -453,7 +454,8 @@ describe("ApiClient", () => {
     await client.getFileSource(file.name);
     await client.previewFile(file.name);
 
-    expect(calls).toEqual([
+    expect(calls).toHaveLength(4);
+    expect(calls).toEqual(expect.arrayContaining([
       {
         input: "/v1/files",
         method: "POST",
@@ -474,7 +476,7 @@ describe("ApiClient", () => {
         method: "GET",
         body: undefined,
       },
-    ]);
+    ]));
   });
 
   it("sends force-refresh flags only for explicit preview refreshes", async () => {

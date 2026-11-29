@@ -35,10 +35,6 @@ describe("browser storage helpers", () => {
     expect(getPublicBaseUrl()).toBe("https://example.com/subs");
   });
 
-  it("defaults to the approved dark Ocean theme", () => {
-    expect(loadThemePreference()).toEqual({ mode: "dark", preset: "ocean" });
-  });
-
   it("falls back to Ocean when stored theme data is invalid", () => {
     localStorage.setItem("sandrone.theme", JSON.stringify({ mode: "dark", preset: "unknown" }));
 

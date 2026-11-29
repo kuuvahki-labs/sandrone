@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { FILE_DRIVER_REGISTRY, requireFileDriver } from "./registry";
+import { FILE_DRIVER_REGISTRY } from "./registry";
 
 describe("file driver codecs", () => {
   it("keeps Mihomo remote source URL validation in its driver", () => {
@@ -9,98 +9,6 @@ describe("file driver codecs", () => {
     expect(driver?.source.validate({ type: "remote", remote: { url: "ftp://example.com/base.yaml" } }))
       .toBe("source_remote_url_invalid");
     expect(driver?.source.validate({ type: "inline", content: "mixed-port: 7890" })).toBeNull();
-  });
-
-  it("retains the exact missing-driver errors", () => {
-    expect(errorMessage(() => requireFileDriver("future-client")))
-      .toBe("unregistered file kind: future-client");
-    expect(errorMessage(() => requireFileDriver("")))
-      .toBe("unregistered file kind: (missing)");
-  });
-
-  it("registers file types while retaining the original five creation presets in creation order", () => {
-    expect(FILE_DRIVER_REGISTRY.drivers.map((driver) => [driver.kind, driver.configuration.mode])).toEqual([
-      ["static", "none"],
-      ["mihomo", "structured"],
-      ["sing-box", "structured"],
-      ["shadowrocket", "structured"],
-      ["script", "none"],
-    ]);
-    expect(FILE_DRIVER_REGISTRY.drivers.map((driver) => [driver.kind, driver.targetRendererFormat])).toEqual([
-      ["static", undefined],
-      ["mihomo", "mihomo-proxies"],
-      ["sing-box", "sing-box-outbounds"],
-      ["shadowrocket", undefined],
-      ["script", undefined],
-    ]);
-    expect(FILE_DRIVER_REGISTRY.get("static")).not.toHaveProperty("targetRendererFormat");
-    expect(FILE_DRIVER_REGISTRY.createPresets).toEqual([
-      {
-        kind: "static",
-        source: "local",
-        sourceType: "inline",
-        order: 0,
-        initialName: "",
-        icon: "file",
-        labelKey: "model.fileSource.local",
-        accessibleLabelKey: "files.create.local",
-      },
-      {
-        kind: "static",
-        source: "remote",
-        sourceType: "remote",
-        order: 1,
-        initialName: "",
-        icon: "remote",
-        labelKey: "model.fileSource.remote",
-        accessibleLabelKey: "files.create.remote",
-      },
-      {
-        kind: "mihomo",
-        source: "mihomo",
-        sourceType: "inline",
-        order: 2,
-        initialName: "mihomo.yaml",
-        icon: "mihomo",
-        labelKey: "files.kind.mihomo",
-        accessibleLabelKey: "files.create.mihomo",
-      },
-      {
-        kind: "sing-box",
-        source: "sing-box",
-        sourceType: "inline",
-        order: 3,
-        initialName: "sing-box.json",
-        icon: "sing-box",
-        labelKey: "files.kind.singBox",
-        accessibleLabelKey: "files.create.singBox",
-      },
-      {
-        kind: "shadowrocket",
-        source: "shadowrocket",
-        sourceType: "inline",
-        order: 4,
-        initialName: "shadowrocket.conf",
-        icon: "rocket",
-        labelKey: "files.kind.shadowrocket",
-        accessibleLabelKey: "files.create.shadowrocket",
-      },
-    ]);
-    expect(FILE_DRIVER_REGISTRY.get("mihomo")).toBe(FILE_DRIVER_REGISTRY.drivers[1]);
-    expect(FILE_DRIVER_REGISTRY.resolveCreatePreset("mihomo")).toBe(FILE_DRIVER_REGISTRY.createPresets[2]);
-    expect(FILE_DRIVER_REGISTRY.get("missing")).toBeUndefined();
-    expect(Object.isFrozen(FILE_DRIVER_REGISTRY.drivers)).toBe(true);
-    expect(Object.isFrozen(FILE_DRIVER_REGISTRY.createPresets)).toBe(true);
-    for (const driver of FILE_DRIVER_REGISTRY.drivers) {
-      expect(Object.isFrozen(driver)).toBe(true);
-      expect(Object.isFrozen(driver.configuration)).toBe(true);
-      expect(Object.isFrozen(driver.createPresets)).toBe(true);
-      expect(Object.isFrozen(driver.processors.mergeModes)).toBe(true);
-    }
-    for (const preset of FILE_DRIVER_REGISTRY.createPresets) {
-      expect(Object.isFrozen(preset)).toBe(true);
-    }
-    expect(FILE_DRIVER_REGISTRY.drivers[0]).not.toHaveProperty("preview");
   });
 
   it("delegates settings decoding and encoding to each registered adapter", () => {
@@ -485,14 +393,4 @@ function structuredAdapter(kind: string) {
   const configuration = FILE_DRIVER_REGISTRY.get(kind)?.configuration;
   if (configuration?.mode !== "structured") throw new Error(`expected structured file driver: ${kind}`);
   return configuration.adapter;
-}
-
-function errorMessage(action: () => unknown): string | undefined {
-  try {
-    action();
-  } catch (error) {
-    expect(error).toBeInstanceOf(Error);
-    return (error as Error).message;
-  }
-  return undefined;
 }

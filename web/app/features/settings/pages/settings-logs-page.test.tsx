@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -27,12 +27,13 @@ describe("program logs", () => {
     await user.click(screen.getByRole("button", { name: /page 2/i }));
     expect(screen.getByLabelText("日志详情 1")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "刷新" }));
-    expect(await screen.findByText("日志加载失败：offline")).toBeInTheDocument();
+    const error = await screen.findByRole("alert");
+    expect(error).toHaveTextContent("offline");
     expect(screen.getByLabelText("日志详情 1")).toBeInTheDocument();
-    await user.click(screen.getAllByRole("button", { name: "刷新" })[0]!);
+    await user.click(within(error).getByRole("button", { name: "刷新" }));
     expect(await screen.findByLabelText("日志详情 102")).toBeInTheDocument();
     expect(screen.getByRole("textbox")).toHaveValue("fetch");
-    expect(screen.queryByText("日志加载失败：offline")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(getLogs).toHaveBeenCalledTimes(3);
   });
 

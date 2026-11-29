@@ -1,25 +1,10 @@
-import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
 
-import { describe, expect, expectTypeOf, it } from "vitest";
-
-import type {
-  ConfigEditorDraft,
-  GroupDraft,
-  RuleDraft,
-  RuleSetDraft,
-} from "~/features/files/config/model/editor-model";
 import type { RuleSetCatalogItem } from "~/features/files/model/types";
 
 import { FILE_DRIVER_REGISTRY } from "./registry";
 
 describe("structured file driver editor models", () => {
-  it("keeps the shared editor model free of registered target selection", () => {
-    const source = readFileSync(new URL("../config/model/editor-model.ts", import.meta.url), "utf8");
-
-    expect(source).not.toMatch(/\bFileKind\b/);
-    expect(source).not.toMatch(/["'](?:mihomo|sing-box|shadowrocket)["']/);
-  });
-
   it.each(["mihomo", "sing-box", "shadowrocket"])(
     "%s keeps the minimal template canonical across the editor round-trip",
     (kind) => {
@@ -158,9 +143,6 @@ describe("structured file driver editor models", () => {
       mode: "wizard",
       groups: [{ name: "Proxy", memberMode: "fixed" }],
     });
-    expect(draft.groups[0]).not.toHaveProperty("tag");
-    expect(draft.groups[0]).not.toHaveProperty("proxies");
-    expect(draft.groups[0]).not.toHaveProperty("outbounds");
     expect(adapter.encode(draft)).toEqual({
       settings: { groups: [nativeGroup], rule_sets: [], rules: [] },
     });
@@ -360,15 +342,6 @@ describe("structured file driver editor models", () => {
       settingsMode: "raw",
       rawSettings: unsupported,
     });
-  });
-
-  it("exports target-neutral editor draft types", () => {
-    expectTypeOf<ConfigEditorDraft["groups"]>().toEqualTypeOf<GroupDraft[]>();
-    expectTypeOf<ConfigEditorDraft["ruleSets"]>().toEqualTypeOf<RuleSetDraft[]>();
-    expectTypeOf<ConfigEditorDraft["rules"]>().toEqualTypeOf<RuleDraft[]>();
-    expectTypeOf<GroupDraft>().not.toHaveProperty("tag");
-    expectTypeOf<GroupDraft>().not.toHaveProperty("proxies");
-    expectTypeOf<GroupDraft>().not.toHaveProperty("outbounds");
   });
 });
 

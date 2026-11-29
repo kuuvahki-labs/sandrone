@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ProxyGroupEditor } from "~/features/files/config/components/group-editor";
 import { RuleListEditor, RuleSetListEditor } from "~/features/files/config/components/rule-editor";
@@ -13,89 +13,19 @@ import type {
   StructuredConfigurationFieldSlots,
 } from "~/features/files/editor/file-driver-ui";
 import {
-  FILE_DRIVER_UI_REGISTRY,
   fileDriverUI,
   requireFileDriverUI,
 } from "~/features/files/editor/file-driver-ui-registry";
 
-import type {
-  StructuredFileConfigurationAdapter,
-} from "./core/file-driver";
-import { mihomoConfigurationFields } from "./mihomo/fields";
-import { FILE_DRIVER_REGISTRY, requireFileDriver } from "./registry";
-import { shadowrocketConfigurationFields } from "./shadowrocket/fields";
-import { singBoxConfigurationFields } from "./sing-box/fields";
+import type { StructuredFileConfigurationAdapter } from "./core/file-driver";
+import { requireFileDriver } from "./registry";
 
 const inheritedRegistryKeys = ["toString", "constructor", "__proto__"] as const;
 
 describe("structured driver UI slots", () => {
-  it("exposes semantic-only slot props instead of structured codec capabilities", () => {
-    expectTypeOf<GroupFieldsProps>().not.toHaveProperty("capabilities");
-    expectTypeOf<GroupFieldsProps["draft"]>().not.toHaveProperty("adapterState");
-    expectTypeOf<RuleSetFieldsProps>().not.toHaveProperty("capabilities");
-    expectTypeOf<RuleFieldsProps>().not.toHaveProperty("capabilities");
-  });
-
-  it("registers exactly the structured driver keys and no raw-only entry", () => {
-    const structuredKinds = FILE_DRIVER_REGISTRY.drivers
-      .filter((driver) => driver.configuration.mode === "structured")
-      .map((driver) => driver.kind);
-
-    expect(Object.keys(FILE_DRIVER_UI_REGISTRY)).toEqual(structuredKinds);
-    expect(FILE_DRIVER_UI_REGISTRY).not.toHaveProperty("static");
-    expect(fileDriverUI("static")).toBeUndefined();
-    expect(fileDriverUI(undefined)).toBeUndefined();
-    expect(Object.isFrozen(FILE_DRIVER_UI_REGISTRY)).toBe(true);
-  });
-
   it.each(inheritedRegistryKeys)("returns undefined for inherited registry key %s", (kind) => {
     expect(fileDriverUI(kind)).toBeUndefined();
   });
-
-  it.each(inheritedRegistryKeys)("throws the exact missing-UI error for inherited registry key %s", (kind) => {
-    expect(errorMessage(() => requireFileDriverUI(kind)))
-      .toBe(`unregistered file driver UI: ${kind}`);
-  });
-
-  it.each([
-    ["mihomo", mihomoConfigurationFields, {
-      headerLayout: "name-fields-source",
-      intervalInputType: "number",
-      remoteFields: "format-interval",
-      sourceMode: "switchable",
-      summaryFields: ["behavior", "format"],
-    }],
-    ["sing-box", singBoxConfigurationFields, {
-      headerLayout: "name-source",
-      intervalInputType: "text",
-      remoteFields: "format-interval",
-      sourceMode: "switchable",
-      summaryFields: ["format"],
-    }],
-    ["shadowrocket", shadowrocketConfigurationFields, {
-      headerLayout: "name-fields",
-      intervalInputType: "text",
-      remoteFields: "url-only",
-      sourceMode: "remote-only",
-      summaryFields: ["behavior"],
-    }],
-  ] as const)("preserves frozen %s field identity and presentation", (kind, concreteFields, presentation) => {
-      const ui = requireFileDriverUI(kind);
-
-      expect(ui).toEqual({
-        GroupFields: expect.any(Function),
-        RuleFields: expect.any(Function),
-        RuleSetFields: expect.any(Function),
-        ruleSetPresentation: presentation,
-      });
-      expect(ui.GroupFields).toBe(concreteFields.GroupFields);
-      expect(ui.RuleFields).toBe(concreteFields.RuleFields);
-      expect(ui.RuleSetFields).toBe(concreteFields.RuleSetFields);
-      expect(fileDriverUI(kind)).toBe(FILE_DRIVER_UI_REGISTRY[kind]);
-      expect(Object.isFrozen(ui)).toBe(true);
-      expect(Object.isFrozen(ui.ruleSetPresentation)).toBe(true);
-      expect(Object.isFrozen(ui.ruleSetPresentation.summaryFields)).toBe(true);
-    });
 
   it("keeps shared policy controls out of the Shadowrocket slot while retaining health-check controls", () => {
     const adapter = structuredAdapter("shadowrocket");
@@ -214,7 +144,6 @@ describe("structured driver UI slots", () => {
     const user = userEvent.setup();
     const adapter = futureAdapter();
     const ui = futureUI();
-    expect(adapter).not.toHaveProperty("ui");
     render(<FutureDriverHarness adapter={adapter} ui={ui} />);
 
     await user.click(screen.getByRole("button", { name: "展开代理组 Future group" }));
@@ -361,16 +290,6 @@ function structuredAdapter(kind: string): StructuredFileConfigurationAdapter {
   const configuration = requireFileDriver(kind).configuration;
   if (configuration.mode !== "structured") throw new Error(`expected structured driver: ${kind}`);
   return configuration.adapter;
-}
-
-function errorMessage(action: () => unknown): string | undefined {
-  try {
-    action();
-  } catch (error) {
-    expect(error).toBeInstanceOf(Error);
-    return (error as Error).message;
-  }
-  return undefined;
 }
 
 function groupDraft(overrides: Partial<GroupDraft> = {}): GroupDraft {

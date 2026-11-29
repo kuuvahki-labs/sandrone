@@ -257,12 +257,13 @@ describe("FileDriver boundaries", () => {
     expect(driverUIViolations(appGraph, roots, true)).toEqual([]);
   });
 
-  it("keeps the shared workbench independent from concrete fields and UI composition", () => {
+  it("keeps the shared workbench independent from concrete drivers and UI composition", () => {
     const configPaths = productionPaths
       .filter((path) => /^features\/files\/config\/(?:model|components)\//u.test(path));
+    expect(concreteDriverPaths(appGraph, configPaths)).toEqual([]);
     const violations = reachableModulePaths(appGraph, configPaths, true)
-      .filter((path) => path === "features/files/editor/file-driver-ui-registry.ts"
-        || /^features\/files\/drivers\/[^/]+\/fields(?:\/|\.tsx?$)/u.test(path));
+      .filter((path) => path === "features/files/drivers/registry.ts"
+        || path === "features/files/editor/file-driver-ui-registry.ts");
     expect(violations).toEqual([]);
   });
 });

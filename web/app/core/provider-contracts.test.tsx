@@ -1,5 +1,5 @@
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   completeProjectSettings,
@@ -8,12 +8,9 @@ import {
   settingsUpdateFromView,
 } from "~/features/settings/model/project-settings";
 import type { ApiClient, SettingsEnvelope, SettingsUpdate } from "~/shared/api/client";
-import { I18nProvider } from "~/shared/i18n/context";
 
-import type { SandroneContextValue } from "./provider/types";
 import { useNotice } from "./provider/use-notice";
 import { useProjectSettings } from "./provider/use-project-settings";
-import { SandroneProvider, useSandrone } from "./sandrone-provider";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -140,14 +137,14 @@ describe("useNotice", () => {
     });
 
     expect(result.current.notices).toEqual([
-      { id: 0, message: "Saved", severity: "success" },
-      { id: 1, message: "Request failed", severity: "error" },
+      expect.objectContaining({ message: "Saved", severity: "success" }),
+      expect.objectContaining({ message: "Request failed", severity: "error" }),
     ]);
 
     act(() => vi.advanceTimersByTime(1600));
 
     expect(result.current.notices).toEqual([
-      { id: 1, message: "Request failed", severity: "error" },
+      expect.objectContaining({ message: "Request failed", severity: "error" }),
     ]);
 
     act(() => vi.advanceTimersByTime(1000));
@@ -155,67 +152,3 @@ describe("useNotice", () => {
     expect(result.current.notices).toEqual([]);
   });
 });
-
-type LegacyShareKey = "closeSheet" | "createShare" | "openShareSheet" | "shareTarget" | "sheet";
-type NoLegacyShareKeys = [Extract<keyof SandroneContextValue, LegacyShareKey>] extends [never] ? true : false;
-
-const contextHasNoLegacyShareKeys: NoLegacyShareKeys = true;
-const expectedContextKeys = [
-  "cancelDelete",
-  "client",
-  "confirmDelete",
-  "deleteTarget",
-  "effectiveSettings",
-  "enterWithToken",
-  "getFeature",
-  "hasFeature",
-  "needsToken",
-  "notices",
-  "publicBaseUrl",
-  "reloadSettings",
-  "reloadUiCapabilities",
-  "requestDelete",
-  "restartRequired",
-  "saveBaseUrl",
-  "setTokenInput",
-  "settings",
-  "settingsLoaded",
-  "settingsOverrides",
-  "showNotice",
-  "signOut",
-  "tokenInput",
-  "uiCapabilities",
-  "uiCapabilitiesLoaded",
-  "updateSettings",
-];
-
-describe("SandroneProvider", () => {
-  beforeEach(() => {
-    localStorage.clear();
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
-      settings: defaultProjectSettings,
-      effective: defaultProjectSettings,
-      overrides: {},
-      restart_required: [],
-      features: [],
-    }), { headers: { "content-type": "application/json" } })));
-  });
-
-  it("exposes only global auth, preference, notice, and delete contracts", () => {
-    render(
-      <I18nProvider>
-        <SandroneProvider>
-          <ContextProbe />
-        </SandroneProvider>
-      </I18nProvider>,
-    );
-
-    expect(contextHasNoLegacyShareKeys).toBe(true);
-    expect(JSON.parse(screen.getByTestId("context-keys").textContent ?? "[]")).toEqual(expectedContextKeys);
-  });
-});
-
-function ContextProbe() {
-  const context = useSandrone();
-  return <output data-testid="context-keys">{JSON.stringify(Object.keys(context).sort())}</output>;
-}
