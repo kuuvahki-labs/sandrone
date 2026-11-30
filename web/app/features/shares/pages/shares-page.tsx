@@ -87,13 +87,6 @@ export function SharesPage({ items, argsEditor, loaded = true, onCopy, onCopyUrl
               onSelect={() => setStatusFilter((current) => current === "valid" ? "all" : "valid")}
             />
             <Metric
-              actionLabel={t("actions.filterBy", { label: t("shares.metric.unavailable") })}
-              label={t("shares.metric.unavailable")}
-              selected={statusFilter === "unavailable"}
-              value={loaded ? unavailableCount : undefined}
-              onSelect={() => setStatusFilter((current) => current === "unavailable" ? "all" : "unavailable")}
-            />
-            <Metric
               actionLabel={t("actions.filterBy", { label: t("nav.subscriptions") })}
               label={t("nav.subscriptions")}
               selected={targetFilter === "subscription"}
@@ -106,6 +99,13 @@ export function SharesPage({ items, argsEditor, loaded = true, onCopy, onCopyUrl
               selected={targetFilter === "file"}
               value={loaded ? fileCount : undefined}
               onSelect={() => setTargetFilter((current) => current === "file" ? "all" : "file")}
+            />
+            <Metric
+              actionLabel={t("actions.filterBy", { label: t("shares.metric.unavailable") })}
+              label={t("shares.metric.unavailable")}
+              selected={statusFilter === "unavailable"}
+              value={loaded ? unavailableCount : undefined}
+              onSelect={() => setStatusFilter((current) => current === "unavailable" ? "all" : "unavailable")}
             />
           </MetricGroup>
         )}

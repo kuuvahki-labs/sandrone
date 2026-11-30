@@ -57,7 +57,16 @@ export function useFileDetailsResource({ client, showNotice, t }: FileResourcePo
 }
 
 function sortedFilesFromResourceList(resourceList: unknown): FileItem[] {
-  return sortResourceItems(filesFromResourceList(resourceList));
+  const kindOrder = new Map([["mihomo", 0], ["sing-box", 0], ["shadowrocket", 0], ["script", 1]]);
+  return sortResourceItems(filesFromResourceList(resourceList), { key: "name", direction: "asc" })
+    .sort((left, right) => {
+      if (left.listOrder !== right.listOrder) {
+        if (left.listOrder === undefined) return 1;
+        if (right.listOrder === undefined) return -1;
+        return left.listOrder - right.listOrder;
+      }
+      return (kindOrder.get(left.kind) ?? 2) - (kindOrder.get(right.kind) ?? 2);
+    });
 }
 
 function showDetailError(

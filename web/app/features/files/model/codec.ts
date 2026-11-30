@@ -47,6 +47,7 @@ export function filesFromResourceList(list: unknown): FileItem[] {
       kind,
       displayName,
       title: displayName || name,
+      listOrder: optionalNumberField(meta.list_order),
       description: stringField(meta.description),
       createdAt: stringField(item.created_at) || undefined,
       updatedAt: stringField(item.updated_at) || undefined,

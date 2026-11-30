@@ -15,17 +15,20 @@ const t: Translator = (key) => key === "errors.fileDefinitionLoadFailed"
 const ignoreNotice = () => undefined;
 
 describe("file resource data", () => {
-  it("decodes and sorts file resources by the default resource order", async () => {
+  it("decodes file resources in type and natural name order", async () => {
     const client = apiClient({
       listFiles: vi.fn().mockResolvedValue({ items: [
-        { name: "older.yaml", target: "static", created_at: "2026-01-01T00:00:00Z" },
-        { name: "newer.yaml", target: "static", created_at: "2026-02-01T00:00:00Z" },
+        { name: "zeta.txt", target: "static", created_at: "2026-02-01T00:00:00Z" },
+        { name: "process-10.js", target: "script" },
+        { name: "sing-box.json", target: "sing-box", display_name: "A" },
+        { name: "process-2.js", target: "script" },
+        { name: "mihomo.yaml", target: "mihomo", display_name: "Z", created_at: "2026-01-01T00:00:00Z" },
       ] }),
     });
     const { result } = renderHook(() => useFileResources({ client, showNotice: ignoreNotice, t }));
 
     await waitFor(() => expect(result.current.loading).toBe(false));
-    expect(result.current.items.map((item) => item.name)).toEqual(["newer.yaml", "older.yaml"]);
+    expect(result.current.items.map((item) => item.name)).toEqual(["mihomo.yaml", "sing-box.json", "process-2.js", "process-10.js", "zeta.txt"]);
   });
 
   it("loads complete inline details from the spec without requesting source content", async () => {

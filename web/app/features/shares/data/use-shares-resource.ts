@@ -42,5 +42,11 @@ function sortSharesFromResourceList(resourceList: unknown, publicBaseUrl: string
       title: item.title,
       updatedAt: item.updatedAt,
     })),
-  ).map(({ item }) => item);
+  ).map(({ item }) => item)
+    .sort((left, right) => {
+      if (left.listOrder === right.listOrder) return 0;
+      if (left.listOrder === undefined) return 1;
+      if (right.listOrder === undefined) return -1;
+      return left.listOrder - right.listOrder;
+    });
 }

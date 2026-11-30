@@ -11,6 +11,7 @@ export interface FileItem {
   kind: FileKind;
   displayName?: string;
   title: string;
+  listOrder?: number;
   description?: string;
   createdAt?: string;
   updatedAt?: string;
