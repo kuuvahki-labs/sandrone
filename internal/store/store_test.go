@@ -405,7 +405,9 @@ func TestMetaStoreRejectsOldShareArgumentFields(t *testing.T) {
 	require.Error(t, err)
 	_, err = meta.ListShares(ctx)
 	require.Error(t, err)
-	_, err = meta.UpdateShareArgs(ctx, "old", domain.Parameters[string]{}, time.Now())
+	_, err = meta.UpdateShare(ctx, "old", func(share *domain.Share, _ store.Store) error {
+		return share.ApplyArgs(domain.Parameters[string]{})
+	})
 	require.Error(t, err)
 }
 

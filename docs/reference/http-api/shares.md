@@ -26,20 +26,29 @@ Share 把一个现有文件或订阅暴露为公开、只读、按请求实时�
 
 ### `PATCH /v1/shares/:id`
 
-用完整的 `args` 参数数组替换分享参数，包括备注、顺序和启停状态：
+一次更新分享字段和参数。可更新 `name`、`target_kind`、`target_name`、`target_format`、
+`content_type`、`valid_from`、`valid_until`、`age_recipient` 和 `args`；省略的字段保持原值。
+请求至少包含一个可更新字段，`id`、`created_at`、`updated_at` 和 `meta` 不接受修改。
 
 ```json
 {
+  "name": "mobile",
+  "valid_until": "",
   "args": [
     {"key":"profile","value":"travel","enabled":false,"comment":"暂时使用处理器默认配置"}
   ]
 }
 ```
 
-禁用项保留值和备注，但不作为默认请求参数。`{"args":[]}` 清空全部参数。
-请求必须包含 `args` 数组；省略、`null` 或对象格式均不接受。
-成功返回 `200` 和与单项读取相同的 `{"share": ...}`，并更新 `updated_at`。
-分享不存在时返回 `404`。
+`valid_from` 和 `valid_until` 使用 RFC 3339 字符串设置，空字符串清空时间限制。
+`age_recipient`、`name` 和 `content_type` 也可用空字符串清空；订阅的空 `target_format`
+使用默认 `base64`。目标类型、目标名称、公钥和最终时间范围须满足创建时的约束。
+
+`args` 提供时完整替换参数数组，包括备注、顺序和启停状态；`{"args":[]}` 清空全部参数，
+`null` 或对象格式不接受。禁用项保留值和备注，但不作为默认请求参数。
+同一次请求校验通过后才整体写入，失败不会保存其中部分字段。
+成功返回 `200` 和与单项读取相同的 `{"share": ...}`，并更新 `updated_at`；
+`created_at` 和 `meta` 保持原值。分享或新目标不存在时返回 `404`。
 
 ### `DELETE /v1/shares/:id`
 
@@ -104,10 +113,12 @@ GET /s/mobile/mobile.json?format=sing-box-outbounds
 GET /s/mobile?arg.profile=home
 ```
 
-创建分享或编辑已有分享参数时，可自由切换文本与表单，保留顺序、备注和值。
+创建分享或编辑已有分享时，参数可自由切换文本与表单，保留顺序、备注和值。
 文本支持 `#` 说明行和 `! 参数名=值` 停用项，完整规则见[参数集合](../processors.md#参数集合)。
-服务端保存启停状态，每次访问时应用已启用的参数。修改开关后，所有持有原分享链接的人
-在下次请求时使用新设置，链接和二维码始终相同。
+服务端保存启停状态，每次访问时应用已启用的参数。Web 分享详情中，字段与参数使用同一
+编辑草稿，保存时一次提交；取消则丢弃草稿。保存参数启停状态后，所有持有原分享链接的人
+在下次请求时使用新设置。仅修改参数不会改变链接和二维码；修改分享名称、目标、默认格式或
+加密设置后，以保存响应中的文件名更新链接和二维码。
 
 例如分享保存并勾选了 `profile=travel`，访问 `/s/mobile` 会用 `travel`；
 取消勾选后，相同地址会沿用处理器自身的设置。URL 显式传入的 `arg.*` 优先，
@@ -171,7 +182,7 @@ GET /s/mobile?arg.profile=home
 单项读取使用相同的 `{ "share": ... }` envelope；列表返回 `{ "shares": [...] }`，
 数组中的每项使用同一管理对象结构。
 
-`public_filename` 是保存的默认格式对应的 canonical 文件名，创建和列表响应都会
+`public_filename` 是保存的默认格式对应的 canonical 文件名，创建、单项读取、更新和列表响应都会
 返回。
 订阅 share 还返回服务端为每个已注册输出格式推导的 `format_filenames`；
 文件 share 不返回该 map。它们都是管理响应的派生字段，不写入 share 存储。

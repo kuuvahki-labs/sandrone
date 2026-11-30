@@ -22,5 +22,5 @@ export function useShareDialogAction() {
       setBusy(false);
     }
   }
-  return { busy, error, run, clearError: () => setError("") };
+  return { busy, error, run };
 }

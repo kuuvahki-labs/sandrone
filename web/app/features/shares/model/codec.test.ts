@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { formatParameters, parseParameters } from "~/shared/parameters/model";
 
-import { decodeShareArgs, decodeShareSettings, shareFromCreateResponse, sharesFromShareList } from "./codec";
+import { decodeShareArgs, decodeShareSettings, shareFromResponse, sharesFromShareList } from "./codec";
 
 describe("share model codec", () => {
   it("preserves ordered parameters with comments, enablement and literal string values", () => {
@@ -19,7 +19,7 @@ describe("share model codec", () => {
 
   it("maps a create response to the canonical default URL", () => {
     const args = [{ key: "enabled", value: "0", enabled: false, comment: "keep" }];
-    expect(shareFromCreateResponse({ share: {
+    expect(shareFromResponse({ share: {
       id: "sh_new", name: "mobile", target_kind: "subscription", target_name: "provider",
       target_format: "mihomo-proxies", public_filename: "mobile.yaml",
       format_filenames: { "mihomo-proxies": "mobile.yaml" }, args,
@@ -41,8 +41,8 @@ describe("share model codec", () => {
     [{ share: { public_filename: "mobile.txt" } }, "id"],
     [{ share: { id: "sh_new" } }, "public_filename"],
   ])("rejects a create response missing %s", (response, _field) => {
-    expect(() => shareFromCreateResponse(response, "https://public.example")).toThrow(
-      "Invalid create share response",
+    expect(() => shareFromResponse(response, "https://public.example")).toThrow(
+      "Invalid share response",
     );
   });
 

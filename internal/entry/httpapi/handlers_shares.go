@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
+	"github.com/kuuvahki-labs/sandrone/internal/service"
 )
 
 func (s *Server) listShares(w http.ResponseWriter, r *http.Request) {
@@ -68,25 +69,49 @@ func (s *Server) getShare(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"share": result})
+	presentation := service.PresentShare(*result)
+	writeJSON(w, http.StatusOK, map[string]any{"share": shareResponse{
+		Share: *result, PublicFilename: presentation.PublicFilename, FormatFilenames: presentation.FormatFilenames,
+	}})
 }
 
 func (s *Server) deleteShare(w http.ResponseWriter, r *http.Request) {
 	s.deleteResource(w, r, "/v1/shares/", s.rt.Service.DeleteShare)
 }
 
-func (s *Server) updateShareArgs(w http.ResponseWriter, r *http.Request) {
+func (s *Server) updateShare(w http.ResponseWriter, r *http.Request) {
 	id, err := pathResourceName(r.URL.EscapedPath(), "/v1/shares/")
 	if err != nil {
 		writeError(w, err, http.StatusBadRequest)
 		return
 	}
-	var req domain.ShareArgsPatch
+	var req domain.SharePatch
 	if !decodeJSON(w, r, &req, json.RejectUnknownMembers(true)) {
 		return
 	}
-	share, err := s.rt.Service.UpdateShareArgs(r.Context(), id, req.Args)
-	writeResult(w, map[string]any{"share": share}, err)
+	for _, candidate := range []struct {
+		label string
+		name  *string
+	}{
+		{label: "share name", name: req.Name},
+		{label: "share target name", name: req.TargetName},
+	} {
+		if candidate.name != nil {
+			if err := validateOptionalPublicResourceName(candidate.label, *candidate.name); err != nil {
+				writeError(w, err, http.StatusBadRequest)
+				return
+			}
+		}
+	}
+	share, err := s.rt.Service.UpdateShare(r.Context(), id, req)
+	if err != nil {
+		writeServiceError(w, err)
+		return
+	}
+	presentation := service.PresentShare(*share)
+	writeJSON(w, http.StatusOK, map[string]any{"share": shareResponse{
+		Share: *share, PublicFilename: presentation.PublicFilename, FormatFilenames: presentation.FormatFilenames,
+	}})
 }
 
 func (s *Server) publicShare(w http.ResponseWriter, r *http.Request) {

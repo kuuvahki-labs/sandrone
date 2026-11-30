@@ -88,7 +88,8 @@ func (s *MetaStore) GetShare(ctx context.Context, id string) (domain.Share, erro
 	return s.readJSON[domain.Share](ctx, "shares", id, json.RejectUnknownMembers(true))
 }
 
-func (s *MetaStore) UpdateShareArgs(ctx context.Context, id string, args domain.Parameters[string], updatedAt time.Time) (domain.Share, error) {
+// UpdateShare passes the locked Store to update; reads must use it to avoid re-entering the coordination lock.
+func (s *MetaStore) UpdateShare(ctx context.Context, id string, update func(*domain.Share, Store) error) (domain.Share, error) {
 	var share domain.Share
 	key, err := resourceKey("shares", id)
 	if err != nil {
@@ -103,10 +104,9 @@ func (s *MetaStore) UpdateShareArgs(ctx context.Context, id string, args domain.
 		if err := json.Unmarshal(body, &share, json.RejectUnknownMembers(true)); err != nil {
 			return err
 		}
-		if err := share.ApplyArgs(args); err != nil {
+		if err := update(&share, raw); err != nil {
 			return err
 		}
-		share.UpdatedAt = updatedAt
 		body, err = marshalStoreJSON(share)
 		if err != nil {
 			return err

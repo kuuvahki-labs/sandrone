@@ -63,6 +63,7 @@ type (
 	Share                       = domain.Share
 	ShareCreateRequest          = domain.ShareCreateRequest
 	ShareArgsPatch              = domain.ShareArgsPatch
+	SharePatch                  = domain.SharePatch
 	ShareListResult             = domain.ShareListResult
 	ShareRenderRequest          = domain.ShareRenderRequest
 	ShareRenderResult           = domain.ShareRenderResult
@@ -319,6 +320,10 @@ func (e *Engine) GetShare(ctx context.Context, id string) (*Share, error) {
 
 func (e *Engine) UpdateShareArgs(ctx context.Context, id string, args domain.Parameters[string]) (*Share, error) {
 	return e.service.UpdateShareArgs(ctx, id, args)
+}
+
+func (e *Engine) UpdateShare(ctx context.Context, id string, patch SharePatch) (*Share, error) {
+	return e.service.UpdateShare(ctx, id, patch)
 }
 
 func (e *Engine) DeleteShare(ctx context.Context, id string) error {

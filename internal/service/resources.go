@@ -16,6 +16,7 @@ import (
 	"github.com/metacubex/age"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
+	"github.com/kuuvahki-labs/sandrone/internal/store"
 )
 
 func (s *Service) PutSubscription(ctx context.Context, sub domain.Subscription) error {
@@ -174,10 +175,8 @@ func (s *Service) CreateShare(ctx context.Context, req domain.ShareCreateRequest
 		return nil, err
 	}
 	ageRecipient := strings.TrimSpace(req.AgeRecipient)
-	if ageRecipient != "" {
-		if _, err := age.ParseX25519Recipient(ageRecipient); err != nil {
-			return nil, domain.WrapError(domain.CodeInvalidArgument, "share age_recipient must be one X25519 public key", err)
-		}
+	if err := validateShareAgeRecipient(ageRecipient); err != nil {
+		return nil, err
 	}
 	if err := s.ensureShareTargetExists(ctx, req.TargetKind, req.TargetName); err != nil {
 		return nil, err
@@ -215,7 +214,7 @@ func (s *Service) CreateShare(ctx context.Context, req domain.ShareCreateRequest
 	s.logResource(ctx, "put", "share", share.ID)
 	return &domain.ShareCreateResult{
 		Share:        share,
-		Presentation: sharePresentation(share),
+		Presentation: PresentShare(share),
 	}, nil
 }
 
@@ -242,7 +241,7 @@ func (s *Service) ListShares(ctx context.Context) (*domain.ShareListResult, erro
 	}
 	presentations := make(map[string]domain.SharePresentation, len(shares))
 	for _, share := range shares {
-		presentations[share.ID] = sharePresentation(share)
+		presentations[share.ID] = PresentShare(share)
 	}
 	return &domain.ShareListResult{Shares: shares, Presentations: presentations}, nil
 }
@@ -259,13 +258,87 @@ func (s *Service) GetShare(ctx context.Context, id string) (*domain.Share, error
 }
 
 func (s *Service) UpdateShareArgs(ctx context.Context, id string, args domain.Parameters[string]) (*domain.Share, error) {
-	if s.metaStore == nil {
-		return nil, storeUnavailable()
-	}
 	if args == nil {
 		return nil, domain.NewError(domain.CodeInvalidArgument, "args array is required")
 	}
-	share, err := s.metaStore.UpdateShareArgs(ctx, id, args, s.now().UTC())
+	return s.UpdateShare(ctx, id, domain.SharePatch{Args: args})
+}
+
+func (s *Service) UpdateShare(ctx context.Context, id string, patch domain.SharePatch) (*domain.Share, error) {
+	if s.metaStore == nil {
+		return nil, storeUnavailable()
+	}
+	if patch.Name == nil && patch.TargetKind == nil && patch.TargetName == nil && patch.TargetFormat == nil &&
+		patch.ContentType == nil && patch.ValidFrom == nil && patch.ValidUntil == nil && patch.AgeRecipient == nil && patch.Args == nil {
+		return nil, domain.NewError(domain.CodeInvalidArgument, "share patch must contain at least one field")
+	}
+	share, err := s.metaStore.UpdateShare(ctx, id, func(share *domain.Share, raw store.Store) error {
+		for _, field := range []struct {
+			value  *string
+			target *string
+		}{
+			{patch.Name, &share.Name}, {patch.TargetKind, &share.TargetKind}, {patch.TargetName, &share.TargetName},
+			{patch.TargetFormat, &share.TargetFormat}, {patch.ContentType, &share.ContentType}, {patch.AgeRecipient, &share.AgeRecipient},
+		} {
+			if field.value != nil {
+				*field.target = strings.TrimSpace(*field.value)
+			}
+		}
+		if patch.TargetKind != nil {
+			share.TargetKind = strings.ToLower(share.TargetKind)
+		}
+		if (patch.TargetKind != nil || patch.TargetFormat != nil) && share.TargetKind == "subscription" && share.TargetFormat == "" {
+			share.TargetFormat = "base64"
+		}
+		for _, field := range []struct {
+			name   string
+			value  *string
+			target *time.Time
+		}{
+			{"valid_from", patch.ValidFrom, &share.ValidFrom}, {"valid_until", patch.ValidUntil, &share.ValidUntil},
+		} {
+			if field.value == nil {
+				continue
+			}
+			*field.target = time.Time{}
+			if *field.value != "" {
+				parsed, err := time.Parse(time.RFC3339, *field.value)
+				if err != nil {
+					return domain.WrapError(domain.CodeInvalidArgument, "share "+field.name+" must be an RFC 3339 time or empty string", err)
+				}
+				*field.target = parsed.UTC()
+			}
+		}
+		if err := validateShareTarget(share.TargetKind, share.TargetName); err != nil {
+			return err
+		}
+		if err := validateShareTimeRange(share.ValidFrom, share.ValidUntil); err != nil {
+			return err
+		}
+		if err := validateShareAgeRecipient(share.AgeRecipient); err != nil {
+			return err
+		}
+		if patch.TargetKind != nil || patch.TargetName != nil {
+			meta := store.NewMetaStore(raw)
+			switch share.TargetKind {
+			case "file":
+				if _, err := meta.GetFile(ctx, share.TargetName); err != nil {
+					return err
+				}
+			case "subscription":
+				if _, err := meta.GetSubscription(ctx, share.TargetName); err != nil {
+					return err
+				}
+			}
+		}
+		if patch.Args != nil {
+			if err := share.ApplyArgs(patch.Args); err != nil {
+				return err
+			}
+		}
+		share.UpdatedAt = s.now().UTC()
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -486,6 +559,15 @@ func validateShareTarget(kind, name string) error {
 func validateShareTimeRange(from, until time.Time) error {
 	if !from.IsZero() && !until.IsZero() && !from.Before(until) {
 		return domain.NewError(domain.CodeInvalidArgument, "share valid_from must be before valid_until")
+	}
+	return nil
+}
+
+func validateShareAgeRecipient(recipient string) error {
+	if recipient != "" {
+		if _, err := age.ParseX25519Recipient(recipient); err != nil {
+			return domain.WrapError(domain.CodeInvalidArgument, "share age_recipient must be one X25519 public key", err)
+		}
 	}
 	return nil
 }

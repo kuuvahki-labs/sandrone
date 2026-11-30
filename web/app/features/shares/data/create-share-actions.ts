@@ -1,4 +1,4 @@
-import { decodeShareSettings, shareFromCreateResponse } from "~/features/shares/model/codec";
+import { decodeShareSettings, shareFromResponse } from "~/features/shares/model/codec";
 import { type ShareCopyFormat, shareUrlWithFormat } from "~/features/shares/model/share-formats";
 import type { ShareItem } from "~/features/shares/model/types";
 import type { ApiClient, ShareCreateRequest } from "~/shared/api/client";
@@ -49,7 +49,7 @@ export function createShareActions({
     if (args.length) payload.args = args;
 
     const response = await client.createShare(payload);
-    return shareFromCreateResponse(response, publicBaseUrl);
+    return shareFromResponse(response, publicBaseUrl);
   }
 
   async function copyShareUrl(publicUrl: string): Promise<CopyShareResult> {

@@ -117,7 +117,7 @@ describe("share actions", () => {
     const { client, createShare } = setupActions();
     client.createShare.mockResolvedValue({ share: { id: "sh_new" } });
 
-    await expect(createShare(validShareForm())).rejects.toThrow("Invalid create share response");
+    await expect(createShare(validShareForm())).rejects.toThrow("Invalid share response");
   });
 
   it("copies the stored default public URL unchanged", async () => {

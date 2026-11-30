@@ -12,7 +12,7 @@ const maxShareFilenameBaseRunes = 128
 
 var subscriptionFilenameExtensions = []string{".txt", ".yaml", ".yml", ".json", ".conf"}
 
-func sharePresentation(share domain.Share) domain.SharePresentation {
+func PresentShare(share domain.Share) domain.SharePresentation {
 	switch normalizeFormat(share.TargetKind) {
 	case "subscription":
 		format := normalizeFormat(share.TargetFormat)

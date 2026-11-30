@@ -120,11 +120,9 @@ describe("shares page", () => {
     await user.click(screen.getByRole("button", { name: "查看详情：mobile" }));
     const dialog = screen.getByRole("dialog", { name: "分享详情" });
     expect(within(dialog).getByText("sh_123")).toBeInTheDocument();
-    expect(within(dialog).getByText("default.yaml")).toBeInTheDocument();
-    expect(within(dialog).getByText("age X25519")).toBeInTheDocument();
+    expect(within(dialog).getByRole("textbox", { name: "分享目标" })).toHaveValue("default.yaml");
+    expect(within(dialog).getByRole("textbox", { name: "age X25519 加密公钥" })).toHaveValue("age1recipient");
     expect(await within(dialog).findByRole("img", { name: "mobile 的分享链接二维码" })).toBeInTheDocument();
-    expect(dialog.querySelector('time[datetime="2026-06-30T01:02:03Z"]')).toBeInTheDocument();
-    expect(dialog.querySelector('time[datetime="2026-07-02T04:05:06Z"]')).toBeInTheDocument();
     expect(onCopy).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole("button", { name: "复制链接" }));
@@ -137,39 +135,6 @@ describe("shares page", () => {
     await user.click(screen.getByRole("menuitem", { name: "删除" }));
 
     expect(onDelete).toHaveBeenCalledWith(shares[0]);
-  });
-
-  it("shows persisted checkbox changes after reopening and keeps the canonical URL across views", async () => {
-    const user = userEvent.setup();
-    const onCopy = vi.fn().mockResolvedValue({ copied: true });
-    const item: ShareItem = { ...shares[0], targetKind: "subscription", args: [{ key: "profile", value: "saved", enabled: false }] };
-    const editor = { toggle: vi.fn().mockResolvedValue(undefined), load: vi.fn(), save: vi.fn() };
-    const page = (record: ShareItem) => <SharesPage items={[record]} argsEditor={editor} onCopy={onCopy} onCopyUrl={vi.fn()} onDelete={vi.fn()} onGenerateConvertLink={vi.fn()} />;
-    const view = render(page(item));
-
-    await user.click(screen.getByRole("button", { name: "查看详情：mobile" }));
-    const details = within(screen.getByRole("dialog", { name: "分享详情" }));
-    const qr = details.getByRole("img", { name: "mobile 的分享链接二维码" });
-    expect(qr).toHaveAttribute("data-url", item.publicUrl);
-    const checkbox = details.getByRole("checkbox", { name: "profile=saved" });
-    expect(checkbox).not.toBeChecked();
-    await user.click(checkbox);
-    expect(editor.toggle).toHaveBeenCalledWith(item.id, "profile", true);
-    view.rerender(page({ ...item, args: [{ key: "profile", value: "saved", enabled: true }] }));
-    expect(checkbox).toBeChecked();
-    const expected = item.publicUrl;
-    expect(details.getByText(expected)).toBeVisible();
-    expect(qr).toHaveAttribute("data-url", expected);
-    await user.click(details.getByRole("button", { name: "复制链接" }));
-    expect(onCopy).toHaveBeenLastCalledWith(expect.objectContaining({ publicUrl: expected }));
-    await user.click(details.getByRole("button", { name: "关闭" }));
-    expect(screen.getByText(expected)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "查看详情：mobile" }));
-    expect(screen.getByRole("checkbox", { name: "profile=saved" })).toBeChecked();
-    await user.click(screen.getByRole("button", { name: "关闭" }));
-    await user.click(screen.getByRole("button", { name: "mobile 更多操作" }));
-    await user.click(screen.getByRole("menuitem", { name: "复制为 sing-box" }));
-    expect(onCopy).toHaveBeenLastCalledWith(expect.objectContaining({ publicUrl: expected }), "sing-box-outbounds");
   });
 
   it("selects the public URL without triggering the card copy action", async () => {

@@ -3,13 +3,13 @@ import { arrayField, asRecord, optionalNumberField, stringField } from "~/shared
 
 import type { ShareItem } from "./types";
 
-export function shareFromCreateResponse(response: unknown, publicBaseUrl = ""): ShareItem {
+export function shareFromResponse(response: unknown, publicBaseUrl = ""): ShareItem {
   const item = asRecord(asRecord(response).share);
   if (!stringField(item.id) || !stringField(item.public_filename)) {
-    throw new Error("Invalid create share response");
+    throw new Error("Invalid share response");
   }
   const mapped = shareItemFromRecord(item, publicBaseUrl);
-  if (!mapped) throw new Error("Invalid create share response");
+  if (!mapped) throw new Error("Invalid share response");
   return mapped;
 }
 
@@ -54,6 +54,7 @@ function shareItemFromRecord(item: Record<string, unknown>, publicBaseUrl: strin
   return {
     id,
     title: stringField(item.name) || id,
+    name: stringField(item.name),
     listOrder: optionalNumberField(asRecord(item.meta).list_order),
     targetKind,
     targetName,

@@ -51,6 +51,8 @@ export interface ShareCreateRequest {
   meta?: Record<string, string>;
 }
 
+export type ShareUpdateRequest = Partial<Omit<ShareCreateRequest, "meta">>;
+
 export interface SubscriptionInput {
   name: string;
   display_name?: string;
@@ -469,6 +471,10 @@ export class ApiClient {
 
   updateShareArgs(id: string, args: Parameter<string>[]): Promise<unknown> {
     return this.request(`/v1/shares/${encodeURIComponent(id)}`, { method: "PATCH", body: { args } });
+  }
+
+  updateShare(id: string, update: ShareUpdateRequest): Promise<unknown> {
+    return this.request(`/v1/shares/${encodeURIComponent(id)}`, { method: "PATCH", body: update });
   }
 
   deleteShare(id: string): Promise<unknown> {

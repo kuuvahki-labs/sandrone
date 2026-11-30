@@ -1,170 +1,102 @@
-import { type SyntheticEvent, useRef, useState } from "react";
+import { type SyntheticEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
 import DialogActions from "@mui/material/DialogActions";
+import LinearProgress from "@mui/material/LinearProgress";
+import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 
 import type { CopyShareResult } from "~/features/shares/data/create-share-actions";
+import { datetimeLocalValue } from "~/features/shares/model/share-datetime";
 import type { ShareItem } from "~/features/shares/model/types";
-import { type TranslationKey, useI18n } from "~/shared/i18n/context";
+import type { ShareUpdateRequest } from "~/shared/api/client";
+import { useI18n } from "~/shared/i18n/context";
 import { decodeParameters, type Parameter } from "~/shared/parameters/model";
 import { AppDialog } from "~/shared/ui/dialogs";
 import { QrCodePanel } from "~/shared/ui/qr-code";
 import { hasSelectionWithin, selectContents } from "~/shared/ui/text-transfer";
 
-import { ShareArgsField } from "./share-args-field";
-import { ShareLinkOptions } from "./share-link-options";
+import { ShareFields } from "./share-fields";
 import { useShareDialogAction } from "./use-share-dialog-action";
 
-export interface ShareArgsEditor {
-  load: (id: string) => Promise<Parameter<string>[]>;
-  save: (id: string, args: Parameter<string>[]) => Promise<void>;
-  toggle: (id: string, key: string, enabled: boolean) => Promise<void>;
+export interface ShareEditor {
+  load: (id: string) => Promise<ShareItem>;
+  save: (id: string, update: ShareUpdateRequest) => Promise<ShareItem>;
 }
 
-export function ShareDetailsDialog({
-  item,
-  editor,
-  onClose,
-  onCopy,
-}: {
+export function ShareDetailsDialog({ item, editor, onClose, onCopy }: {
   item: ShareItem;
-  editor?: ShareArgsEditor;
+  editor?: ShareEditor;
   onClose: () => void;
   onCopy: () => Promise<CopyShareResult>;
 }) {
-  const { locale, t } = useI18n();
+  const { t } = useI18n();
   const publicUrlElement = useRef<HTMLElement | null>(null);
-  const [editing, setEditing] = useState<Parameter<string>[] | null>(null);
-  const { busy, error, run, clearError } = useShareDialogAction();
+  const [original, setOriginal] = useState<ShareItem | null>(editor ? null : item);
+  const { busy, error, run } = useShareDialogAction();
+  const current = original ?? item;
+  const load = useEffectEvent(() => {
+    if (editor) void run(async () => { setOriginal(await editor.load(item.id)); });
+  });
+  useEffect(() => { load(); }, [item.id]);
 
-  async function openEditor() {
-    if (!editor) return;
-    await run(async () => {
-      setEditing(await editor.load(item.id));
-    });
-  }
-
-  async function saveArgs(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
+  async function saveShare(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
-    if (!editor) return;
+    if (!editor || !original) return;
+    const form = new FormData(event.currentTarget);
     await run(async () => {
-      const args = decodeParameters(JSON.parse(String(new FormData(event.currentTarget).get("args") ?? "[]")), "string") as Parameter<string>[];
-      await editor.save(item.id, args);
-      setEditing(null);
+      const update: ShareUpdateRequest = {
+        name: String(form.get("name")).trim(),
+        target_format: original.targetKind === "subscription" ? String(form.get("target_format")) : "",
+        age_recipient: String(form.get("age_recipient")).trim(),
+        args: decodeParameters(JSON.parse(String(form.get("args"))), "string") as Parameter<string>[],
+      };
+      for (const [field, previous] of [["valid_from", original.validFrom], ["valid_until", original.validUntil]] as const) {
+        const value = String(form.get(field));
+        // Preserve timestamp precision when the minute-based field is unchanged.
+        if (value !== (previous ? datetimeLocalValue(new Date(previous)) : "")) {
+          update[field] = value ? new Date(value).toISOString() : "";
+        }
+      }
+      setOriginal(await editor.save(item.id, update));
     });
   }
 
   async function copyLink() {
-    if (!(await onCopy()).copied) {
-      selectContents(publicUrlElement.current);
-    }
-  }
-
-  if (editing !== null) {
-    const cancel = () => { setEditing(null); clearError(); };
-    return (
-      <AppDialog disableClose={busy} title={t("shares.details.editArgs")} onClose={cancel}>
-        <form className="grid gap-3" onSubmit={(event) => { void saveArgs(event); }}>
-          <ShareArgsField defaultValue={editing} />
-          {error && <Alert severity="error">{error}</Alert>}
-          <DialogActions className="px-0 pb-0">
-            <Button disabled={busy} type="button" onClick={cancel}>{t("actions.cancel")}</Button>
-            <Button disabled={busy} type="submit" variant="contained">{t("actions.save")}</Button>
-          </DialogActions>
-        </form>
-      </AppDialog>
-    );
+    if (!(await onCopy()).copied) selectContents(publicUrlElement.current);
   }
 
   return (
     <AppDialog disableClose={busy} title={t("shares.details.title")} onClose={onClose}>
-      <dl className="grid grid-cols-[minmax(7rem,auto)_minmax(0,1fr)] gap-x-4 gap-y-3">
-        <DetailRow label={t("shares.details.name")} value={item.title} />
-        <DetailRow label={t("shares.details.id")} value={item.id} mono />
-        <DetailRow
-          label={t("shares.details.targetKind")}
-          value={item.targetKind ? t(`shares.details.targetKind.${item.targetKind}`) : t("shares.details.unknown")}
-        />
-        <DetailRow label={t("shares.details.targetName")} value={item.targetName || t("shares.details.unknown")} />
-        <DetailRow label={t("shares.details.targetFormat")} value={item.targetFormat || t("shares.details.notSet")} />
-        <DetailRow label={t("shares.details.status")} value={t(`shares.status.${item.status}`)} />
-        <DetailRow label={t("shares.details.validFrom")} value={formatTimestamp(item.validFrom, locale, t)} dateTime={item.validFrom} />
-        <DetailRow label={t("shares.details.validUntil")} value={formatTimestamp(item.validUntil, locale, t)} dateTime={item.validUntil} />
-        <DetailRow label={t("shares.details.encryption")} value={item.ageRecipient ? "age X25519" : t("shares.details.notEnabled")} />
-        {item.createdAt ? (
-          <DetailRow label={t("shares.details.createdAt")} value={formatTimestamp(item.createdAt, locale, t)} dateTime={item.createdAt} />
-        ) : null}
-        {item.updatedAt ? (
-          <DetailRow label={t("shares.details.updatedAt")} value={formatTimestamp(item.updatedAt, locale, t)} dateTime={item.updatedAt} />
-        ) : null}
-      </dl>
-      {(editor || (item.args ?? []).length > 0) && (
-        <div className="my-3 flex flex-wrap items-start justify-between gap-2">
-          <ShareLinkOptions args={item.args} disabled={busy || !editor} onChange={(key, enabled) => {
-            if (editor) void run(() => editor.toggle(item.id, key, enabled));
-          }} />
-          {editor && <Button disabled={busy} size="small" onClick={() => { void openEditor(); }}>{t("shares.details.editArgs")}</Button>}
+      <Stack component="form" spacing={2} onSubmit={(event) => { void saveShare(event); }}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Typography className="min-w-0 break-all" component="code" variant="body2" aria-label={t("shares.details.id")}>{current.id}</Typography>
+          <Chip label={t(`shares.status.${current.status}`)} color={current.status === "valid" ? "success" : current.status === "expired" ? "error" : "warning"} size="small" variant="outlined" />
         </div>
-      )}
-      <dl className="mt-3 grid grid-cols-[minmax(7rem,auto)_minmax(0,1fr)] gap-x-4">
-        <Typography color="text.secondary" component="dt" variant="body2">
-          {t("shares.details.publicUrl")}
-        </Typography>
-        <dd className="m-0 min-w-0">
+        {original ? <ShareFields target={{ kind: original.targetKind!, name: original.targetName }} initial={original} disabled={busy || !editor} /> : !error && <LinearProgress />}
+        {error && <Alert severity="error">{error}</Alert>}
+        {original && <>
           <Typography
             className="block cursor-text break-words select-text"
             component="code"
             ref={publicUrlElement}
             variant="body2"
+            aria-label={t("shares.details.publicUrl")}
             onClick={(event) => {
-              if (!hasSelectionWithin(event.currentTarget)) {
-                selectContents(event.currentTarget);
-              }
+              if (!hasSelectionWithin(event.currentTarget)) selectContents(event.currentTarget);
             }}
           >
-            {item.publicUrl}
+            {current.publicUrl}
           </Typography>
-        </dd>
-      </dl>
-      {error && <Alert severity="error">{error}</Alert>}
-      <div className="mt-5 grid gap-3">
-        <QrCodePanel label={t("shares.qrcode.label", { name: item.title })} value={item.publicUrl} />
-      </div>
-      <DialogActions className="px-0 pb-0">
-        <Button disabled={busy} type="button" onClick={onClose}>{t("actions.close")}</Button>
-        <Button type="button" variant="contained" onClick={() => { void copyLink(); }}>
-          {t("shares.actions.copy")}
-        </Button>
-      </DialogActions>
+          <QrCodePanel label={t("shares.qrcode.label", { name: current.title })} value={current.publicUrl} />
+        </>}
+        <DialogActions className="px-0 pb-0">
+          <Button disabled={busy} type="button" onClick={onClose}>{t(editor ? "actions.cancel" : "actions.close")}</Button>
+          <Button disabled={busy || !original} type="button" onClick={() => { void copyLink(); }}>{t("shares.actions.copy")}</Button>
+          {editor && original && <Button disabled={busy} type="submit" variant="contained">{t("actions.save")}</Button>}
+        </DialogActions>
+      </Stack>
     </AppDialog>
   );
-}
-
-function DetailRow({
-  dateTime,
-  label,
-  mono = false,
-  value,
-}: {
-  dateTime?: string;
-  label: string;
-  mono?: boolean;
-  value: string;
-}) {
-  return (
-    <>
-      <Typography color="text.secondary" component="dt" variant="body2">{label}</Typography>
-      <Typography className={`m-0 min-w-0 break-words${mono ? " font-mono" : ""}`} component="dd" variant="body2">
-        {dateTime ? <time dateTime={dateTime}>{value}</time> : value}
-      </Typography>
-    </>
-  );
-}
-
-function formatTimestamp(value: string | undefined, locale: string, t: (key: TranslationKey) => string): string {
-  if (!value) return t("shares.details.notSet");
-  const timestamp = Date.parse(value);
-  if (!Number.isFinite(timestamp)) return value;
-  return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium" }).format(timestamp);
 }

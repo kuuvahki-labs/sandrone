@@ -41,50 +41,77 @@ describe("React Router app share and delete workflows", () => {
     expect(within(dialog).getByRole("button", { name: "删除“provider”" })).toHaveTextContent("删除");
   });
 
-  it("reopens a saved parameter choice on the same canonical link after a fresh list read", async () => {
+  it("saves all share fields together, preserves failed drafts and updates the link without refetching", async () => {
     const user = userEvent.setup();
-    const writeText = vi.fn(async () => undefined);
-    originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText },
-    });
-
     const defaultFetch = fetch;
-    const stored = { ...resources.shares[0], args: [{ key: "feature", value: "0", enabled: true }] };
-    const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === "/v1/shares") return jsonResponse({ shares: [stored] });
-      if (String(input) === "/v1/shares/sh_123" && (!init?.method || init.method === "GET")) return jsonResponse({ share: stored });
-      if (String(input) === "/v1/shares/sh_123" && init?.method === "PATCH") {
-        const body = JSON.parse(String(init.body));
-        expect(body).toEqual({ args: [{ key: "feature", value: "0", enabled: false }] });
-        stored.args = body.args;
+    const stored: Record<string, unknown> = {
+      ...resources.shares[0],
+      public_filename: "mobile",
+      target_kind: "subscription", target_name: "provider", target_format: "base64",
+      valid_from: "2025-01-01T00:00:15.123456Z",
+      valid_until: "2027-01-01T00:00:00Z",
+      age_recipient: "age1saved",
+      args: [{ key: "feature", value: "0", enabled: true }],
+    };
+    let failSave = true;
+    const patches: Record<string, unknown>[] = [];
+    let listReads = 0;
+    let detailReads = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === "/v1/shares") {
+        listReads += 1;
+        return jsonResponse({ shares: [stored] });
+      }
+      if (String(input) === "/v1/shares/sh_123") {
+        if (init?.method === "PATCH") {
+          const body = JSON.parse(String(init.body));
+          patches.push(body);
+          if (failSave) return jsonResponse({ error: { code: "invalid_argument", message: "save failed" } }, { status: 400 });
+          Object.assign(stored, body, { public_filename: "renamed.json" });
+        } else {
+          detailReads += 1;
+        }
         return jsonResponse({ share: stored });
       }
       return defaultFetch(input, init);
-    });
-    vi.stubGlobal("fetch", fetcher);
-    const first = renderApp("/shares");
-
-    await screen.findByRole("heading", { level: 2, name: "分享" });
-    const fullUrl = `${window.location.origin}/s/sh_123/mobile`;
-    expect(screen.getByText(fullUrl)).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "查看详情：mobile" }));
-    const details = screen.getByRole("dialog", { name: "分享详情" });
-    const box = within(details).getByRole("checkbox", { name: "feature=0" });
-    expect(box).toBeChecked();
-    await user.click(box);
-    await waitFor(() => expect(box).not.toBeChecked());
-    expect(within(details).getByText(fullUrl)).toBeVisible();
-    await user.click(within(details).getByRole("button", { name: "复制链接" }));
-
-    expect(writeText).toHaveBeenCalledWith(fullUrl);
-    first.unmount();
+    }));
     renderApp("/shares");
     await user.click(await screen.findByRole("button", { name: "查看详情：mobile" }));
-    expect(screen.getByRole("checkbox", { name: "feature=0" })).not.toBeChecked();
-    expect(fetcher.mock.calls.filter(([input]) => String(input) === "/v1/shares").length).toBeGreaterThanOrEqual(2);
+    const details = within(screen.getByRole("dialog", { name: "分享详情" }));
+    const name = await details.findByRole("textbox", { name: "名称" });
+    await user.clear(name);
+    await user.type(name, "renamed.json");
+    await user.selectOptions(details.getByRole("combobox", { name: "默认输出格式" }), "sing-box-outbounds");
+    await user.clear(details.getByLabelText("失效时间"));
+    await user.clear(details.getByRole("textbox", { name: "age X25519 加密公钥" }));
+    await user.click(details.getByRole("button", { name: "表单" }));
+    await user.click(details.getByRole("checkbox", { name: "启用" }));
+    expect(patches).toHaveLength(0);
+    const readsBeforeSave = { listReads, detailReads };
+    await user.click(details.getByRole("button", { name: "保存" }));
+    expect(await details.findByRole("alert")).toHaveTextContent("save failed");
+    expect(name).toHaveValue("renamed.json");
+    expect(details.getByRole("checkbox", { name: "启用" })).not.toBeChecked();
+    expect(stored.name).toBe("mobile");
+    expect(stored.age_recipient).toBe("age1saved");
+    failSave = false;
+    await user.click(details.getByRole("button", { name: "保存" }));
+    const fullUrl = `${window.location.origin}/s/sh_123/renamed.json?format=sing-box-outbounds`;
+    await waitFor(() => expect(details.getByText(fullUrl)).toBeVisible());
+    expect(patches).toHaveLength(2);
+    expect(patches[1]).toEqual({
+      name: "renamed.json",
+      target_format: "sing-box-outbounds", age_recipient: "", valid_until: "",
+      args: [{ key: "feature", value: "0", enabled: false }],
+    });
+    expect({ listReads, detailReads }).toEqual(readsBeforeSave);
+    expect(stored.valid_from).toBe("2025-01-01T00:00:15.123456Z");
+    expect(await details.findByRole("img", { name: "renamed.json 的分享链接二维码" })).toBeVisible();
+    await user.click(details.getByRole("button", { name: "取消" }));
+    await user.click(screen.getByRole("button", { name: "查看详情：renamed.json" }));
+    const reopened = within(screen.getByRole("dialog", { name: "分享详情" }));
+    expect(await reopened.findByRole("textbox", { name: "名称" })).toHaveValue("renamed.json");
+    expect(reopened.getByRole("textbox", { name: "分享参数" })).toHaveValue("! feature=0");
   });
 
   it("generates and copies a fully encoded convert URL without executing it", async () => {

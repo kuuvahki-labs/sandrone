@@ -38,6 +38,18 @@ type ShareArgsPatch struct {
 	Args Parameters[string] `json:"args" yaml:"args"`
 }
 
+type SharePatch struct {
+	Name         *string            `json:"name,omitzero" yaml:"name,omitempty"`
+	TargetKind   *string            `json:"target_kind,omitzero" yaml:"target_kind,omitempty"`
+	TargetName   *string            `json:"target_name,omitzero" yaml:"target_name,omitempty"`
+	TargetFormat *string            `json:"target_format,omitzero" yaml:"target_format,omitempty"`
+	ContentType  *string            `json:"content_type,omitzero" yaml:"content_type,omitempty"`
+	ValidFrom    *string            `json:"valid_from,omitzero" yaml:"valid_from,omitempty"`
+	ValidUntil   *string            `json:"valid_until,omitzero" yaml:"valid_until,omitempty"`
+	AgeRecipient *string            `json:"age_recipient,omitzero" yaml:"age_recipient,omitempty"`
+	Args         Parameters[string] `json:"args,omitzero" yaml:"args,omitempty"`
+}
+
 func (s *Share) ApplyArgs(args Parameters[string]) error {
 	if err := args.Validate(); err != nil {
 		return err

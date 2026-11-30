@@ -525,7 +525,7 @@ func TestHTTPPatchShareArgs(t *testing.T) {
 		`{"args":[{"key":"x","value":"1","enabled":"false"}]}`,
 		`{"args":[{"key":"x","enabled":true}]}`,
 		`{"args":[{"key":"x","value":null,"enabled":true}]}`,
-		`{"args":[],"target_name":"other"}`,
+		`{"args":[],"target_name":"../other"}`,
 		`{"link_args":{}}`, `{"link_arg_enabled":{"x":false}}`,
 	} {
 		require.Equal(t, http.StatusBadRequest, patch(invalid).Code, invalid)
@@ -537,6 +537,120 @@ func TestHTTPPatchShareArgs(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, patch(`{"args":[]}`).Code)
 	_, err = rt.Service.GetShare(ctx, "client")
 	require.ErrorIs(t, err, os.ErrNotExist)
+}
+
+func TestHTTPPatchShareDetails(t *testing.T) {
+	ctx := t.Context()
+	rt := testRuntime(t, app.Config{})
+	require.NoError(t, rt.Service.PutFile(ctx, domain.FileSpec{
+		Name: "client", Kind: domain.FileKindStatic, Source: domain.FileSource{Type: "inline", Content: "original"},
+	}))
+	require.NoError(t, rt.Service.PutSubscription(ctx, domain.Subscription{
+		Name: "nodes", Type: domain.SubscriptionTypeLocal, Format: "uri-list",
+		Content: "ss://aes-128-gcm:secret@example.com:8388#node-a",
+	}))
+	original, err := rt.Service.CreateShare(ctx, domain.ShareCreateRequest{
+		ID: "client", Name: "original", TargetKind: "file", TargetName: "client",
+		Meta: map[string]string{"list_order": "2", "description": "preserved"},
+	})
+	require.NoError(t, err)
+	identity, err := age.GenerateX25519Identity()
+	require.NoError(t, err)
+	handler := httpapi.New(rt).Handler()
+	patch := func(body []byte) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodPatch, "/v1/shares/client", bytes.NewReader(body)))
+		return w
+	}
+	request := domain.SharePatch{
+		Name: new("updated"), TargetKind: new("subscription"), TargetName: new("nodes"), TargetFormat: new("mihomo-proxies"),
+		ContentType: new("text/plain"), AgeRecipient: new(identity.Recipient().String()),
+		ValidFrom:  new(time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)),
+		ValidUntil: new(time.Now().UTC().Add(time.Hour).Format(time.RFC3339)),
+		Args:       domain.Parameters[string]{{Key: "profile", Value: "home", Enabled: false, Comment: "preserved note"}},
+	}
+	body, err := json.Marshal(request)
+	require.NoError(t, err)
+	w := patch(body)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var updated struct {
+		Share struct {
+			domain.Share
+			PublicFilename  string            `json:"public_filename"`
+			FormatFilenames map[string]string `json:"format_filenames"`
+		} `json:"share"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &updated))
+	require.Equal(t, original.CreatedAt, updated.Share.CreatedAt)
+	require.Equal(t, original.Meta, updated.Share.Meta)
+	require.Equal(t, request.Args, updated.Share.Args)
+	require.Equal(t, "nodes", updated.Share.TargetName)
+	require.Equal(t, "subscription", updated.Share.TargetKind)
+	require.Equal(t, "mihomo-proxies", updated.Share.TargetFormat)
+	require.Equal(t, "text/plain", updated.Share.ContentType)
+	require.Equal(t, "updated.yaml.age", updated.Share.PublicFilename)
+	require.Equal(t, "updated.txt.age", updated.Share.FormatFilenames["base64"])
+	require.Equal(t, *request.ValidFrom, updated.Share.ValidFrom.Format(time.RFC3339))
+	require.Equal(t, *request.ValidUntil, updated.Share.ValidUntil.Format(time.RFC3339))
+	get := httptest.NewRecorder()
+	handler.ServeHTTP(get, httptest.NewRequest(http.MethodGet, "/v1/shares/client", nil))
+	require.Equal(t, http.StatusOK, get.Code)
+	require.JSONEq(t, w.Body.String(), get.Body.String())
+	public := httptest.NewRecorder()
+	handler.ServeHTTP(public, httptest.NewRequest(http.MethodGet, "/s/client/updated.yaml.age?format=mihomo-proxies", nil))
+	require.Equal(t, http.StatusOK, public.Code, public.Body.String())
+	require.Equal(t, "application/age", public.Header().Get("Content-Type"))
+	decrypted, err := age.Decrypt(bytes.NewReader(public.Body.Bytes()), identity)
+	require.NoError(t, err)
+	plain, err := io.ReadAll(decrypted)
+	require.NoError(t, err)
+	require.Contains(t, string(plain), "node-a")
+
+	for _, invalid := range []struct {
+		body string
+		code int
+	}{
+		{`{"name":"discard","valid_from":"invalid"}`, http.StatusBadRequest},
+		{`{"name":"discard","valid_from":"2030-01-02T00:00:00Z","valid_until":"2030-01-01T00:00:00Z"}`, http.StatusBadRequest},
+		{`{"name":"discard","age_recipient":"invalid"}`, http.StatusBadRequest},
+		{`{"name":"discard","target_kind":"unsupported"}`, http.StatusBadRequest},
+		{`{"name":"discard","target_name":"missing"}`, http.StatusNotFound},
+		{`{"name":"../discard","args":[]}`, http.StatusBadRequest},
+		{`{"name":"discard","args":null}`, http.StatusBadRequest},
+		{`{"name":"discard","created_at":"2030-01-01T00:00:00Z"}`, http.StatusBadRequest},
+	} {
+		w = patch([]byte(invalid.body))
+		require.Equal(t, invalid.code, w.Code, w.Body.String())
+		stored, err := rt.Service.GetShare(ctx, "client")
+		require.NoError(t, err)
+		require.Equal(t, updated.Share.Share, *stored)
+	}
+
+	body, err = json.Marshal(domain.SharePatch{
+		Name: new(""), TargetFormat: new(""), ContentType: new(""), AgeRecipient: new(""),
+		ValidFrom: new(""), ValidUntil: new(""), Args: domain.Parameters[string]{},
+	})
+	require.NoError(t, err)
+	w = patch(body)
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	updated.Share.Share = domain.Share{}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &updated))
+	require.Equal(t, original.CreatedAt, updated.Share.CreatedAt)
+	require.Equal(t, original.Meta, updated.Share.Meta)
+	require.Empty(t, updated.Share.Name)
+	require.Empty(t, updated.Share.Args)
+	require.Empty(t, updated.Share.AgeRecipient)
+	require.Empty(t, updated.Share.ContentType)
+	require.True(t, updated.Share.ValidFrom.IsZero())
+	require.True(t, updated.Share.ValidUntil.IsZero())
+	require.Equal(t, "base64", updated.Share.TargetFormat)
+	require.Equal(t, "nodes.txt", updated.Share.PublicFilename)
+	public = httptest.NewRecorder()
+	handler.ServeHTTP(public, httptest.NewRequest(http.MethodGet, "/s/client/nodes.txt?format=base64", nil))
+	require.Equal(t, http.StatusOK, public.Code, public.Body.String())
+	plain, err = base64.StdEncoding.DecodeString(public.Body.String())
+	require.NoError(t, err)
+	require.Contains(t, string(plain), "node-a")
 }
 
 func TestHTTPDeleteSharePhysicallyDeletesPublicShare(t *testing.T) {
