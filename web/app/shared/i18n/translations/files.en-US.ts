@@ -85,7 +85,6 @@ export const fileEnUS = {
   "files.config.groupTimeout": "Timeout",
   "files.config.groupTolerance": "Tolerance",
   "files.config.groupIdleTimeout": "Idle timeout",
-  "files.config.groupIdleTimeoutHint": "Optional; sing-box uses 30m by default.",
   "files.config.issueGroupToleranceInvalid": "Tolerance must be an integer from 0 to 65535.",
   "files.config.issueGroupIdleTimeoutInvalid": "Idle timeout must be a positive sing-box duration, such as 30m or 1d.",
   "files.config.issueGroupIntervalExceedsIdleTimeout": "Check interval must not exceed the idle timeout (30m when omitted).",

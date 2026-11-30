@@ -44,7 +44,6 @@ export function FilesPage({ createActions, items, loaded = true, onCopy, onDelet
   const localCount = items.filter((item) => !isConfigFile(item) && item.sourceType !== "remote").length;
   const remoteCount = items.filter((item) => item.sourceType === "remote").length;
   const configCount = items.filter(isConfigFile).length;
-  const scriptCount = items.filter((item) => item.kind === "script").length;
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return items.filter((item) => {
@@ -94,13 +93,6 @@ export function FilesPage({ createActions, items, loaded = true, onCopy, onDelet
               selected={fileFilter === "config"}
               value={loaded ? configCount : undefined}
               onSelect={() => setFileFilter((current) => current === "config" ? "all" : "config")}
-            />
-            <Metric
-              actionLabel={t("actions.filterBy", { label: t("files.kind.script") })}
-              label={t("files.kind.script")}
-              selected={fileFilter === "script"}
-              value={loaded ? scriptCount : undefined}
-              onSelect={() => setFileFilter((current) => current === "script" ? "all" : "script")}
             />
           </MetricGroup>
         )}
@@ -166,7 +158,7 @@ export function FilesPage({ createActions, items, loaded = true, onCopy, onDelet
   );
 }
 
-type FileListFilter = "all" | "config" | "local" | "remote" | "script";
+type FileListFilter = "all" | "config" | "local" | "remote";
 
 function fileMatchesFilter(item: FileItem, filter: FileListFilter): boolean {
   switch (filter) {
@@ -178,8 +170,6 @@ function fileMatchesFilter(item: FileItem, filter: FileListFilter): boolean {
       return !isConfigFile(item) && item.sourceType !== "remote";
     case "remote":
       return item.sourceType === "remote";
-    case "script":
-      return item.kind === "script";
   }
 }
 

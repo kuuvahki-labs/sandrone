@@ -197,10 +197,10 @@ const durationInputProps = { min: 0, step: "any" } as const;
 
 function SubscriptionTypeOptions({ active, ariaLabel, onSelect }: { active: SubscriptionCreateType; ariaLabel: string; onSelect: (type: SubscriptionCreateType) => void }) {
   const { t } = useI18n();
-  const options: Array<{ description: string; icon: ReactNode; label: string; value: SubscriptionCreateType }> = [
-    { description: t("subscriptions.type.remote.description"), icon: <CloudDownloadOutlinedIcon aria-hidden fontSize="small" />, label: t("model.subscription.remoteShort"), value: "remote" },
-    { description: t("subscriptions.type.local.description"), icon: <LinkOutlinedIcon aria-hidden fontSize="small" />, label: t("model.subscription.localShort"), value: "local" },
-    { description: t("subscriptions.type.collection.description"), icon: <AccountTreeOutlinedIcon aria-hidden fontSize="small" />, label: t("model.subscription.collectionShort"), value: "collection" },
+  const options: Array<{ icon: ReactNode; label: string; value: SubscriptionCreateType }> = [
+    { icon: <CloudDownloadOutlinedIcon aria-hidden fontSize="small" />, label: t("model.subscription.remoteShort"), value: "remote" },
+    { icon: <LinkOutlinedIcon aria-hidden fontSize="small" />, label: t("model.subscription.localShort"), value: "local" },
+    { icon: <AccountTreeOutlinedIcon aria-hidden fontSize="small" />, label: t("model.subscription.collectionShort"), value: "collection" },
   ];
 
   return (
@@ -216,10 +216,7 @@ function SubscriptionTypeOptions({ active, ariaLabel, onSelect }: { active: Subs
           variant={active === option.value ? "contained" : "outlined"}
           onClick={() => onSelect(option.value)}
         >
-          <span className="grid justify-items-start">
-            <Typography component="strong" variant="body2">{option.label}</Typography>
-            <Typography color="text.secondary" variant="caption">{option.description}</Typography>
-          </span>
+          {option.label}
         </Button>
       ))}
     </div>

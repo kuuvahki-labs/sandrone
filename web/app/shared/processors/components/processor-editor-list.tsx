@@ -309,7 +309,7 @@ export function ProcessorEditorList({
                     <div className="grid gap-4 pt-4">
                       <Collapse id={editorId} in={isEditing} timeout="auto" unmountOnExit>
                         <div className="pt-2">
-                          <TextField fullWidth label={t("labels.name")} placeholder={t("processor.namePlaceholder")} value={draft.name} onChange={(event) => updateDraft(index, { name: event.target.value })} />
+                          <TextField fullWidth label={t("labels.name")} value={draft.name} onChange={(event) => updateDraft(index, { name: event.target.value })} />
                         </div>
                       </Collapse>
                       <Divider />

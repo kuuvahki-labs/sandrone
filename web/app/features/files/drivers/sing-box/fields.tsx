@@ -55,8 +55,8 @@ function SingBoxGroupFields({ draft, healthCheck, index, onUpdate }: GroupFields
             />
             <TextField
               fullWidth
-              helperText={t("files.config.groupIdleTimeoutHint")}
               label={t("files.config.groupIdleTimeout")}
+              placeholder="30m"
               size="small"
               type="text"
               value={draft.healthCheckIdleTimeout ?? ""}

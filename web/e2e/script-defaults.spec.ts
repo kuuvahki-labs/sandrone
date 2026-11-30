@@ -84,9 +84,7 @@ test("keeps script defaults in the original file editor and clients store only t
   expect(files.get("code.js")?.kind).toBe("script");
   expect(files.get("code.js")?.args).toEqual([{ key: "port", value: 7890, enabled: true, comment: "Common" }, { key: "paused", value: false, enabled: false }]);
   await page.goto("/files");
-  await page.getByRole("button", { name: "Filter by Script", exact: true }).click();
   await expect(page.getByRole("button", { name: "Edit: code.js", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Edit: general.js", exact: true })).toHaveCount(0);
   async function reference(name: string, override: string) {
     await page.goto(`/files/${name}/edit`);
     const add = page.getByRole("button", { name: "Add processor", exact: true });

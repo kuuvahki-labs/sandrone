@@ -96,7 +96,6 @@ export function ScriptProcessorParamsEditor({
       <ParameterEditor className="md:col-span-2" label={t("script.args")} value={(params.args as Parameter[] | undefined) ?? []} valueKind="json" onChange={(args) => onChange({ args })} />
       <TextField
         fullWidth
-        helperText={t("script.executionTimeoutHint")}
         label={t("script.executionTimeoutMs")}
         placeholder={millisecondsToSecondsInput(defaultTimeoutMS)}
         slotProps={{ htmlInput: durationInputProps }}

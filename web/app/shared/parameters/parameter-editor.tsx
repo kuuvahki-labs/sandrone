@@ -111,7 +111,7 @@ export function ParameterEditor({ value, defaultValue = [], valueKind, label, na
             <div className="grid min-w-0 gap-3 rounded border border-current/15 p-3" key={index}>
               <div className="grid min-w-0 items-start gap-3 sm:grid-cols-2">
                 <TextField fullWidth size="small" label={t("parameters.key")} disabled={disabled} value={entry.key} onChange={(event) => updateForm(formEntries.map((item, i) => i === index ? { ...item, key: event.target.value } : item))} />
-                <TextField fullWidth multiline maxRows={10} size="small" label={t("parameters.value")} helperText={valueKind === "json" ? t("parameters.jsonValueHelp") : undefined} disabled={disabled} value={valueDrafts[index] ?? (valueKind === "string" ? String(entry.value) : formatParameterValue(entry.value, valueKind))} onChange={(event) => {
+                <TextField fullWidth multiline maxRows={10} size="small" label={t("parameters.value")} helperText={valueKind === "json" && index === 0 ? t("parameters.jsonValueHelp") : undefined} disabled={disabled} value={valueDrafts[index] ?? (valueKind === "string" ? String(entry.value) : formatParameterValue(entry.value, valueKind))} onChange={(event) => {
                   const next = event.target.value;
                   const drafts = { ...valueDrafts, [index]: next };
                   setValueDrafts(drafts);

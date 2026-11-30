@@ -172,7 +172,6 @@ describe("ProcessorBuilder", () => {
     await user.click(within(renameGroup).getByRole("button", { name: "编辑名称" }));
     const nameInput = within(renameGroup).getByRole("textbox", { name: "名称" });
     expect(nameInput).toHaveValue("入口重命名");
-    expect(nameInput).toHaveAttribute("placeholder", "留空使用默认名称");
 
     const probeGroup = screen.getByRole("group", { name: "处理器 测活" });
     expect(within(probeGroup).getByRole("combobox", { name: "方式" })).toHaveTextContent("url_test");

@@ -85,7 +85,6 @@ export const fileZhCN = {
   "files.config.groupTimeout": "超时",
   "files.config.groupTolerance": "容差",
   "files.config.groupIdleTimeout": "空闲超时",
-  "files.config.groupIdleTimeoutHint": "可选；留空时 sing-box 使用 30m。",
   "files.config.issueGroupToleranceInvalid": "容差必须是 0 到 65535 之间的整数。",
   "files.config.issueGroupIdleTimeoutInvalid": "空闲超时必须是有效的正数 sing-box 时长，例如 30m 或 1d。",
   "files.config.issueGroupIntervalExceedsIdleTimeout": "检查间隔不能大于空闲超时（留空时为 30m）。",
