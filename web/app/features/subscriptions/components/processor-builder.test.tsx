@@ -361,7 +361,7 @@ describe("ProcessorBuilder", () => {
     ]);
   });
 
-  it("edits file scripts and custom parameters in one ordered chain", async () => {
+  it("edits file scripts while preserving custom parameters in the chain", async () => {
     const user = userEvent.setup();
     const { serializedProcessors } = renderProcessorBuilder({
       defaultValue: [
@@ -404,11 +404,6 @@ describe("ProcessorBuilder", () => {
     expect(within(scriptGroup).getByRole("spinbutton", { name: "执行超时（秒）" })).toHaveAttribute("placeholder", "3.5");
     expect(within(scriptGroup).queryByRole("textbox", { name: "脚本 ID" })).not.toBeInTheDocument();
 
-    const customGroup = screen.getByRole("group", { name: "处理器 custom" });
-    const paramsInput = within(customGroup).getByRole("textbox", { name: "参数键值" });
-    expect(paramsInput).toHaveValue("enabled=true\nthreshold=2");
-    fireEvent.change(paramsInput, { target: { value: "enabled=false\nthreshold=3" } });
-
     await user.click(within(scriptGroup).getByRole("button", { name: "文件" }));
     expect(within(scriptGroup).queryByRole("textbox", { name: "代码" })).not.toBeInTheDocument();
     const scriptFileSelect = within(scriptGroup).getByRole("combobox", { name: "文件" });
@@ -431,7 +426,7 @@ describe("ProcessorBuilder", () => {
           source: { type: "file", name: "other.js" },
         }),
       },
-      { type: "custom", stage: "nodes", params: parametersFromValues({ enabled: false, threshold: 3 }) },
+      { type: "custom", stage: "nodes", params: parametersFromValues({ enabled: true, threshold: 2 }) },
     ]);
   });
 });

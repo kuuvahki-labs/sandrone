@@ -391,7 +391,6 @@ export const zhCN = {
   "processor.mihomoPreset.tailscale": "Tailscale 共存",
   "processor.moveDown": "下移处理器",
   "processor.moveUp": "上移处理器",
-  "processor.paramsKeyValue": "参数键值",
   "processor.type": "类型",
   "processor.toggleEnabled": "启用 {label}",
   "processors.dedup": "去重",

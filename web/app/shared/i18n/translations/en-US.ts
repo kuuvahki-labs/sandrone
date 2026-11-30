@@ -392,7 +392,6 @@ export const enUS: Record<TranslationKey, string> = {
   "processor.mihomoPreset.tailscale": "Tailscale coexistence",
   "processor.moveDown": "Move processor down",
   "processor.moveUp": "Move processor up",
-  "processor.paramsKeyValue": "Parameter key-values",
   "processor.type": "Type",
   "processor.toggleEnabled": "Enable {label}",
   "processors.dedup": "Deduplicate",

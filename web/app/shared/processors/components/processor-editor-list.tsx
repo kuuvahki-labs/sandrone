@@ -21,7 +21,6 @@ import Typography from "@mui/material/Typography";
 
 import { type Translator, useI18n } from "~/shared/i18n/context";
 import { mergeParameterValues, parametersFromValues, parameterValues } from "~/shared/parameters/model";
-import { ParameterEditor } from "~/shared/parameters/parameter-editor";
 import {
   customProcessorName,
   type ProcessorDraft,
@@ -315,12 +314,6 @@ export function ProcessorEditorList({
                       <Divider />
                       <div className="grid gap-4 md:grid-cols-2">
                         {paramsEditor({ draft, onChange: (patch) => updateParams(index, patch) })}
-                        {!draft.opaque && draft.type !== "script" ? <ParameterEditor className="md:col-span-2" label={t("processor.paramsKeyValue")} value={serializeDraft(draft).params ?? []} valueKind="json" onChange={(parameters) => {
-                          commitDrafts(drafts.map((item, i) => i === index ? {
-                            ...item, params: parameters,
-                            ...(item.imported ? { imported: { ...item.imported, params: parameters } } : {}),
-                          } : item));
-                        }} /> : null}
                       </div>
                     </div>
                   </Collapse>
