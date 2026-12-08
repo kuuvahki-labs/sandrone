@@ -41,7 +41,7 @@ describe("React Router app share and delete workflows", () => {
     expect(within(dialog).getByRole("button", { name: "删除“provider”" })).toHaveTextContent("删除");
   });
 
-  it("saves all share fields together, preserves failed drafts and updates the link without refetching", async () => {
+  it("views share details from the list, refreshes on edit and saves fields together", async () => {
     const user = userEvent.setup();
     const defaultFetch = fetch;
     const stored: Record<string, unknown> = {
@@ -53,6 +53,7 @@ describe("React Router app share and delete workflows", () => {
       age_recipient: "age1saved",
       args: [{ key: "feature", value: "0", enabled: true }],
     };
+    let failLoad = true;
     let failSave = true;
     const patches: Record<string, unknown>[] = [];
     let listReads = 0;
@@ -70,6 +71,7 @@ describe("React Router app share and delete workflows", () => {
           Object.assign(stored, body, { public_filename: "renamed.json" });
         } else {
           detailReads += 1;
+          if (failLoad) return jsonResponse({ error: { code: "unavailable", message: "load failed" } }, { status: 503 });
         }
         return jsonResponse({ share: stored });
       }
@@ -78,7 +80,22 @@ describe("React Router app share and delete workflows", () => {
     renderApp("/shares");
     await user.click(await screen.findByRole("button", { name: "查看详情：mobile" }));
     const details = within(screen.getByRole("dialog", { name: "分享详情" }));
-    const name = await details.findByRole("textbox", { name: "名称" });
+    expect(details.getByRole("textbox", { name: "名称" })).toBeDisabled();
+    expect(details.getByRole("textbox", { name: "分享参数" })).toHaveValue("feature=0");
+    expect(details.getByRole("button", { name: "复制链接" })).toBeEnabled();
+    expect(detailReads).toBe(0);
+
+    await user.click(details.getByRole("button", { name: "编辑" }));
+    expect(await details.findByRole("alert")).toHaveTextContent("load failed");
+    expect(details.getByRole("button", { name: "复制链接" })).toBeEnabled();
+    expect(details.getByRole("textbox", { name: "名称" })).toBeDisabled();
+
+    stored.args = [{ key: "feature", value: "1", enabled: true }];
+    failLoad = false;
+    await user.click(details.getByRole("button", { name: "编辑" }));
+    await waitFor(() => expect(details.getByRole("textbox", { name: "名称" })).toBeEnabled());
+    const name = details.getByRole("textbox", { name: "名称" });
+    expect(details.getByRole("textbox", { name: "分享参数" })).toHaveValue("feature=1");
     await user.clear(name);
     await user.type(name, "renamed.json");
     await user.selectOptions(details.getByRole("combobox", { name: "默认输出格式" }), "sing-box-outbounds");
@@ -102,7 +119,7 @@ describe("React Router app share and delete workflows", () => {
     expect(patches[1]).toEqual({
       name: "renamed.json",
       target_format: "sing-box-outbounds", age_recipient: "", valid_until: "",
-      args: [{ key: "feature", value: "0", enabled: false }],
+      args: [{ key: "feature", value: "1", enabled: false }],
     });
     expect({ listReads, detailReads }).toEqual(readsBeforeSave);
     expect(stored.valid_from).toBe("2025-01-01T00:00:15.123456Z");
@@ -111,7 +128,7 @@ describe("React Router app share and delete workflows", () => {
     await user.click(screen.getByRole("button", { name: "查看详情：renamed.json" }));
     const reopened = within(screen.getByRole("dialog", { name: "分享详情" }));
     expect(await reopened.findByRole("textbox", { name: "名称" })).toHaveValue("renamed.json");
-    expect(reopened.getByRole("textbox", { name: "分享参数" })).toHaveValue("! feature=0");
+    expect(reopened.getByRole("textbox", { name: "分享参数" })).toHaveValue("! feature=1");
   });
 
   it("generates and copies a fully encoded convert URL without executing it", async () => {

@@ -305,6 +305,10 @@ test("share parameter modes preserve notes, values and switches on a stable publ
     await dialog.getByRole("button", { name: "复制链接" }).click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(publicUrl);
   }
+  await expectPublicLink();
+  expect(detailReads).toBe(0);
+  await dialog.getByRole("button", { name: "编辑", exact: true }).click();
+  await expect(dialog.getByRole("textbox", { name: "名称", exact: true })).toBeEnabled();
   await dialog.getByRole("textbox", { name: "名称", exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `/tmp/sandrone-share-editor-${testInfo.project.name}.png`, scale: "css" });
   await dialog.getByRole("button", { name: "表单", exact: true }).click();
@@ -325,6 +329,7 @@ test("share parameter modes preserve notes, values and switches on a stable publ
   await expect(dialog.getByRole("textbox", { name: "分享目标", exact: true })).toHaveValue("provider");
   await expect(link).toHaveText(publicUrl);
   await expect(qr).toBeVisible();
+  await dialog.getByRole("button", { name: "编辑", exact: true }).click();
   const countBeforeCancel = patches.length;
   await editor.fill("profile=discarded\nbroken");
   await dialog.getByRole("textbox", { name: "名称", exact: true }).fill("discarded");
@@ -332,6 +337,7 @@ test("share parameter modes preserve notes, values and switches on a stable publ
   expect(patches.length).toBe(countBeforeCancel);
   await openDetails.click();
   await expect(savedArgs).toHaveValue("tailscale=1\n! chain_proxy=0");
+  await dialog.getByRole("button", { name: "编辑", exact: true }).click();
   await expect(editor).toHaveValue("tailscale=1\n! chain_proxy=0");
   await expect(dialog.getByRole("textbox", { name: "名称", exact: true })).toHaveValue("网络订阅");
   await editor.fill("# 链式代理备注\n! chain_proxy=1\n# 家庭配置\nprofile=travel & home");
@@ -363,6 +369,7 @@ test("share parameter modes preserve notes, values and switches on a stable publ
   await openDetails.click();
   await expect(savedArgs).toHaveValue("# 链式代理备注\n! chain_proxy=1\n# 家庭网络，保留 # 原值\nprofile=home#primary");
   await expectPublicLink();
+  await dialog.getByRole("button", { name: "编辑", exact: true }).click();
   await dialog.getByRole("textbox", { name: "名称", exact: true }).fill("network");
   await dialog.getByRole("combobox", { name: "默认输出格式", exact: true }).selectOption("sing-box-outbounds");
   await dialog.getByLabel("失效时间", { exact: true }).fill("2030-01-01T10:30");

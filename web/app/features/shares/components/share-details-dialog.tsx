@@ -1,4 +1,4 @@
-import { type SyntheticEvent, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type SyntheticEvent, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -29,17 +29,18 @@ export function ShareDetailsDialog({ item, editor, onClose, onCopy }: {
   item: ShareItem;
   editor?: ShareEditor;
   onClose: () => void;
-  onCopy: () => Promise<CopyShareResult>;
+  onCopy: (item: ShareItem) => Promise<CopyShareResult>;
 }) {
   const { t } = useI18n();
   const publicUrlElement = useRef<HTMLElement | null>(null);
-  const [original, setOriginal] = useState<ShareItem | null>(editor ? null : item);
+  const [original, setOriginal] = useState<ShareItem | null>(null);
   const { busy, error, run } = useShareDialogAction();
   const current = original ?? item;
-  const load = useEffectEvent(() => {
-    if (editor) void run(async () => { setOriginal(await editor.load(item.id)); });
-  });
-  useEffect(() => { load(); }, [item.id]);
+
+  async function editShare() {
+    if (!editor) return;
+    await run(async () => { setOriginal(await editor.load(item.id)); });
+  }
 
   async function saveShare(event: SyntheticEvent<HTMLFormElement, SubmitEvent>) {
     event.preventDefault();
@@ -64,7 +65,7 @@ export function ShareDetailsDialog({ item, editor, onClose, onCopy }: {
   }
 
   async function copyLink() {
-    if (!(await onCopy()).copied) selectContents(publicUrlElement.current);
+    if (!(await onCopy(current)).copied) selectContents(publicUrlElement.current);
   }
 
   return (
@@ -74,27 +75,35 @@ export function ShareDetailsDialog({ item, editor, onClose, onCopy }: {
           <Typography className="min-w-0 break-all" component="code" variant="body2" aria-label={t("shares.details.id")}>{current.id}</Typography>
           <Chip label={t(`shares.status.${current.status}`)} color={current.status === "valid" ? "success" : current.status === "expired" ? "error" : "warning"} size="small" variant="outlined" />
         </div>
-        {original ? <ShareFields target={{ kind: original.targetKind!, name: original.targetName }} initial={original} disabled={busy || !editor} /> : !error && <LinearProgress />}
+        {busy && !original && <LinearProgress />}
         {error && <Alert severity="error">{error}</Alert>}
-        {original && <>
-          <Typography
-            className="block cursor-text break-words select-text"
-            component="code"
-            ref={publicUrlElement}
-            variant="body2"
-            aria-label={t("shares.details.publicUrl")}
-            onClick={(event) => {
-              if (!hasSelectionWithin(event.currentTarget)) selectContents(event.currentTarget);
-            }}
-          >
-            {current.publicUrl}
-          </Typography>
-          <QrCodePanel label={t("shares.qrcode.label", { name: current.title })} value={current.publicUrl} />
-        </>}
+        <ShareFields
+          key={original ? "edit" : item.updatedAt}
+          target={{ kind: current.targetKind!, name: current.targetName }}
+          initial={current}
+          disabled={busy || !original}
+        />
+        <Typography
+          className="block cursor-text break-words select-text"
+          component="code"
+          ref={publicUrlElement}
+          variant="body2"
+          aria-label={t("shares.details.publicUrl")}
+          onClick={(event) => {
+            if (!hasSelectionWithin(event.currentTarget)) selectContents(event.currentTarget);
+          }}
+        >
+          {current.publicUrl}
+        </Typography>
+        <QrCodePanel label={t("shares.qrcode.label", { name: current.title })} value={current.publicUrl} />
         <DialogActions className="px-0 pb-0">
-          <Button disabled={busy} type="button" onClick={onClose}>{t(editor ? "actions.cancel" : "actions.close")}</Button>
-          <Button disabled={busy || !original} type="button" onClick={() => { void copyLink(); }}>{t("shares.actions.copy")}</Button>
-          {editor && original && <Button disabled={busy} type="submit" variant="contained">{t("actions.save")}</Button>}
+          <Button disabled={busy} type="button" onClick={onClose}>{t(original ? "actions.cancel" : "actions.close")}</Button>
+          <Button disabled={busy} type="button" onClick={() => { void copyLink(); }}>{t("shares.actions.copy")}</Button>
+          {original ? (
+            <Button disabled={busy} type="submit" variant="contained">{t("actions.save")}</Button>
+          ) : editor && (
+            <Button disabled={busy} type="button" variant="contained" onClick={() => { void editShare(); }}>{t("actions.edit")}</Button>
+          )}
         </DialogActions>
       </Stack>
     </AppDialog>

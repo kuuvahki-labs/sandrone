@@ -188,7 +188,7 @@ export function SharesPage({ items, editor, loaded = true, onCopy, onCopyUrl, on
           editor={editor}
           item={selectedShare}
           onClose={() => setSelectedId(null)}
-          onCopy={() => onCopy(selectedShare)}
+          onCopy={onCopy}
         />
       ) : null}
       {manualCopyUrl ? (
