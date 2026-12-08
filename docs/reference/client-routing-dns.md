@@ -79,7 +79,7 @@ Shadowrocket 使用 `GEOIP,CN`。三者都是域名规则之后的**解析型兜
   processor，或在目标客户端关闭。base 默认使用 fake-IP，并由基础 `fake-ip-filter` 和三个互斥的可选扩展控制
   哪些域名返回真实 IP。APNs 域名固定使用系统 resolver 返回真实 IP，Apple 公布的
   推送专用 IPv4/IPv6 网段绕过 TUN。
-- sing-box base 直接包含双栈 `tun-in`，默认以 TUN 接管系统流量，不额外设置平台
+- sing-box base 默认由 `tun-in` 接管 IPv4 流量，不额外设置平台
   HTTP proxy；需要关闭时可修改 base 或添加后置 processor。mixed inbound 监听 IPv4
   wildcard 供 loopback/RFC1918 LAN 使用，首条路由规则拒绝其他来源。base 默认配置
   1.14 FakeIP server，普通 A 查询返回 IPv4 FakeIP，AAAA 返回空结果；本地、校时/NTP、
@@ -152,8 +152,8 @@ rule-set；默认 `private` inline rule-set 只包含域名，私网 IP 路由�
 `strict_route` 是配置层的跨平台默认；sing-box for Android 的 VpnService 当前不实现
 该选项，不能把桌面端的 fail-closed 行为直接视为 Android 保证。
 
-默认 `dns.strategy: ipv4_only` 使新文件不请求或返回 AAAA/FakeIP IPv6；FakeIP 的
-`inet6_range` 与 TUN IPv6 地址仍完整保留，用户启用 IPv6 时无需重新补齐这些参数。
+需要双栈时，在基础配置中给 `tun-in.address` 加入 IPv6 前缀，设置 FakeIP 的
+`inet6_range`，并将 `dns.strategy` 改为允许 IPv6 的策略，例如 `prefer_ipv4`。
 
 sing-box 新版不依赖已弃用的 legacy GeoIP 数据库；中国 IP 兜底由远程 IP-CIDR
 SRS 规则集完成。

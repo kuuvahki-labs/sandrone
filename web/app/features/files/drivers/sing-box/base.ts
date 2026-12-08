@@ -15,8 +15,7 @@ export function singBoxDefaultBase(namingLocale: ConfigNamingLocale): string {
       {
         "type": "fakeip",
         "tag": "dns-fakeip",
-        "inet4_range": "198.18.0.0/15",
-        "inet6_range": "fc00::/18"
+        "inet4_range": "198.18.0.0/15"
       }
     ],
     "rules": [
@@ -76,7 +75,7 @@ export function singBoxDefaultBase(namingLocale: ConfigNamingLocale): string {
     {
       "type": "tun",
       "tag": "tun-in",
-      "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
+      "address": ["172.19.0.1/30"],
       "auto_route": true,
       "strict_route": true,
       "route_exclude_address": [

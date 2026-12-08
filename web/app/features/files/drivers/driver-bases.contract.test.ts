@@ -144,7 +144,6 @@ describe("file driver default bases", () => {
             type: "fakeip",
             tag: "dns-fakeip",
             inet4_range: "198.18.0.0/15",
-            inet6_range: "fc00::/18",
           },
         ],
         rules: [
@@ -204,7 +203,7 @@ describe("file driver default bases", () => {
         {
           type: "tun",
           tag: "tun-in",
-          address: ["172.19.0.1/30", "fdfe:dcba:9876::1/126"],
+          address: ["172.19.0.1/30"],
           auto_route: true,
           strict_route: true,
           route_exclude_address: [
@@ -339,7 +338,7 @@ describe("file driver default bases", () => {
     expect(base).toMatch(/^close-if-proxy-chain-missing = true$/mu);
     expect(base).toMatch(/^udp-policy-not-supported-behaviour = REJECT$/mu);
     expect(base).toMatch(/^block-quic = all-proxy$/mu);
-    expect(base).toMatch(/^ipv6 = true$/mu);
+    expect(base).toMatch(/^ipv6 = false$/mu);
     expect(base).toMatch(/^prefer-ipv6 = false$/mu);
     expect(base).toMatch(/^\[Proxy\]$[\s\S]*^\[Proxy Group\]$[\s\S]*^\[Rule\]$[\s\S]*^\[Host\]$/mu);
     expect(base).toContain("*.apple.com = server:system");

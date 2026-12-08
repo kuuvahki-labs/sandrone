@@ -36,8 +36,8 @@
 | 客户端 | 只对新对象生效的默认 | 风险/边界 | 来源 |
 | --- | --- | --- | --- |
 | Mihomo | base 内置 Sniffer、TUN、APNs 真实解析/直连与 loopback Clash API；`allow-lan: true`；`lan-allowed-ips` 包含回环地址 `127.0.0.0/8`、`::1/128`、RFC1918 IPv4 与 `fc00::/7`，允许本机系统代理连接；Geo 数据自动更新且间隔 24 小时；显式设置 `disable-keep-alive: true`；新建 `url-test` 分组写入 `tolerance: 50`。 | TUN 默认接管系统路由和 DNS，但绕过 Apple 公布的 APNs 网段；需要关闭或让受限网络中的 APNs 走代理时修改 base 或添加后置 processor。API 不对 LAN 暴露，但本机进程可访问，且与同机使用 `127.0.0.1:9090` 的进程冲突。默认值不回填已有文件或分组。 | [Mihomo 全局配置](https://wiki.metacubex.one/en/config/general/)、[Mihomo DNS](https://wiki.metacubex.one/en/config/dns/)、[Mihomo Sniffer](https://wiki.metacubex.one/en/config/sniff/)、[Mihomo TUN](https://wiki.metacubex.one/en/config/inbound/tun/)、[Apple APNs network requirements](https://support.apple.com/102266) |
-| sing-box | base 内置 LAN 来源守卫、sniff、本地域名解析、DNS hijack、双栈 TUN、APNs 真实解析/直连、loopback Clash API 与 `direct`/`global` 模式规则；mixed inbound 监听 `0.0.0.0:2080`，仅接受 loopback/RFC1918 来源。DNS 使用 1.14 FakeIP server，保留 IPv4/IPv6 范围但以 `ipv4_only` 默认关闭 IPv6 解析；系统 hosts、邻居主机、mDNS、APNs 与稳定本地域名走 `dns-local`；新建 `urltest` 写入 `tolerance: 50`。 | TUN 默认接管系统路由和 DNS，但绕过 Apple 公布的 APNs 网段，且不额外启用平台 HTTP proxy；需要关闭或让受限网络中的 APNs 走代理时修改 base 或添加后置 processor。LAN mixed 未配置认证，只应在受信任网络使用；Clash API 仍只监听本机，且会与同机 `127.0.0.1:9090` 冲突。connectivity/captive portal 由平台客户端负责。默认值不回填已有文件或分组。 | [sing-box Clash API](https://sing-box.sagernet.org/configuration/experimental/clash-api/)、[sing-box Local DNS](https://sing-box.sagernet.org/configuration/dns/server/local/)、[sing-box FakeIP](https://sing-box.sagernet.org/configuration/dns/server/fakeip/)、[sing-box TUN](https://sing-box.sagernet.org/configuration/inbound/tun/)、[Apple APNs network requirements](https://support.apple.com/102266)、[sing-box URLTest](https://sing-box.sagernet.org/configuration/outbound/urltest/) |
-| Shadowrocket | `close-if-proxy-chain-missing=true`、`dns-direct-fallback-proxy=false`、`udp-policy-not-supported-behaviour=REJECT`、`block-quic=all-proxy`、`ipv6=true`、`prefer-ipv6=false`。 | 可编辑 source 或通过后置处理器调整。 | [Shadowrocket 社区配置](https://github.com/LOWERTOP/Shadowrocket/blob/5f1916b5897fc59fb7172aca59ae52050a3532fe/lazy.conf) |
+| sing-box | base 内置 LAN 来源守卫、sniff、本地域名解析、DNS hijack、IPv4 TUN、APNs 真实解析/直连、loopback Clash API 与 `direct`/`global` 模式规则；mixed inbound 监听 `0.0.0.0:2080`，仅接受 loopback/RFC1918 来源。DNS 和 FakeIP 默认为 IPv4-only；系统 hosts、邻居主机、mDNS、APNs 与稳定本地域名走 `dns-local`；新建 `urltest` 写入 `tolerance: 50`。 | TUN 默认接管系统路由和 DNS，但绕过 Apple 公布的 APNs 网段，且不额外启用平台 HTTP proxy；需要关闭或让受限网络中的 APNs 走代理时修改 base 或添加后置 processor。LAN mixed 未配置认证，只应在受信任网络使用；Clash API 仍只监听本机，且会与同机 `127.0.0.1:9090` 冲突。connectivity/captive portal 由平台客户端负责。默认值不回填已有文件或分组。 | [sing-box Clash API](https://sing-box.sagernet.org/configuration/experimental/clash-api/)、[sing-box Local DNS](https://sing-box.sagernet.org/configuration/dns/server/local/)、[sing-box FakeIP](https://sing-box.sagernet.org/configuration/dns/server/fakeip/)、[sing-box TUN](https://sing-box.sagernet.org/configuration/inbound/tun/)、[Apple APNs network requirements](https://support.apple.com/102266)、[sing-box URLTest](https://sing-box.sagernet.org/configuration/outbound/urltest/) |
+| Shadowrocket | `close-if-proxy-chain-missing=true`、`dns-direct-fallback-proxy=false`、`udp-policy-not-supported-behaviour=REJECT`、`block-quic=all-proxy`、`ipv6=false`、`prefer-ipv6=false`。 | 可编辑 source 或通过后置处理器调整。 | [Shadowrocket 社区配置](https://github.com/LOWERTOP/Shadowrocket/blob/5f1916b5897fc59fb7172aca59ae52050a3532fe/lazy.conf) |
 
 ## 通用与 Mihomo 预设
 
@@ -155,7 +155,8 @@ Shadowrocket 共存会把 Tailnet 流量旁路到物理网络，不支持同机�
 要让本机应用通过 sing-box TUN 访问远端子网，在这个脚本处理器的 `args` 中填写
 `{"subnets":"192.168.8.0/24"}`，然后用 `?arg.tailscale=1` 获取配置。也可在单次请求中使用
 `?arg.tailscale=1&arg.subnets=192.168.8.0%2F24`。多个 IPv4 或 IPv6 网段可在处理器参数中填 CIDR 数组。远端子网路由器
-须发布相应网段，Tailnet 已批准路由并允许访问。省略 `subnets` 时按原设置访问 Tailnet 节点。
+须发布相应网段，Tailnet 已批准路由并允许访问。访问 IPv6 子网前，在 sing-box 的
+`tun-in.address` 中配置 IPv6 前缀。省略 `subnets` 时按原设置访问 Tailnet 节点。
 
 从原始配置重新生成文件，在客户端加载并开启 TUN 后，应用可以直接访问子网 IP。
 脚本开启 `ts-ep.accept_routes`，把指定网段路由到 `ts-ep`，并从 TUN 的
