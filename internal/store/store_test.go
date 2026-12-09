@@ -5,7 +5,9 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -394,6 +396,71 @@ func TestFSStoreReadOnlyWriteError(t *testing.T) {
 
 	err := st.Write(ctx, "x.txt", []byte("x"))
 	require.Error(t, err)
+}
+
+func TestFSStoreBasePathErrorsStripHostDirectory(t *testing.T) {
+	ctx := context.Background()
+	secretDir := filepath.Join(t.TempDir(), "secret-host-root", "data")
+	require.NoError(t, os.MkdirAll(secretDir, 0o755))
+
+	st := store.NewFSStore(afero.NewBasePathFs(afero.NewOsFs(), secretDir))
+
+	// Missing key/prefix operations must preserve os.ErrNotExist while hiding secretDir.
+	_, err := st.Read(ctx, "shares/sh_missing.json")
+	require.ErrorIs(t, err, os.ErrNotExist)
+	require.Contains(t, err.Error(), "shares/sh_missing.json")
+	require.NotContains(t, err.Error(), secretDir)
+	require.NotContains(t, err.Error(), "secret-host-root")
+
+	err = st.Delete(ctx, "shares/sh_missing.json")
+	require.ErrorIs(t, err, os.ErrNotExist)
+	require.Contains(t, err.Error(), "shares/sh_missing.json")
+	require.NotContains(t, err.Error(), secretDir)
+	require.NotContains(t, err.Error(), "secret-host-root")
+
+	_, err = st.List(ctx, "shares/missing-prefix")
+	require.ErrorIs(t, err, os.ErrNotExist)
+	require.Contains(t, err.Error(), "shares/missing-prefix")
+	require.NotContains(t, err.Error(), secretDir)
+	require.NotContains(t, err.Error(), "secret-host-root")
+
+	_, err = st.Stat(ctx, "shares/sh_missing.json")
+	require.ErrorIs(t, err, os.ErrNotExist)
+	require.Contains(t, err.Error(), "shares/sh_missing.json")
+	require.NotContains(t, err.Error(), secretDir)
+	require.NotContains(t, err.Error(), "secret-host-root")
+
+	// Write failure via parent file (ENOTDIR) and directory target (EISDIR) must hide secretDir.
+	require.NoError(t, st.Write(ctx, "blocked", []byte("file")))
+	err = st.Write(ctx, "blocked/child.json", []byte("x"))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "blocked/child.json")
+	require.NotContains(t, err.Error(), secretDir)
+	require.NotContains(t, err.Error(), "secret-host-root")
+
+	var pathErr *fs.PathError
+	require.ErrorAs(t, err, &pathErr)
+	require.Equal(t, "blocked/child.json", pathErr.Path)
+
+	// WriteAtomic rename failure onto a non-empty directory produces *os.LinkError and must hide secretDir and temp name.
+	require.NoError(t, st.Write(ctx, "asdir/keep.txt", []byte("keep")))
+	err = st.Write(ctx, "asdir", []byte("x"))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "asdir")
+	require.NotContains(t, err.Error(), secretDir)
+	require.NotContains(t, err.Error(), "secret-host-root")
+
+	err = st.WriteAtomic(ctx, "asdir", []byte("x"), 0o600)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "asdir")
+	require.NotContains(t, err.Error(), secretDir)
+	require.NotContains(t, err.Error(), "secret-host-root")
+	require.NotContains(t, err.Error(), ".sandrone-settings-")
+
+	var linkErr *os.LinkError
+	require.ErrorAs(t, err, &linkErr)
+	require.Equal(t, "asdir", linkErr.Old)
+	require.Equal(t, "asdir", linkErr.New)
 }
 
 func TestMetaStoreRejectsOldShareArgumentFields(t *testing.T) {

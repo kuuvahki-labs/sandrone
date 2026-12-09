@@ -117,7 +117,7 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func writeServiceError(w http.ResponseWriter, err error) {
-	writeError(w, err, serviceErrorStatus(err))
+	writeJSON(w, serviceErrorStatus(err), errorResponse{Error: serviceErrorBody(err)})
 }
 
 func serviceErrorStatus(err error) int {
@@ -148,14 +148,33 @@ func serviceErrorStatus(err error) int {
 }
 
 func writeError(w http.ResponseWriter, err error, status int) {
-	writeJSON(w, status, errorResponse{Error: serviceErrorBody(err)})
+	writeJSON(w, status, errorResponse{Error: handlerErrorBody(err)})
 }
 
-func serviceErrorBody(err error) errorBody {
+func handlerErrorBody(err error) errorBody {
 	body := errorBody{Code: "internal_error", Message: err.Error()}
 	if appErr, ok := errors.AsType[*domain.AppError](err); ok {
 		body.Code = string(appErr.Code)
 		body.Message = appErr.Message
 	}
 	return body
+}
+
+func serviceErrorBody(err error) errorBody {
+	if appErr, ok := errors.AsType[*domain.AppError](err); ok {
+		return errorBody{
+			Code:    string(appErr.Code),
+			Message: appErr.Message,
+		}
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return errorBody{
+			Code:    string(domain.CodeFileInputNotFound),
+			Message: "requested resource was not found",
+		}
+	}
+	return errorBody{
+		Code:    "internal_error",
+		Message: "internal server error",
+	}
 }

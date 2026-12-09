@@ -2,9 +2,11 @@ package store
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"sort"
 	"sync"
 
@@ -30,7 +32,11 @@ func (s *FSStore) Read(_ context.Context, key string) ([]byte, error) {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return afero.ReadFile(s.fs, key)
+	data, err := afero.ReadFile(s.fs, key)
+	if err != nil {
+		return nil, sanitizeFSError(err, key)
+	}
+	return data, nil
 }
 
 func (s *FSStore) Write(_ context.Context, key string, value []byte) error {
@@ -40,7 +46,7 @@ func (s *FSStore) Write(_ context.Context, key string, value []byte) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.write(key, value)
+	return sanitizeFSError(s.write(key, value), key)
 }
 
 func (s *FSStore) WriteAtomic(_ context.Context, key string, value []byte, mode fs.FileMode) error {
@@ -50,7 +56,10 @@ func (s *FSStore) WriteAtomic(_ context.Context, key string, value []byte, mode 
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return sanitizeFSError(s.writeAtomic(key, value, mode), key)
+}
 
+func (s *FSStore) writeAtomic(key string, value []byte, mode fs.FileMode) error {
 	dir := path.Dir(key)
 	if err := s.fs.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -100,7 +109,7 @@ func (s *FSStore) Delete(_ context.Context, key string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.fs.Remove(key)
+	return sanitizeFSError(s.fs.Remove(key), key)
 }
 
 func (s *FSStore) List(_ context.Context, prefix string) ([]Entry, error) {
@@ -116,7 +125,7 @@ func (s *FSStore) List(_ context.Context, prefix string) ([]Entry, error) {
 	}
 	info, err := s.fs.Stat(root)
 	if err != nil {
-		return nil, err
+		return nil, sanitizeFSError(err, root)
 	}
 	if !info.IsDir() {
 		return []Entry{entryFromInfo(root, info)}, nil
@@ -124,7 +133,11 @@ func (s *FSStore) List(_ context.Context, prefix string) ([]Entry, error) {
 	entries := []Entry{}
 	err = afero.Walk(s.fs, root, func(key string, info os.FileInfo, err error) error {
 		if err != nil {
-			return err
+			logical := path.Clean(filepath.ToSlash(key))
+			if logical == "" || logical == "." {
+				logical = root
+			}
+			return sanitizeFSError(err, logical)
 		}
 		if key == "." || key == root {
 			return nil
@@ -150,9 +163,31 @@ func (s *FSStore) Stat(_ context.Context, key string) (Entry, error) {
 	defer s.mu.RUnlock()
 	info, err := s.fs.Stat(key)
 	if err != nil {
-		return Entry{}, err
+		return Entry{}, sanitizeFSError(err, key)
 	}
 	return entryFromInfo(key, info), nil
+}
+
+func sanitizeFSError(err error, logicalPath string) error {
+	if err == nil {
+		return nil
+	}
+	if pathErr, ok := errors.AsType[*fs.PathError](err); ok {
+		return &fs.PathError{
+			Op:   pathErr.Op,
+			Path: logicalPath,
+			Err:  pathErr.Err,
+		}
+	}
+	if linkErr, ok := errors.AsType[*os.LinkError](err); ok {
+		return &os.LinkError{
+			Op:  linkErr.Op,
+			Old: logicalPath,
+			New: logicalPath,
+			Err: linkErr.Err,
+		}
+	}
+	return err
 }
 
 func entryFromInfo(key string, info os.FileInfo) Entry {

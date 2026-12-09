@@ -112,7 +112,11 @@ Sandrone handler 产生的鉴权、请求解码和 service error 使用：
 
 对于 `AppError`，HTTP 只暴露顶层 `code` 和 `message`；`source`、`target`、
 `file`、`part`、`processor`、`path` 与 `cause` 不进入该 envelope。
-非 `AppError` 使用 `internal_error`，message 为该 error 的文本。
+对于 service 返回的非 `AppError`，HTTP 不直接回显底层 error 文本：error chain
+含 `os.ErrNotExist` 时映射为 `404`、`code` 为 `file_input_not_found`、固定
+`message` 为 `"requested resource was not found"`；其余未分类内部错误映射为
+`500`、`code` 为 `internal_error`、固定 `message` 为 `"internal server error"`。
+协议层显式校验或入口构造的错误按对应入口状态码返回其明确说明。
 
 HTTP status 与 `AppError.code` 是两个维度，不能互相推导。通用 service 映射为：
 
