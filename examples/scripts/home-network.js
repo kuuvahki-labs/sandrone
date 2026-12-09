@@ -8,17 +8,17 @@
  *   在家时本地域名及已存在的 private/cn rule-set 经家庭 DNS，家庭网段直连；
  *   其他域名保留原有 FakeIP / 远程 DNS 策略。原生 Tailscale 节点名优先，离家后
  *   子网仍走 ts-ep；没有 ts-ep 时经家庭路由器访问 Tailnet 并从 TUN 排除 Tailnet 段。
- * - Mihomo：静态家庭模式（无运行时 SSID / 网卡网段条件）。若已存在原生
- *   type=tailscale 代理，仅当请求显式传入 home_network=1 时报错，否则自动跳过以
- *   兼容外网 Tailscale 分享；无原生 Tailscale 时将本地、ts.net 及可用的 private/cn
- *   解析指向家庭 DNS（#DIRECT），排除家庭及 Tailnet 网段并插入直连/防空路由规则。
+ * - Mihomo：静态家庭模式（无运行时 SSID / 网卡网段条件），不可与原生
+ *   type=tailscale 代理同时启用（检测到时报错）。无原生 Tailscale 时将本地、
+ *   ts.net 及可用的 private/cn 解析指向家庭 DNS（#DIRECT），排除家庭及 Tailnet
+ *   网段并插入直连/防空路由规则。
  * - Shadowrocket：通过 [Host] 的 ssid:<SSID> = server:<DNS> 按家庭 Wi-Fi 动态切换
  *   家庭 DNS，离家自动回退 [General] dns-server；未填 wifi_ssids 时仅允许在无原生
  *   TAILSCALE 规则的纯家庭配置中覆写 [General] dns-server。合并 always-real-ip，
  *   并在无原生 TAILSCALE 规则时追加家庭及 Tailnet 网段直连与 TUN 排除。
  *
  * 参数（input.args）：
- *   home_network=1                可选，默认 "1"；"0" 三端均跳过
+ *   home_network                  字符串 "1" 启用，默认关闭；可在分享或 URL 加 ?arg.home_network=1 按请求启用
  *   home_cidrs=192.0.2.0/24       必填，家庭网段（单 CIDR、逗号分隔、数组或 JSON 数组）
  *   wifi_ssids=Example-WiFi       可选，家庭 SSID（单字符串、数组或 JSON 数组，不按空格切分）
  *   adg_server=192.0.2.1          必填，家庭 DNS 的 IPv4/IPv6；别名 dns_server
@@ -46,13 +46,13 @@ var ADAPTERS = {
 };
 
 function main(input, api) {
+    if (!isObject(input) || !isObject(input.args) || input.args.home_network !== "1") return input;
     requireFile(input);
     var adapter = ADAPTERS[input.file.kind];
     if (!adapter) throw new Error(SCRIPT_NAME + " does not support file kind: " + input.file.kind);
 
-    var args = readArgs(input.args || {}, api);
-    if (!args.enabled) return input;
-    var content = adapter.apply(input.file.content, args, api, input);
+    var args = readArgs(input.args, api);
+    var content = adapter.apply(input.file.content, args, api);
     if (content !== undefined) input.file.content = content;
     return input;
 }
@@ -64,10 +64,6 @@ function requireFile(input) {
 }
 
 function readArgs(args, api) {
-    var enabled = args.home_network === undefined ? "1" : args.home_network;
-    if (enabled === "0") return {enabled: false};
-    if (enabled !== "1") throw new Error(SCRIPT_NAME + " home_network must be 0 or 1");
-
     var rawCidrs = readStringList(args.home_cidrs, "home_cidrs", api, true);
     if (!rawCidrs.length) throw new Error(SCRIPT_NAME + " home_cidrs must not be empty");
     var cidrs = [];
@@ -81,7 +77,6 @@ function readArgs(args, api) {
     }
 
     return {
-        enabled: true,
         cidrs: cidrs,
         ssids: readStringList(args.wifi_ssids, "wifi_ssids", api, false),
         server: server.trim()
@@ -302,7 +297,7 @@ function collectRuleSetNamesFromRules(rules, out) {
 
 /* Mihomo adapter */
 
-function applyMihomo(content, args, api, input) {
+function applyMihomo(content, args, api) {
     var document = api.yaml.parse(content);
     if (!isObject(document)) {
         throw new Error(SCRIPT_NAME + " Mihomo document requires a YAML object");
@@ -314,12 +309,7 @@ function applyMihomo(content, args, api, input) {
 
     var hasNativeTailscale = proxies.some(function(proxy) { return proxy.type === "tailscale"; });
     if (hasNativeTailscale) {
-        var requestArgs = isObject(input) && isObject(input.request) && isObject(input.request.args)
-            ? input.request.args : null;
-        if (requestArgs && requestArgs.home_network === "1") {
-            throw new Error(SCRIPT_NAME + " Mihomo cannot combine home_network=1 with native Tailscale");
-        }
-        return undefined;
+        throw new Error(SCRIPT_NAME + " Mihomo cannot combine home_network=1 with native Tailscale");
     }
 
     if (!isObject(document.dns)) {
