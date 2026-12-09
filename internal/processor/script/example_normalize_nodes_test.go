@@ -403,3 +403,64 @@ func TestExampleNormalizeNodesStringCleanupPreservesLiteralSeparatorSemantics(t 
 	require.NoError(t, err)
 	require.Equal(t, "NotVLESS", untouched.String())
 }
+
+func TestExampleNormalizeNodesFallsBackToExitCountryMetadata(t *testing.T) {
+	out := applyExampleNormalizer(t, map[string]any{
+		"prefix":      "demo",
+		"custom_tags": map[string]string{"s2": "专线1"},
+	}, []domain.NodeIR{
+		{
+			Name: "node-1@s2.example.com:443", Type: domain.NodeTypeShadowsocks,
+			Server: "s2.example.com", Port: 443, Cipher: "aes-256-gcm", Password: "one",
+			Meta: map[string]string{"exit.valid": "true", "exit.country": "US"},
+		},
+		{
+			Name: "node-1@s4.example.com:443", Type: domain.NodeTypeShadowsocks,
+			Server: "s4.example.com", Port: 443, Cipher: "aes-256-gcm", Password: "two",
+			Meta: map[string]string{"exit.valid": "true", "exit.country": "JP"},
+		},
+	})
+
+	require.Len(t, out.Nodes, 2)
+	require.Equal(t, []string{
+		"demo 🇯🇵 日本 01",
+		"demo 🇺🇸 美国 01 专线1",
+	}, []string{out.Nodes[0].Name, out.Nodes[1].Name})
+	require.Empty(t, out.Warnings)
+}
+
+func TestExampleNormalizeNodesPrefersOriginalNameRegionOverExitCountry(t *testing.T) {
+	out := applyExampleNormalizer(t, nil, []domain.NodeIR{
+		{
+			Name: "香港", Type: domain.NodeTypeShadowsocks,
+			Server: "hk.example.com", Port: 8388, Cipher: "aes-128-gcm", Password: "one",
+			Meta: map[string]string{"exit.valid": "true", "exit.country": "US"},
+		},
+	})
+
+	require.Len(t, out.Nodes, 1)
+	require.Equal(t, "🇭🇰 香港 01", out.Nodes[0].Name)
+}
+
+func TestExampleNormalizeNodesIgnoresInvalidOrUnknownExitCountry(t *testing.T) {
+	out := applyExampleNormalizer(t, nil, []domain.NodeIR{
+		{
+			Name: "node-1@s1.example.com:443", Type: domain.NodeTypeShadowsocks,
+			Server: "s1.example.com", Port: 443, Cipher: "aes-256-gcm", Password: "one",
+			Meta: map[string]string{"exit.valid": "false", "exit.country": "US"},
+		},
+		{
+			Name: "node-1@s3.example.com:443", Type: domain.NodeTypeShadowsocks,
+			Server: "s3.example.com", Port: 443, Cipher: "aes-256-gcm", Password: "two",
+			Meta: map[string]string{"exit.valid": "true", "exit.country": "XX"},
+		},
+		{
+			Name: "node-1@s5.example.com:443", Type: domain.NodeTypeShadowsocks,
+			Server: "s5.example.com", Port: 443, Cipher: "aes-256-gcm", Password: "three",
+			Meta: map[string]string{"exit.valid": "true", "exit.country": "T1"},
+		},
+	})
+
+	require.Empty(t, out.Nodes)
+	require.Contains(t, warningCodes(out.Warnings), "node_normalize_filtered")
+}

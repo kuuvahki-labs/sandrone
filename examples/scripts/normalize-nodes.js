@@ -11,6 +11,7 @@
  * 处理顺序：提取元数据 -> 过滤 -> 连接去重 -> 稳定排序 -> 命名 -> 名称去重
  * -> 写入 normalize.* 元数据。
  * 最终名称重复时默认保留排序后的第一个节点，直接删除其余节点；不会添加随机后缀。
+ * 原名称未识别到地区时，若 node.meta["exit.country"] 存在（如前置 exit-info.js 写入且 exit.valid !== "false"），会回退使用该出口国家代码识别地区。
  *
  * 常用参数（input.args）：
  *   filter_info=true             过滤流量、到期、公告等信息节点
@@ -628,7 +629,7 @@ function countryFlag(code) {
 }
 
 function extractMetadata(node, original, options) {
-    var region = detectRegion(original);
+    var region = detectRegion(original) || detectExitRegion(node);
     var airport = detectAirport(original, region, options.prefix);
     var lines = detectTags(original, LINE_TAGS);
     var features = detectTags(original, FEATURE_TAGS);
@@ -686,6 +687,14 @@ function detectRegion(name) {
         }
     }
     return best;
+}
+
+function detectExitRegion(node) {
+    if (!node || !node.meta || typeof node.meta !== "object" || Array.isArray(node.meta)) return null;
+    if (node.meta["exit.valid"] === "false") return null;
+    var code = cleanText(node.meta["exit.country"]).toLocaleLowerCase();
+    if (!/^[a-z]{2,3}$/.test(code)) return null;
+    return REGION_INDEX.tokens[code] || null;
 }
 
 function detectAirport(name, region, prefix) {
