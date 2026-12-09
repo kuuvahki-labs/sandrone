@@ -5,12 +5,13 @@
  * 将它加入对应文件的 processor chain，并按需填写：
  *   tailscale       字符串 "1" 启用；按请求启用可在文件 URL 加 ?arg.tailscale=1
  *   auth_key       可选，留空时由目标客户端提供交互式登录
- *   subnets        sing-box 远端子网，可填 "192.168.8.0/24" 或 CIDR 数组
+ *   subnets        sing-box 远端子网，可填 "192.0.2.0/24" 或 CIDR 数组
  *
  * Mihomo 和 sing-box 的 Tailscale 原生结构不同，本脚本通过客户端 adapter
  * 分别生成对应的 proxy/endpoint、MagicDNS 和路由规则。Shadowrocket 的原生
  * TAILSCALE policy 仍由它自己的预设负责。
- * 使用前移除该文件的 Tailscale 共存 processor，并把本脚本放在处理链末尾。
+ * sing-box 的 ts-dns 接受搜索域，优先于单标签本地域名规则匹配 Tailnet 短名。
+ * 使用前移除该文件的 Tailscale 共存 processor；家庭自动分流脚本放在本脚本之后。
  */
 
 var SCRIPT_NAME = "tailscale-native.js";
@@ -282,7 +283,10 @@ function applySingBox(content, args, api) {
         }
     });
     dnsServers.forEach(function(server) {
-        if (server.tag === "ts-dns" && !singBoxExactEqual(server, SING_BOX_NATIVE_DNS_SERVER)) {
+        if (server.tag === "ts-dns" && (
+            server.accept_search_domain !== undefined && typeof server.accept_search_domain !== "boolean"
+            || !singBoxExactEqual({...server, accept_search_domain: true}, SING_BOX_NATIVE_DNS_SERVER)
+        )) {
             throw new Error(SCRIPT_NAME + " sing-box found incompatible DNS server tag ts-dns");
         }
     });
@@ -303,7 +307,8 @@ function applySingBox(content, args, api) {
         // Keep leading access checks, sniff and resolve. Match the subnet before DNS hijack
         // and all forwarding policies, including private/direct and Clash global mode.
         var firstRoute = updatedRouteRules.findIndex(function(rule) {
-            return rule.outbound !== undefined || rule.action === "hijack-dns" || rule.action === "bypass";
+            return !singBoxExactEqual(rule, nativeRule)
+                && (rule.outbound !== undefined || rule.action === "hijack-dns" || rule.action === "bypass");
         });
         updatedRouteRules.splice(firstRoute, 0, subnetRule);
     }
@@ -314,10 +319,16 @@ function applySingBox(content, args, api) {
     var retainedDNSRules = dnsRules.filter(function(rule) {
         return !singBoxExactEqual(rule, SING_BOX_NATIVE_DNS_RULE);
     });
-    var fakeRuleIndex = retainedDNSRules.findIndex(function(rule) {
-        return typeof rule.server === "string" && fakeTags.has(rule.server);
+    var dnsInsertionIndex = retainedDNSRules.findIndex(function(rule) {
+        var patterns = Array.isArray(rule.domain_regex) ? rule.domain_regex : [rule.domain_regex];
+        return rule.server === "dns-local" && patterns.indexOf("^[^.]+$") >= 0;
     });
-    retainedDNSRules.splice(fakeRuleIndex < 0 ? retainedDNSRules.length : fakeRuleIndex, 0, SING_BOX_NATIVE_DNS_RULE);
+    if (dnsInsertionIndex < 0) {
+        dnsInsertionIndex = retainedDNSRules.findIndex(function(rule) {
+            return typeof rule.server === "string" && fakeTags.has(rule.server);
+        });
+    }
+    retainedDNSRules.splice(dnsInsertionIndex < 0 ? retainedDNSRules.length : dnsInsertionIndex, 0, SING_BOX_NATIVE_DNS_RULE);
 
     var updatedInbounds = inbounds.slice();
     updatedInbounds[tunIndex] = singBoxNativeTun(selectedTun, args.subnets);
@@ -326,7 +337,7 @@ function applySingBox(content, args, api) {
         endpoints: singBoxEnsureOneTaggedObject(endpoints, singBoxNativeEndpoint(args)),
         dns: {
             ...dns,
-            servers: singBoxEnsureOneExactObject(dnsServers, SING_BOX_NATIVE_DNS_SERVER),
+            servers: singBoxEnsureOneTaggedObject(dnsServers, SING_BOX_NATIVE_DNS_SERVER),
             rules: retainedDNSRules
         },
         inbounds: updatedInbounds,
@@ -345,7 +356,8 @@ var SING_BOX_NATIVE_DNS_SERVER = {
     type: "tailscale",
     tag: "ts-dns",
     endpoint: "ts-ep",
-    accept_default_resolvers: false
+    accept_default_resolvers: false,
+    accept_search_domain: true
 };
 var SING_BOX_NATIVE_DNS_RULE = {preferred_by: "ts-dns", action: "route", server: "ts-dns"};
 var SING_BOX_NATIVE_ROUTE_RULE = {preferred_by: ["ts-ep"], action: "route", outbound: "ts-ep"};
@@ -415,6 +427,10 @@ function singBoxIsCompatibleNativeEndpoint(endpoint, acceptRoutes) {
 }
 
 function singBoxFirstAnchorIndex(rules) {
+    var localResolve = rules.findIndex(function(rule) {
+        return rule.action === "resolve" && rule.server === "dns-local";
+    });
+    if (localResolve >= 0) return localResolve;
     var privateRuleSet = rules.findIndex(function(rule) {
         return singBoxContainsPrivateRuleSet(rule.rule_set);
     });
@@ -452,21 +468,6 @@ function singBoxSelectManagedTunIndex(inbounds) {
         throw new Error(SCRIPT_NAME + " sing-box found an unmanaged TUN inbound");
     }
     return tagged[0];
-}
-
-function singBoxEnsureOneExactObject(values, expected) {
-    var result = [];
-    var found = false;
-    values.forEach(function(value) {
-        if (!singBoxExactEqual(value, expected)) {
-            result.push(value);
-        } else if (!found) {
-            result.push(expected);
-            found = true;
-        }
-    });
-    if (!found) result.push(expected);
-    return result;
 }
 
 function singBoxEnsureOneTaggedObject(values, expected) {

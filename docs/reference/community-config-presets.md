@@ -122,9 +122,9 @@ sing-box 的 `1d` 只控制重新检查间隔，不能绕过 jsDelivr 缓存或�
 Mihomo 与 sing-box 的原生接管不再作为内建预设；需要客户端自身拥有 Tailscale
 endpoint 时，可登记并使用[原生接管示例脚本](../../examples/scripts/tailscale-native.js)。
 该示例只支持 Mihomo 与 sing-box，`auth_key` 为空时保留客户端的交互式登录行为。
-使用前移除同一文件的 Tailscale 共存预设，并把示例脚本放在处理链末尾；它不参与
+使用前移除同一文件的 Tailscale 共存预设；家庭网络自动分流脚本放在原生接管之后。它不参与
 内建预设的冲突规划。Mihomo、sing-box 都需要现有 TUN 与可安全插入的路由锚点。
-登记为 `kind:"static"` 的脚本资源后，文件处理器可用
+登记为 `kind:"script"` 的脚本资源后，文件处理器可用
 `source:{"type":"file","name":"tailscale-native.js"}` 引用，并在脚本参数 `auth_key` 中
 填写目标核心的 Auth Key；脚本参数不需要 `preset_id`。
 Shadowrocket 的原生 `TAILSCALE` policy 仍由 Shadowrocket 自己的预设和客户端 key
@@ -153,8 +153,8 @@ Shadowrocket 共存会把 Tailnet 流量旁路到物理网络，不支持同机�
 原生接管示例在 processor `args` 中使用可编辑 `auth_key`。非空值会随文件配置保存并
 写入目标核心；空值则省略该字段，由目标核心提供交互式登录。认证由目标客户端完成。
 要让本机应用通过 sing-box TUN 访问远端子网，在这个脚本处理器的 `args` 中填写
-`{"subnets":"192.168.8.0/24"}`，然后用 `?arg.tailscale=1` 获取配置。也可在单次请求中使用
-`?arg.tailscale=1&arg.subnets=192.168.8.0%2F24`。多个 IPv4 或 IPv6 网段可在处理器参数中填 CIDR 数组。远端子网路由器
+`{"subnets":"192.0.2.0/24"}`，然后用 `?arg.tailscale=1` 获取配置。也可在单次请求中使用
+`?arg.tailscale=1&arg.subnets=192.0.2.0%2F24`。多个 IPv4 或 IPv6 网段可在处理器参数中填 CIDR 数组。远端子网路由器
 须发布相应网段，Tailnet 已批准路由并允许访问。访问 IPv6 子网前，在 sing-box 的
 `tun-in.address` 中配置 IPv6 前缀。省略 `subnets` 时按原设置访问 Tailnet 节点。
 
@@ -164,9 +164,13 @@ Shadowrocket 共存会把 Tailnet 流量旁路到物理网络，不支持同机�
 `subnets` 适用于 sing-box；Mihomo 子网及 Exit Node 等选项仍需按客户端语义编辑示例脚本。
 
 sing-box 的固定目标 v1.14.4 在 route 与 DNS rule 都使用 `preferred_by` 匹配
-endpoint 提供的 MagicDNS 域名和 allowed IP。MagicDNS server 明确关闭
-`accept_default_resolvers`，因此普通查询不会把 Tailscale resolver 当作全局
-fallback。原生示例把 MagicDNS 规则放在 FakeIP 规则之前；共存预设将 `ts.net`、
+endpoint 提供的 MagicDNS 域名和 allowed IP。原生示例的 `ts-dns` 开启
+`accept_search_domain`，使 Tailnet 中存在的无点短名也能匹配；DNS 规则位于
+`custom-hosts` 和 `preferred_by:["dns-local"]` 之后、单标签 `dns-local` 规则之前，
+未找到单标签规则时放在 FakeIP 之前。路由中的节点名规则位于来源访问控制和 sniff
+之后、`dns-local` 的 resolve 之前，避免 mixed inbound 的短名先被本地解析接管。
+MagicDNS server 关闭 `accept_default_resolvers`，普通查询不会把 Tailscale resolver
+当作全局 fallback。共存预设将 `ts.net`、
 `tailscale.com` 的 DNS 规则放在 FakeIP 规则之前，并把后者及 Tailnet 地址段的
 `direct` 路由放在安全锚点之前。
 

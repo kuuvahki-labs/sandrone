@@ -101,6 +101,7 @@ curl -sS -X POST \
 | [`domain-suffix-doh.js`](../../examples/scripts/domain-suffix-doh.js) | 为三端指定域名后缀的 DoH；另见[使用说明](domain-suffix-doh.md)。 |
 | [`chain-proxy.js`](../../examples/scripts/chain-proxy.js) | 为 Mihomo 或 sing-box 配置链式代理和对应选择组。默认启用，文件 URL 加 `?arg.chain_proxy=0` 跳过，`?arg.chain_proxy=1` 启用。 |
 | [`tailscale-native.js`](../../examples/scripts/tailscale-native.js) | 在文件或分享 URL 加 `?arg.tailscale=1`，按请求启用 Mihomo 或 sing-box 原生 Tailscale。[子网与认证配置](../reference/community-config-presets.md#tailscale-模式与安全边界) |
+| [`home-network.js`](../../examples/scripts/home-network.js) | 为 Mihomo、sing-box 与 Shadowrocket 配置家庭 DNS 与局域网直连，放在原生 Tailscale 处理器之后：sing-box 按 Wi-Fi SSID 或网卡网段动态切换；Shadowrocket 按 `[Host]` 的 `ssid:` 切家庭 DNS（启用原生 `TAILSCALE` 规则时须填 `wifi_ssids`）；Mihomo 为静态家庭模式，检测到原生 Tailscale 代理时默认跳过，显式请求 `?arg.home_network=1` 时报错。`home_network` 默认启用，`?arg.home_network=0` 跳过；必填 `home_cidrs`、`adg_server`，可选 `wifi_ssids`，详情见脚本头部。 |
 
 参数、模板变量和默认值由脚本头部维护。在仓库根目录用 `jq` 登记脚本，例如：
 
