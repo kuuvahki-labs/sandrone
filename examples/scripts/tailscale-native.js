@@ -1,17 +1,17 @@
 /*
- * Sandrone Mihomo / sing-box Tailscale 原生接管示例
+ * tailscale-native.js
  *
- * 这是一个可登记的 file-stage script，不属于客户端预设目录。复制或登记后，
- * 将它加入对应文件的 processor chain，并按需填写：
+ * 多客户端（Mihomo / sing-box）Tailscale 原生接管 file-stage 脚本。
+ * 加入对应文件的 processor chain 后按需填写：
  *   tailscale       字符串 "1" 启用；按请求启用可在文件 URL 加 ?arg.tailscale=1
- *   auth_key       可选，留空时由目标客户端提供交互式登录
- *   subnets        sing-box 远端子网，可填 "192.0.2.0/24" 或 CIDR 数组
+ *   auth_key        可选，留空时由目标客户端提供交互式登录
+ *   subnets         sing-box 远端子网，可填 "192.0.2.0/24" 或 CIDR 数组
  *
  * Mihomo 和 sing-box 的 Tailscale 原生结构不同，本脚本通过客户端 adapter
  * 分别生成对应的 proxy/endpoint、MagicDNS 和路由规则。Shadowrocket 的原生
- * TAILSCALE policy 仍由它自己的预设负责。
+ * TAILSCALE policy 由对应预设负责。
  * sing-box 的 ts-dns 接受搜索域，优先于单标签本地域名规则匹配 Tailnet 短名。
- * 使用前移除该文件的 Tailscale 共存 processor；家庭自动分流脚本放在本脚本之后。
+ * 不能与同一文件的 Tailscale 共存 processor 同时启用；家庭自动分流脚本放在本脚本之后。
  */
 
 var SCRIPT_NAME = "tailscale-native.js";
@@ -291,7 +291,10 @@ function applySingBox(content, args, api) {
         }
     });
 
-    var anchorIndex = singBoxFirstAnchorIndex(routeRules);
+    var localTags = new Set(dnsServers
+        .filter(function(server) { return server.type === "local" && typeof server.tag === "string"; })
+        .map(function(server) { return server.tag; }));
+    var anchorIndex = singBoxFirstAnchorIndex(routeRules, localTags);
     if (anchorIndex < 0) throw new Error(SCRIPT_NAME + " sing-box cannot find a safe rule anchor");
     var nativeRule = args.subnets.length ? SING_BOX_NATIVE_PEERS_RULE : SING_BOX_NATIVE_ROUTE_RULE;
     var subnetRule = {ip_cidr: args.subnets, action: "route", outbound: "ts-ep"};
@@ -321,7 +324,7 @@ function applySingBox(content, args, api) {
     });
     var dnsInsertionIndex = retainedDNSRules.findIndex(function(rule) {
         var patterns = Array.isArray(rule.domain_regex) ? rule.domain_regex : [rule.domain_regex];
-        return rule.server === "dns-local" && patterns.indexOf("^[^.]+$") >= 0;
+        return singBoxIsLocalDNSServerTag(rule.server, localTags) && patterns.indexOf("^[^.]+$") >= 0;
     });
     if (dnsInsertionIndex < 0) {
         dnsInsertionIndex = retainedDNSRules.findIndex(function(rule) {
@@ -426,9 +429,13 @@ function singBoxIsCompatibleNativeEndpoint(endpoint, acceptRoutes) {
         && (!Object.hasOwn(endpoint, "auth_key") || typeof endpoint.auth_key === "string");
 }
 
-function singBoxFirstAnchorIndex(rules) {
+function singBoxIsLocalDNSServerTag(tag, localTags) {
+    return typeof tag === "string" && (tag === "dns-local" || localTags.has(tag));
+}
+
+function singBoxFirstAnchorIndex(rules, localTags) {
     var localResolve = rules.findIndex(function(rule) {
-        return rule.action === "resolve" && rule.server === "dns-local";
+        return rule.action === "resolve" && singBoxIsLocalDNSServerTag(rule.server, localTags);
     });
     if (localResolve >= 0) return localResolve;
     var privateRuleSet = rules.findIndex(function(rule) {
@@ -458,16 +465,16 @@ function singBoxSelectManagedTunIndex(inbounds) {
         if (inbound.tag === "tun-in") tagged.push(index);
         if (inbound.type === "tun") tun.push(index);
     });
+    if (tagged.some(function(index) { return inbounds[index].type !== "tun"; })) {
+        throw new Error(SCRIPT_NAME + " sing-box inbound tagged tun-in must have type tun");
+    }
     if (tagged.length > 1 || tun.length > 1) {
         throw new Error(SCRIPT_NAME + " sing-box found ambiguous TUN inbounds");
     }
-    if (tagged.length !== 1 || inbounds[tagged[0]].type !== "tun") {
-        throw new Error(SCRIPT_NAME + " sing-box requires the tun-in TUN inbound");
+    if (tun.length !== 1) {
+        throw new Error(SCRIPT_NAME + " sing-box requires a TUN inbound");
     }
-    if (tun[0] !== tagged[0]) {
-        throw new Error(SCRIPT_NAME + " sing-box found an unmanaged TUN inbound");
-    }
-    return tagged[0];
+    return tun[0];
 }
 
 function singBoxEnsureOneTaggedObject(values, expected) {

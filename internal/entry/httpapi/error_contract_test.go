@@ -19,7 +19,7 @@ import (
 )
 
 func TestMissingResourcesReturnSanitizedNotFoundWithoutHostPaths(t *testing.T) {
-	secretHostDir := filepath.Join(t.TempDir(), "secret-openwrt-host-dir", "data")
+	secretHostDir := filepath.Join(t.TempDir(), "secret-host-store-dir", "data")
 	require.NoError(t, os.MkdirAll(secretHostDir, 0o755))
 
 	rt, err := app.NewRuntime(app.Config{DataDir: secretHostDir}, nil)
@@ -41,14 +41,14 @@ func TestMissingResourcesReturnSanitizedNotFoundWithoutHostPaths(t *testing.T) {
 			require.Equal(t, http.StatusNotFound, w.Code)
 			require.JSONEq(t, `{"error":{"code":"file_input_not_found","message":"requested resource was not found"}}`, w.Body.String())
 			require.NotContains(t, w.Body.String(), secretHostDir)
-			require.NotContains(t, w.Body.String(), "secret-openwrt-host-dir")
+			require.NotContains(t, w.Body.String(), "secret-host-store-dir")
 			require.NotContains(t, w.Body.String(), ".json")
 		})
 	}
 }
 
 func TestUnexpectedStoreErrorsReturnSanitizedInternalError(t *testing.T) {
-	sensitiveErr := errors.New("open /root/openwrt/sandrone/data/shares/sh_secret.json: credential=top-secret-token permission denied")
+	sensitiveErr := errors.New("open /srv/sandrone-host/data/shares/sh_secret.json: credential=top-secret-token permission denied")
 	baseStore := store.NewFSStore(afero.NewMemMapFs())
 	rt := testRuntime(t, app.Config{})
 	rt.Service = service.New(
@@ -69,7 +69,7 @@ func TestUnexpectedStoreErrorsReturnSanitizedInternalError(t *testing.T) {
 			handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, reqPath, nil))
 			require.Equal(t, http.StatusInternalServerError, w.Code)
 			require.JSONEq(t, `{"error":{"code":"internal_error","message":"internal server error"}}`, w.Body.String())
-			require.NotContains(t, w.Body.String(), "/root/openwrt")
+			require.NotContains(t, w.Body.String(), "/srv/sandrone-host")
 			require.NotContains(t, w.Body.String(), "top-secret-token")
 			require.NotContains(t, w.Body.String(), ".json")
 		})

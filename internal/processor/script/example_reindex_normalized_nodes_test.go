@@ -77,7 +77,7 @@ func TestExampleReindexNormalizedNodesConsumesNormalizeTemplateAndSharesSequence
 }
 
 func TestExampleReindexNormalizedNodesUsesSeparatorAndExcludesMatchingNames(t *testing.T) {
-	template := "{airport}{separator}{index}{separator}{flag}{separator}{region}{separator}{features}"
+	template := "{provider}{separator}{index}{separator}{flag}{separator}{region}{separator}{features}"
 	out := applyExampleReindexNormalizedNodes(t, map[string]any{
 		"index_width": 3,
 		"separator":   " · ",
@@ -118,7 +118,7 @@ func TestExampleReindexNormalizedNodesUsesDefaultTemplateWithSpaceInsideValues(t
 func TestExampleReindexNormalizedNodesRejectsInvalidTemplate(t *testing.T) {
 	for _, template := range []string{
 		"{flag}{separator}{region}",
-		"{airport}{separator}{index}",
+		"{provider}{separator}{index}",
 		"{unsupported}{separator}{index}{separator}{flag}",
 	} {
 		t.Run(template, func(t *testing.T) {

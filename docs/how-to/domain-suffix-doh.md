@@ -23,7 +23,8 @@ doh=https://dns.example.org/dns-query
 维护。
 
 sing-box 使用域名形式的 DoH 地址时，需要已有 DNS server 解析 DoH 服务器本身。
-脚本默认使用当前模板的 `dns-cn`。如该 tag 已更名，补充：
+省略 `bootstrap` 时，脚本优先复用 `route.default_domain_resolver`，否则在配置中
+仅有一个可用直连 DNS server 时自动选用；需要显式指定或配置中有多个候选解析器时补充：
 
 ```text
 bootstrap=your-existing-dns-tag

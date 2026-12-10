@@ -543,7 +543,7 @@ func TestServiceExampleScriptTailscaleNativeSingBoxSubnets(t *testing.T) {
 	}
 
 	t.Run("dual stack", func(t *testing.T) {
-		targets := []string{"192.168.8.0/24", "192.168.1.8/32", "fd12::1/128"}
+		targets := []string{"192.168.10.0/24", "192.168.20.1/32", "fd12::1/128"}
 		included := []string{"198.51.100.0/24", "2001:db8:1::/64"}
 		first, err := render(t, targets, false, included...)
 		require.NoError(t, err)
@@ -589,11 +589,11 @@ func TestServiceExampleScriptTailscaleNativeSingBoxSubnets(t *testing.T) {
 			addr := netip.MustParseAddr(address)
 			return slices.ContainsFunc(prefixes, func(prefix netip.Prefix) bool { return prefix.Contains(addr) })
 		}
-		for _, address := range []string{"192.168.8.0", "192.168.8.255", "192.168.1.8", "fd12::1"} {
+		for _, address := range []string{"192.168.10.0", "192.168.10.255", "192.168.20.1", "fd12::1"} {
 			require.True(t, contains(tun.Included, address), "include %s", address)
 			require.False(t, contains(tun.Excluded, address), "unexclude %s", address)
 		}
-		for _, address := range []string{"192.168.7.255", "192.168.9.0", "192.168.1.7", "192.168.1.9", "fd12::", "fd12::2"} {
+		for _, address := range []string{"192.168.9.255", "192.168.11.0", "192.168.20.0", "192.168.20.2", "fd12::", "fd12::2"} {
 			require.True(t, contains(tun.Excluded, address), "preserve exclusion for %s", address)
 		}
 		require.True(t, contains(tun.Included, "198.51.100.1"))
@@ -602,18 +602,18 @@ func TestServiceExampleScriptTailscaleNativeSingBoxSubnets(t *testing.T) {
 	})
 
 	t.Run("single CIDR", func(t *testing.T) {
-		scalar, err := render(t, "192.168.8.0/24", false)
+		scalar, err := render(t, "192.168.10.0/24", false)
 		require.NoError(t, err)
-		array, err := render(t, []string{"192.168.8.0/24"}, false)
+		array, err := render(t, []string{"192.168.10.0/24"}, false)
 		require.NoError(t, err)
 		require.JSONEq(t, string(array.Content), string(scalar.Content))
 		doc := decodeSingBoxCommunityPresetResult(t, scalar.Content)
 		tun := requireStringMapWithField(t, requireAnySlice(t, doc["inbounds"]), "tag", "tun-in")
-		require.ElementsMatch(t, []any{"0.0.0.0/0", "192.168.8.0/24"}, tun["route_address"])
+		require.ElementsMatch(t, []any{"0.0.0.0/0", "192.168.10.0/24"}, tun["route_address"])
 	})
 
 	t.Run("invalid CIDR or type", func(t *testing.T) {
-		for _, subnets := range []any{"192.168.8.0/33", []string{"192.168.8.0/24", "fd12::/129"}, 8} {
+		for _, subnets := range []any{"192.168.10.0/33", []string{"192.168.10.0/24", "fd12::/129"}, 8} {
 			result, err := render(t, subnets, false)
 			require.True(t, domain.IsCode(err, domain.CodeScriptRuntime), "subnets=%v: %v", subnets, err)
 			require.Nil(t, result)
@@ -627,7 +627,7 @@ func TestServiceExampleScriptTailscaleNativeSwitch(t *testing.T) {
 	base := domain.FileSpec{
 		Name:   "tailscale-switch.json",
 		Kind:   domain.FileKindSingBox,
-		Source: domain.FileSource{Type: "inline", Content: `{"inbounds":[{"type":"tun","tag":"tun-in","auto_route":true}]}`},
+		Source: domain.FileSource{Type: "inline", Content: `{"dns":{"servers":[{"type":"local","tag":"system-local"}],"rules":[{"domain_regex":["^[^.]+$"],"action":"route","server":"system-local"}]},"inbounds":[{"type":"tun","tag":"custom-tun","auto_route":true}],"route":{"rules":[{"domain_regex":["^[^.]+$"],"action":"resolve","server":"system-local"}]}}`},
 		Config: &domain.FileConfig{Settings: completeTypedSettings(t, map[string]any{
 			"rules": []map[string]any{{"ip_is_private": true, "outbound": "direct"}},
 		})},
@@ -643,7 +643,7 @@ func TestServiceExampleScriptTailscaleNativeSwitch(t *testing.T) {
 		require.NoError(t, svc.PutFile(t.Context(), spec))
 		share, err := svc.CreateShare(t.Context(), domain.ShareCreateRequest{
 			TargetKind: "file", TargetName: spec.Name,
-			Args: domain.Parameters[string]{{Key: "tailscale", Value: "1", Enabled: true}, {Key: "subnets", Value: "192.168.8.0/24", Enabled: true}},
+			Args: domain.Parameters[string]{{Key: "tailscale", Value: "1", Enabled: true}, {Key: "subnets", Value: "192.168.10.0/24", Enabled: true}},
 		})
 		require.NoError(t, err)
 		bare, err := svc.RenderShare(t.Context(), domain.ShareRenderRequest{ID: share.ID})
@@ -653,10 +653,10 @@ func TestServiceExampleScriptTailscaleNativeSwitch(t *testing.T) {
 		require.Equal(t, true, endpoint["accept_routes"])
 		route := requireStringMap(t, doc["route"])
 		require.Contains(t, requireAnySlice(t, route["rules"]), map[string]any{
-			"action": "route", "outbound": "ts-ep", "ip_cidr": []any{"192.168.8.0/24"},
+			"action": "route", "outbound": "ts-ep", "ip_cidr": []any{"192.168.10.0/24"},
 		})
 
-		_, err = svc.UpdateShareArgs(t.Context(), share.ID, domain.Parameters[string]{{Key: "tailscale", Value: "1", Enabled: false}, {Key: "subnets", Value: "192.168.8.0/24", Enabled: true}})
+		_, err = svc.UpdateShareArgs(t.Context(), share.ID, domain.Parameters[string]{{Key: "tailscale", Value: "1", Enabled: false}, {Key: "subnets", Value: "192.168.10.0/24", Enabled: true}})
 		require.NoError(t, err)
 		disabled, err := svc.RenderShare(t.Context(), domain.ShareRenderRequest{ID: share.ID})
 		require.NoError(t, err)
@@ -676,7 +676,7 @@ func TestServiceExampleScriptTailscaleNativeSwitch(t *testing.T) {
 		{name: "request disables", saved: "1", request: "0"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			args := map[string]any{"subnets": "192.168.8.0/24"}
+			args := map[string]any{"subnets": "192.168.10.0/24"}
 			if tc.saved != nil {
 				args["tailscale"] = tc.saved
 			}
@@ -1378,7 +1378,7 @@ func exampleScriptRaw(t *testing.T, name string) string {
 func TestServiceExampleScriptHomeNetworkWithNativeTailscale(t *testing.T) {
 	for _, wifi := range []bool{false, true} {
 		t.Run(map[bool]string{false: "interface only", true: "Wi-Fi and interfaces"}[wifi], func(t *testing.T) {
-			args := map[string]any{"home_network": "1", "home_cidrs": "192.0.2.0/24", "adg_server": "192.0.2.1"}
+			args := map[string]any{"home_network": "1", "home_cidrs": "192.0.2.0/24", "dns_server": "192.0.2.1"}
 			if wifi {
 				args["wifi_ssids"] = "Example-WiFi"
 			}
@@ -1402,9 +1402,9 @@ func TestServiceExampleScriptHomeNetworkWithNativeTailscale(t *testing.T) {
 			require.Equal(t, "custom-hosts", requireStringMap(t, dnsRules[0])["server"])
 			require.Equal(t, []any{"dns-local"}, requireStringMap(t, dnsRules[1])["preferred_by"])
 			require.Equal(t, "ts-dns", requireStringMap(t, dnsRules[2])["server"], "native short names must precede all local catch-alls")
-			require.Equal(t, "dns-home-adg", requireStringMap(t, dnsRules[3])["server"])
+			require.Equal(t, "dns-home", requireStringMap(t, dnsRules[3])["server"])
 			require.Equal(t, "dns-local", requireStringMap(t, dnsRules[4])["server"])
-			require.Equal(t, "dns-home-adg", requireStringMap(t, dnsRules[5])["server"])
+			require.Equal(t, "dns-home", requireStringMap(t, dnsRules[5])["server"])
 			require.Equal(t, "dns-fakeip", requireStringMap(t, dnsRules[6])["server"])
 			homeDNS := requireStringMap(t, dnsRules[5])
 			conditions := requireAnySlice(t, homeDNS["rules"])
@@ -1429,9 +1429,9 @@ func TestServiceExampleScriptHomeNetworkWithNativeTailscale(t *testing.T) {
 			require.Equal(t, "hijack-dns", requireStringMap(t, rules[7])["action"])
 			homeResolve := requireStringMap(t, rules[8])
 			require.Equal(t, "resolve", homeResolve["action"])
-			require.Equal(t, "dns-home-adg", homeResolve["server"])
+			require.Equal(t, "dns-home", homeResolve["server"])
 			require.Equal(t, "ipv4_only", homeResolve["strategy"])
-			require.Equal(t, "reject", requireStringMap(t, rules[9])["action"], "ADG null answers must be rejected before any forwarding")
+			require.Equal(t, "reject", requireStringMap(t, rules[9])["action"], "DNS null answers must be rejected before any forwarding")
 			require.Equal(t, "global", requireStringMap(t, rules[10])["clash_mode"])
 		})
 	}
@@ -1439,70 +1439,75 @@ func TestServiceExampleScriptHomeNetworkWithNativeTailscale(t *testing.T) {
 
 func TestServiceExampleScriptHomeNetworkRouterCoexistenceAndArguments(t *testing.T) {
 	for _, tc := range []struct {
-		name      string
-		cidrs     any
-		wantCIDRs []string
-		ssids     any
-		wantSSIDs []string
-		server    string
-		alias     bool
+		name         string
+		cidrs        any
+		wantCIDRs    []string
+		ssids        any
+		wantSSIDs    []string
+		server       string
+		ruleSets     any
+		wantRuleSets []any
 	}{
 		{
-			name:      "CIDR string without Wi-Fi",
-			cidrs:     "192.0.2.0/24",
-			wantCIDRs: []string{"192.0.2.0/24"},
-			server:    "192.0.2.1",
+			name:         "CIDR string without Wi-Fi",
+			cidrs:        "192.0.2.0/24",
+			wantCIDRs:    []string{"192.0.2.0/24"},
+			server:       "192.0.2.1",
+			wantRuleSets: []any{"private", "cn"},
 		},
 		{
-			name:      "comma separated CIDRs normalized and SSID with space",
-			cidrs:     "192.0.2.5/24, 2001:DB8::1/64, 192.0.2.0/24",
-			wantCIDRs: []string{"192.0.2.0/24", "2001:db8::/64"},
-			ssids:     "Example WiFi",
-			wantSSIDs: []string{"Example WiFi"},
-			server:    "192.0.2.1",
+			name:         "comma separated CIDRs normalized and SSID with space",
+			cidrs:        "192.0.2.5/24, 2001:DB8::1/64, 192.0.2.0/24",
+			wantCIDRs:    []string{"192.0.2.0/24", "2001:db8::/64"},
+			ssids:        "Example WiFi",
+			wantSSIDs:    []string{"Example WiFi"},
+			server:       "192.0.2.1",
+			wantRuleSets: []any{"private", "cn"},
 		},
 		{
-			name:      "arrays and IPv6 DNS",
-			cidrs:     []string{"192.0.2.0/24", "2001:db8::/64"},
-			wantCIDRs: []string{"192.0.2.0/24", "2001:db8::/64"},
-			ssids:     []string{"Example-WiFi"},
-			wantSSIDs: []string{"Example-WiFi"},
-			server:    "2001:db8::1",
+			name:         "arrays and IPv6 DNS",
+			cidrs:        []string{"192.0.2.0/24", "2001:db8::/64"},
+			wantCIDRs:    []string{"192.0.2.0/24", "2001:db8::/64"},
+			ssids:        []string{"Example-WiFi"},
+			wantSSIDs:    []string{"Example-WiFi"},
+			server:       "2001:db8::1",
+			wantRuleSets: []any{"private", "cn"},
 		},
 		{
-			name:      "JSON arrays and DNS alias",
-			cidrs:     `["192.0.2.0/24"]`,
-			wantCIDRs: []string{"192.0.2.0/24"},
-			ssids:     `["Example-WiFi"]`,
-			wantSSIDs: []string{"Example-WiFi"},
-			server:    "192.0.2.1",
-			alias:     true,
+			name:         "JSON arrays and custom rule_sets",
+			cidrs:        `["192.0.2.0/24"]`,
+			wantCIDRs:    []string{"192.0.2.0/24"},
+			ssids:        `["Example-WiFi"]`,
+			wantSSIDs:    []string{"Example-WiFi"},
+			server:       "192.0.2.1",
+			ruleSets:     `["private"]`,
+			wantRuleSets: []any{"private"},
 		},
 		{
-			name:      "empty Wi-Fi string",
-			cidrs:     "192.0.2.0/24",
-			wantCIDRs: []string{"192.0.2.0/24"},
-			ssids:     "",
-			server:    "192.0.2.1",
+			name:         "empty Wi-Fi string",
+			cidrs:        "192.0.2.0/24",
+			wantCIDRs:    []string{"192.0.2.0/24"},
+			ssids:        "",
+			server:       "192.0.2.1",
+			wantRuleSets: []any{"private", "cn"},
 		},
 		{
-			name:      "empty Wi-Fi array",
-			cidrs:     "192.0.2.0/24",
-			wantCIDRs: []string{"192.0.2.0/24"},
-			ssids:     []string{},
-			server:    "192.0.2.1",
+			name:         "empty Wi-Fi array",
+			cidrs:        "192.0.2.0/24",
+			wantCIDRs:    []string{"192.0.2.0/24"},
+			ssids:        []string{},
+			server:       "192.0.2.1",
+			wantRuleSets: []any{"private", "cn"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			args := map[string]any{"home_network": "1", "home_cidrs": tc.cidrs}
+			args := map[string]any{"home_network": "1", "home_cidrs": tc.cidrs, "dns_server": tc.server}
 			if tc.ssids != nil {
 				args["wifi_ssids"] = tc.ssids
 			}
-			serverArg := "adg_server"
-			if tc.alias {
-				serverArg = "dns_server"
+			if tc.ruleSets != nil {
+				args["rule_sets"] = tc.ruleSets
 			}
-			args[serverArg] = tc.server
 			spec := homeNetworkExampleSpec(t, args)
 			svc := service.New()
 			first, err := svc.GetFile(t.Context(), domain.FileRequest{Spec: &spec})
@@ -1514,22 +1519,25 @@ func TestServiceExampleScriptHomeNetworkRouterCoexistenceAndArguments(t *testing
 			doc := decodeSingBoxCommunityPresetResult(t, first.Content)
 			require.Empty(t, doc["endpoints"])
 			dns := requireStringMap(t, doc["dns"])
-			server := requireStringMapWithField(t, requireAnySlice(t, dns["servers"]), "tag", "dns-home-adg")
+			server := requireStringMapWithField(t, requireAnySlice(t, dns["servers"]), "tag", "dns-home")
 			require.Equal(t, "udp", server["type"])
 			require.Equal(t, tc.server, server["server"])
 			dnsRules := requireAnySlice(t, dns["rules"])
-			require.Equal(t, "dns-home-adg", requireStringMap(t, dnsRules[2])["server"])
+			require.Equal(t, "dns-home", requireStringMap(t, dnsRules[2])["server"])
 			assertHomeNetworkCondition(t, requireAnySlice(t, requireStringMap(t, dnsRules[2])["rules"])[0], tc.wantSSIDs, tc.wantCIDRs)
 			tsDNS := requireStringMap(t, dnsRules[4])
-			require.Equal(t, "dns-home-adg", tsDNS["server"])
+			require.Equal(t, "dns-home", tsDNS["server"])
 			require.Equal(t, []any{"ts.net"}, requireStringMap(t, requireAnySlice(t, tsDNS["rules"])[1])["domain_suffix"])
+			homeRuleSetDNS := requireStringMap(t, dnsRules[5])
+			require.Equal(t, tc.wantRuleSets, requireStringMap(t, requireAnySlice(t, homeRuleSetDNS["rules"])[1])["rule_set"])
 			require.Equal(t, "dns-fakeip", requireStringMap(t, dnsRules[6])["server"])
 			rules := requireAnySlice(t, requireStringMap(t, doc["route"])["rules"])
 			require.Equal(t, "hijack-dns", requireStringMap(t, rules[5])["action"])
-			require.Equal(t, "dns-home-adg", requireStringMap(t, rules[6])["server"])
+			require.Equal(t, "dns-home", requireStringMap(t, rules[6])["server"])
 			require.Equal(t, "resolve", requireStringMap(t, rules[6])["action"])
 			require.Equal(t, []any{"ts.net"}, requireStringMap(t, requireAnySlice(t, requireStringMap(t, rules[6])["rules"])[1])["domain_suffix"])
-			require.Equal(t, "dns-home-adg", requireStringMap(t, rules[7])["server"])
+			require.Equal(t, "dns-home", requireStringMap(t, rules[7])["server"])
+			require.Equal(t, tc.wantRuleSets, requireStringMap(t, requireAnySlice(t, requireStringMap(t, rules[7])["rules"])[1])["rule_set"])
 			require.Equal(t, "reject", requireStringMap(t, rules[8])["action"])
 			require.Equal(t, []any{"0.0.0.0/8", "::/128"}, requireStringMap(t, rules[8])["ip_cidr"])
 			require.Equal(t, "direct", requireStringMap(t, rules[9])["outbound"])
@@ -1541,12 +1549,12 @@ func TestServiceExampleScriptHomeNetworkRouterCoexistenceAndArguments(t *testing
 
 	t.Run("replaces rules idempotently when SSIDs and CIDRs change", func(t *testing.T) {
 		script := exampleScriptRaw(t, "home-network.js")
-		firstArgs := map[string]any{"home_network": "1", "home_cidrs": "192.0.2.0/24", "adg_server": "192.0.2.1"}
+		firstArgs := map[string]any{"home_network": "1", "home_cidrs": "192.0.2.0/24", "dns_server": "192.0.2.1"}
 		secondArgs := map[string]any{
 			"home_network": "1",
 			"home_cidrs":   []string{"192.0.2.0/24", "2001:db8::/64"},
 			"wifi_ssids":   []string{"Example WiFi"},
-			"adg_server":   "192.0.2.1",
+			"dns_server":   "192.0.2.1",
 		}
 		spec := homeNetworkExampleSpec(t, firstArgs)
 		secondProc := domain.ProcessorSpec{
@@ -1571,7 +1579,7 @@ func TestServiceExampleScriptHomeNetworkSingBoxMinimalRuleSets(t *testing.T) {
 		"home_network": "1",
 		"home_cidrs":   []string{"192.0.2.0/24", "2001:db8::/64"},
 		"wifi_ssids":   "Example WiFi",
-		"adg_server":   "192.0.2.1",
+		"dns_server":   "192.0.2.1",
 	}
 
 	for _, tc := range []struct {
@@ -1590,16 +1598,16 @@ func TestServiceExampleScriptHomeNetworkSingBoxMinimalRuleSets(t *testing.T) {
 			source := map[string]any{
 				"dns": map[string]any{
 					"servers": []any{
-						map[string]any{"type": "local", "tag": "dns-local"},
+						map[string]any{"type": "local", "tag": "system-local"},
 						map[string]any{"type": "fakeip", "tag": "dns-fakeip", "inet4_range": "198.18.0.0/15"},
 					},
 					"rules": []any{
-						map[string]any{"domain_regex": []string{"^[^.]+$"}, "action": "route", "server": "dns-local"},
+						map[string]any{"domain_regex": []string{"^[^.]+$"}, "action": "route", "server": "system-local"},
 						map[string]any{"query_type": []string{"A", "AAAA"}, "action": "route", "server": "dns-fakeip"},
 					},
 				},
 				"inbounds": []any{
-					map[string]any{"type": "tun", "tag": "tun-in", "address": []string{"172.19.0.1/30"}},
+					map[string]any{"type": "tun", "tag": "custom-tun", "address": []string{"172.19.0.1/30"}},
 				},
 				"route": map[string]any{
 					"rules": []any{
@@ -1634,12 +1642,15 @@ func TestServiceExampleScriptHomeNetworkSingBoxMinimalRuleSets(t *testing.T) {
 			require.JSONEq(t, string(first.Content), string(repeated.Content))
 
 			doc := decodeSingBoxCommunityPresetResult(t, first.Content)
+			tun := requireStringMapWithField(t, requireAnySlice(t, doc["inbounds"]), "tag", "custom-tun")
+			require.ElementsMatch(t, []any{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}, tun["route_exclude_address"])
 			dnsRules := requireAnySlice(t, requireStringMap(t, doc["dns"])["rules"])
+			require.Equal(t, "dns-home", requireStringMap(t, dnsRules[0])["server"])
 			routeRules := requireAnySlice(t, requireStringMap(t, doc["route"])["rules"])
 			findRuleSetRule := func(rules []any) map[string]any {
 				for _, item := range rules {
 					rule := requireStringMap(t, item)
-					if rule["server"] != "dns-home-adg" {
+					if rule["server"] != "dns-home" {
 						continue
 					}
 					nested, ok := rule["rules"].([]any)
@@ -1720,7 +1731,7 @@ tun:
 			"home_network": "1",
 			"home_cidrs":   "192.0.2.0/24, 2001:db8::/64",
 			"wifi_ssids":   "Example WiFi",
-			"adg_server":   "192.0.2.1",
+			"dns_server":   "192.0.2.1",
 		})
 		spec := baseSpec(t, baseYAML, []string{
 			"DOMAIN,user.example,DIRECT",
@@ -1748,9 +1759,9 @@ tun:
 			"+.ts.net",
 		}, dns["fake-ip-filter"])
 		policy := requireStringMap(t, dns["nameserver-policy"])
-		wantADG := []any{"192.0.2.1#DIRECT"}
+		wantHomeDNS := []any{"192.0.2.1#DIRECT"}
 		for _, key := range []string{"+.lan", "+.local", "+.home.arpa", "+.internal", "+.ts.net", "rule-set:private", "geosite:private", "rule-set:cn"} {
-			require.Equal(t, wantADG, policy[key], "nameserver-policy[%s]", key)
+			require.Equal(t, wantHomeDNS, policy[key], "nameserver-policy[%s]", key)
 		}
 		require.Equal(t, []any{"system"}, policy["existing.example"])
 		require.NotContains(t, policy, "rule-set:private-ip")
@@ -1788,7 +1799,7 @@ tun:
 		proc := homeProc(t, map[string]any{
 			"home_network": "1",
 			"home_cidrs":   "192.0.2.0/24",
-			"adg_server":   "2001:db8::1",
+			"dns_server":   "2001:db8::1",
 		})
 		spec := baseSpec(t, yamlWithIPCIDRPrivate, []string{"MATCH,Proxy"}, ipcidrRuleSets, proc)
 		result, err := service.New().GetFile(t.Context(), domain.FileRequest{Spec: &spec})
@@ -1807,17 +1818,17 @@ tun:
 		tsProc.Params = withoutParam(tsProc.Params, "args")
 		procDefaultOff := homeProc(t, map[string]any{
 			"home_cidrs": "192.0.2.0/24",
-			"adg_server": "192.0.2.1",
+			"dns_server": "192.0.2.1",
 		})
 		procSavedOff := homeProc(t, map[string]any{
 			"home_network": "0",
 			"home_cidrs":   "192.0.2.0/24",
-			"adg_server":   "192.0.2.1",
+			"dns_server":   "192.0.2.1",
 		})
 		procSavedOn := homeProc(t, map[string]any{
 			"home_network": "1",
 			"home_cidrs":   "192.0.2.0/24",
-			"adg_server":   "192.0.2.1",
+			"dns_server":   "192.0.2.1",
 		})
 		rules := []string{"RULE-SET,private,DIRECT", "MATCH,Proxy"}
 		specDefaultOff := baseSpec(t, baseYAML, rules, baseRuleSets, tsProc, procDefaultOff)
@@ -1897,7 +1908,7 @@ tun:
 	})
 
 	t.Run("rejects disabled dns, rule fake-ip-filter-mode, and missing anchor", func(t *testing.T) {
-		proc := homeProc(t, map[string]any{"home_network": "1", "home_cidrs": "192.0.2.0/24", "adg_server": "192.0.2.1"})
+		proc := homeProc(t, map[string]any{"home_network": "1", "home_cidrs": "192.0.2.0/24", "dns_server": "192.0.2.1"})
 		for _, tc := range []struct {
 			name   string
 			source string
@@ -1958,7 +1969,7 @@ func TestServiceExampleScriptHomeNetworkShadowrocket(t *testing.T) {
 			"home_network": "1",
 			"home_cidrs":   []string{"192.0.2.0/24", "2001:db8::/64"},
 			"wifi_ssids":   []string{"Example WiFi", "Example-5G"},
-			"adg_server":   "192.0.2.1",
+			"dns_server":   "192.0.2.1",
 		})
 		spec := baseSpec(t, baseINI, proc)
 
@@ -2001,7 +2012,7 @@ func TestServiceExampleScriptHomeNetworkShadowrocket(t *testing.T) {
 		proc := homeProc(t, map[string]any{
 			"home_network": "1",
 			"home_cidrs":   "192.0.2.0/24",
-			"adg_server":   "192.0.2.1",
+			"dns_server":   "192.0.2.1",
 		})
 		spec := baseSpec(t, baseINI, proc)
 
@@ -2029,7 +2040,7 @@ func TestServiceExampleScriptHomeNetworkShadowrocket(t *testing.T) {
 			"home_network": "1",
 			"home_cidrs":   "192.0.2.0/24",
 			"wifi_ssids":   "Example WiFi",
-			"adg_server":   "192.0.2.1",
+			"dns_server":   "192.0.2.1",
 		})
 		spec := baseSpec(t, baseINI, tsProc, proc)
 
@@ -2072,7 +2083,7 @@ func TestServiceExampleScriptHomeNetworkShadowrocket(t *testing.T) {
 		proc := homeProc(t, map[string]any{
 			"home_network": "1",
 			"home_cidrs":   "192.0.2.0/24",
-			"adg_server":   "192.0.2.1",
+			"dns_server":   "192.0.2.1",
 		})
 		spec := baseSpec(t, baseINI, tsProc, proc)
 		result, err := service.New().GetFile(t.Context(), domain.FileRequest{Spec: &spec})
@@ -2088,7 +2099,7 @@ func TestServiceExampleScriptHomeNetworkShadowrocket(t *testing.T) {
 				"home_network": "1",
 				"home_cidrs":   "192.0.2.0/24",
 				"wifi_ssids":   badSSID,
-				"adg_server":   "192.0.2.1",
+				"dns_server":   "192.0.2.1",
 			})
 			spec := baseSpec(t, baseINI, proc)
 			result, err := service.New().GetFile(t.Context(), domain.FileRequest{Spec: &spec})
@@ -2143,13 +2154,13 @@ func TestServiceExampleScriptHomeNetworkSwitchAndInvalidArguments(t *testing.T) 
 		{name: "request disables", saved: "1", request: "0"},
 	} {
 		t.Run("switch/"+tc.name, func(t *testing.T) {
-			args := map[string]any{"home_cidrs": "192.0.2.0/24", "adg_server": "192.0.2.1"}
+			args := map[string]any{"home_cidrs": "192.0.2.0/24", "dns_server": "192.0.2.1"}
 			if tc.saved != nil {
 				args["home_network"] = tc.saved
 			}
 			if !tc.enabled {
 				args["home_cidrs"] = "invalid CIDR"
-				args["adg_server"] = 42
+				args["dns_server"] = 42
 				args["wifi_ssids"] = false
 			}
 			spec := homeNetworkExampleSpec(t, args)
@@ -2165,7 +2176,7 @@ func TestServiceExampleScriptHomeNetworkSwitchAndInvalidArguments(t *testing.T) 
 			}
 			doc := decodeSingBoxCommunityPresetResult(t, result.Content)
 			dns := requireStringMap(t, doc["dns"])
-			server := requireStringMapWithField(t, requireAnySlice(t, dns["servers"]), "tag", "dns-home-adg")
+			server := requireStringMapWithField(t, requireAnySlice(t, dns["servers"]), "tag", "dns-home")
 			require.Equal(t, "192.0.2.1", server["server"])
 		})
 	}
@@ -2180,14 +2191,15 @@ func TestServiceExampleScriptHomeNetworkSwitchAndInvalidArguments(t *testing.T) 
 		"invalid JSON array":   {"home_cidrs": `["192.0.2.0/24"`},
 		"invalid Wi-Fi type":   {"wifi_ssids": 1},
 		"invalid Wi-Fi member": {"wifi_ssids": []any{"Example-WiFi", false}},
-		"missing DNS":          {"adg_server": nil},
-		"empty DNS":            {"adg_server": " "},
-		"hostname DNS":         {"adg_server": "dns.example"},
-		"invalid IPv4 DNS":     {"adg_server": "256.0.2.1"},
-		"invalid IPv6 DNS":     {"adg_server": "2001:::1"},
+		"invalid rule_sets":    {"rule_sets": 1},
+		"missing DNS":          {"dns_server": nil},
+		"empty DNS":            {"dns_server": " "},
+		"hostname DNS":         {"dns_server": "dns.example"},
+		"invalid IPv4 DNS":     {"dns_server": "256.0.2.1"},
+		"invalid IPv6 DNS":     {"dns_server": "2001:::1"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			args := map[string]any{"home_network": "1", "home_cidrs": "192.0.2.0/24", "adg_server": "192.0.2.1"}
+			args := map[string]any{"home_network": "1", "home_cidrs": "192.0.2.0/24", "dns_server": "192.0.2.1"}
 			for key, value := range invalid {
 				args[key] = value
 			}
@@ -2199,14 +2211,14 @@ func TestServiceExampleScriptHomeNetworkSwitchAndInvalidArguments(t *testing.T) 
 		})
 	}
 	t.Run("unsupported file kind skipped when disabled", func(t *testing.T) {
-		spec := homeNetworkExampleSpec(t, map[string]any{"home_cidrs": "invalid", "adg_server": 42})
+		spec := homeNetworkExampleSpec(t, map[string]any{"home_cidrs": "invalid", "dns_server": 42})
 		spec.Kind, spec.Config = domain.FileKindStatic, nil
 		result, err := svc.GetFile(t.Context(), domain.FileRequest{Spec: &spec})
 		require.NoError(t, err)
 		require.Equal(t, spec.Source.Content, string(result.Content))
 	})
 	t.Run("unsupported file kind", func(t *testing.T) {
-		spec := homeNetworkExampleSpec(t, map[string]any{"home_network": "1", "home_cidrs": "192.0.2.0/24", "adg_server": "192.0.2.1"})
+		spec := homeNetworkExampleSpec(t, map[string]any{"home_network": "1", "home_cidrs": "192.0.2.0/24", "dns_server": "192.0.2.1"})
 		spec.Kind, spec.Config = domain.FileKindStatic, nil
 		result, err := svc.GetFile(t.Context(), domain.FileRequest{Spec: &spec})
 		require.Nil(t, result)

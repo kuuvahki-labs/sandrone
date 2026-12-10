@@ -5,12 +5,12 @@
  * file-stage 脚本，放在 tailscale-native.js（或 Shadowrocket Tailscale 预设）之后：
  *
  * - sing-box：按 Wi-Fi SSID、默认网卡地址或 Wi-Fi/以太网地址动态判断是否在家。
- *   在家时本地域名及已存在的 private/cn rule-set 经家庭 DNS，家庭网段直连；
- *   其他域名保留原有 FakeIP / 远程 DNS 策略。原生 Tailscale 节点名优先，离家后
- *   子网仍走 ts-ep；没有 ts-ep 时经家庭路由器访问 Tailnet 并从 TUN 排除 Tailnet 段。
+ *   在家时本地域名及已存在的指定直连域名 rule-set（默认 private、cn）经家庭 DNS，
+ *   家庭网段直连；其他域名保留原有 FakeIP / 远程 DNS 策略。原生 Tailscale 节点名优先，
+ *   离家后子网仍走 ts-ep；没有 ts-ep 时经家庭路由器访问 Tailnet 并从 TUN 排除 Tailnet 段。
  * - Mihomo：静态家庭模式（无运行时 SSID / 网卡网段条件），不可与原生
  *   type=tailscale 代理同时启用（检测到时报错）。无原生 Tailscale 时将本地、
- *   ts.net 及可用的 private/cn 解析指向家庭 DNS（#DIRECT），排除家庭及 Tailnet
+ *   ts.net 及可用的指定直连域名规则集解析指向家庭 DNS（#DIRECT），排除家庭及 Tailnet
  *   网段并插入直连/防空路由规则。
  * - Shadowrocket：通过 [Host] 的 ssid:<SSID> = server:<DNS> 按家庭 Wi-Fi 动态切换
  *   家庭 DNS，离家自动回退 [General] dns-server；未填 wifi_ssids 时仅允许在无原生
@@ -20,8 +20,9 @@
  * 参数（input.args）：
  *   home_network                  字符串 "1" 启用，默认关闭；可在分享或 URL 加 ?arg.home_network=1 按请求启用
  *   home_cidrs=192.0.2.0/24       必填，家庭网段（单 CIDR、逗号分隔、数组或 JSON 数组）
+ *   dns_server=192.0.2.1          必填，家庭 DNS 的 IPv4/IPv6
  *   wifi_ssids=Example-WiFi       可选，家庭 SSID（单字符串、数组或 JSON 数组，不按空格切分）
- *   adg_server=192.0.2.1          必填，家庭 DNS 的 IPv4/IPv6；别名 dns_server
+ *   rule_sets=private,cn          可选，经家庭 DNS 解析的域名规则集名（默认 private,cn；传 [] 禁用）
  */
 
 var SCRIPT_NAME = "home-network.js";
@@ -37,7 +38,7 @@ var SHADOWROCKET_REAL_IP = [
     "internal", "*.internal",
     "ts.net", "*.ts.net"
 ];
-var DIRECT_RULE_SET_CANDIDATES = ["private", "cn"];
+var DEFAULT_DIRECT_RULE_SETS = ["private", "cn"];
 
 var ADAPTERS = {
     "mihomo": {apply: applyMihomo},
@@ -71,16 +72,40 @@ function readArgs(args, api) {
         appendUnique(cidrs, normalizeCIDR(cidr));
     });
 
-    var server = args.adg_server === undefined ? args.dns_server : args.adg_server;
+    var server = args.dns_server;
     if (typeof server !== "string" || !ipFamily(server.trim())) {
-        throw new Error(SCRIPT_NAME + " adg_server must be an IPv4 or IPv6 address");
+        throw new Error(SCRIPT_NAME + " dns_server must be an IPv4 or IPv6 address");
     }
 
     return {
         cidrs: cidrs,
         ssids: readStringList(args.wifi_ssids, "wifi_ssids", api, false),
-        server: server.trim()
+        server: server.trim(),
+        ruleSets: readRuleSetCandidates(args.rule_sets, api)
     };
+}
+
+function readRuleSetCandidates(value, api) {
+    if (value === undefined || value === null || value === "") {
+        return DEFAULT_DIRECT_RULE_SETS.slice();
+    }
+    if (typeof value === "string") {
+        var text = value.trim();
+        if (!text) return DEFAULT_DIRECT_RULE_SETS.slice();
+        if (text.charAt(0) === "[") {
+            value = api.json.parse(text);
+        } else {
+            value = text.split(",");
+        }
+    }
+    if (!Array.isArray(value) || value.some(function(item) { return typeof item !== "string" || !item.trim(); })) {
+        throw new Error(SCRIPT_NAME + " rule_sets must be a string or an array of non-empty strings");
+    }
+    var out = [];
+    value.forEach(function(item) {
+        appendUnique(out, item.trim());
+    });
+    return out;
 }
 
 function readStringList(value, name, api, splitComma) {
@@ -122,23 +147,26 @@ function applySingBox(content, args, api) {
     var hasTailscaleDNS = servers.some(function(server) { return server.tag === "ts-dns"; });
     var hasTailscaleEndpoint = endpoints.some(function(endpoint) { return endpoint.tag === "ts-ep"; });
     var fakeTags = {};
+    var localTags = {};
     servers.forEach(function(server) {
         if (server.type === "fakeip" && typeof server.tag === "string") fakeTags[server.tag] = true;
+        if (server.type === "local" && typeof server.tag === "string") localTags[server.tag] = true;
     });
 
-    dns.servers = servers.filter(function(server) { return server.tag !== "dns-home-adg"; });
-    dns.servers.push({type: "udp", tag: "dns-home-adg", server: args.server});
-    dns.rules = dnsRules.filter(function(rule) { return rule.server !== "dns-home-adg"; });
+    dns.servers = servers.filter(function(server) { return server.tag !== "dns-home"; });
+    dns.servers.push({type: "udp", tag: "dns-home", server: args.server});
+    dns.rules = dnsRules.filter(function(rule) { return rule.server !== "dns-home"; });
 
     // Rebuild both ordered blocks, including when SSIDs or home_cidrs change.
     route.rules = routeRules.filter(function(rule) {
         return !isManagedSingBoxRouteRule(rule);
     });
 
-    var directRuleSets = collectSingBoxDirectRuleSets(routeRuleSets, dns.rules, route.rules);
+    var directRuleSets = collectSingBoxDirectRuleSets(args.ruleSets, routeRuleSets, dns.rules, route.rules);
 
     var localIndex = dns.rules.findIndex(function(rule) {
-        return rule.server === "dns-local" && contains(rule.domain_regex, "^[^.]+$");
+        return (localTags[rule.server] === true || rule.server === "dns-local")
+            && contains(rule.domain_regex, "^[^.]+$");
     });
     if (localIndex < 0) localIndex = dns.rules.findIndex(function(rule) { return fakeTags[rule.server] === true; });
     if (localIndex < 0) localIndex = dns.rules.length;
@@ -146,7 +174,7 @@ function applySingBox(content, args, api) {
         type: "logical", mode: "and", rules: [buildSingBoxHomeCondition(args), {
             domain_regex: ["^[^.]+$"],
             domain_suffix: SING_BOX_LOCAL_SUFFIXES.slice()
-        }], action: "route", server: "dns-home-adg"
+        }], action: "route", server: "dns-home"
     });
 
     var fakeIndex = dns.rules.findIndex(function(rule) { return fakeTags[rule.server] === true; });
@@ -154,11 +182,11 @@ function applySingBox(content, args, api) {
     var homeDNSRules = [];
     if (!hasTailscaleDNS) homeDNSRules.push({
         type: "logical", mode: "and", rules: [buildSingBoxHomeCondition(args), {domain_suffix: ["ts.net"]}],
-        action: "route", server: "dns-home-adg"
+        action: "route", server: "dns-home"
     });
     if (directRuleSets.length) homeDNSRules.push({
         type: "logical", mode: "and", rules: [buildSingBoxHomeCondition(args), {rule_set: directRuleSets.slice()}],
-        action: "route", server: "dns-home-adg"
+        action: "route", server: "dns-home"
     });
     if (homeDNSRules.length) {
         dns.rules.splice.apply(dns.rules, [fakeIndex, 0].concat(homeDNSRules));
@@ -179,28 +207,44 @@ function applySingBox(content, args, api) {
     var homeRouteRules = [];
     if (!hasTailscaleEndpoint) homeRouteRules.push({
         type: "logical", mode: "and", rules: [buildSingBoxHomeCondition(args), {domain_suffix: ["ts.net"]}],
-        action: "resolve", server: "dns-home-adg", strategy: "ipv4_only"
+        action: "resolve", server: "dns-home", strategy: "ipv4_only"
     });
     if (directRuleSets.length) homeRouteRules.push({
         type: "logical", mode: "and", rules: [buildSingBoxHomeCondition(args), {rule_set: directRuleSets.slice()}],
-        action: "resolve", server: "dns-home-adg", strategy: "ipv4_only"
+        action: "resolve", server: "dns-home", strategy: "ipv4_only"
     });
     homeRouteRules.push({ip_cidr: BLOCKED_ADDRESSES.slice(), action: "reject"});
     if (!hasTailscaleEndpoint) {
         homeRouteRules.push({ip_cidr: TAILSCALE_ADDRESSES.slice(), action: "route", outbound: "direct"});
-        inbounds.forEach(function(inbound) {
-            if (inbound.tag !== "tun-in" || inbound.type !== "tun") return;
-            var excluded = inbound.route_exclude_address === undefined ? [] : inbound.route_exclude_address;
+        var selectedTun = selectSingBoxOptionalTun(inbounds);
+        if (selectedTun) {
+            var excluded = selectedTun.route_exclude_address === undefined ? [] : selectedTun.route_exclude_address;
             if (!isStringArray(excluded)) {
-                throw new Error(SCRIPT_NAME + " tun-in.route_exclude_address must be an array of strings");
+                throw new Error(SCRIPT_NAME + " sing-box TUN route_exclude_address must be an array of strings");
             }
             var merged = excluded.slice();
             TAILSCALE_ADDRESSES.forEach(function(cidr) { appendUnique(merged, cidr); });
-            inbound.route_exclude_address = merged;
-        });
+            selectedTun.route_exclude_address = merged;
+        }
     }
     route.rules.splice.apply(route.rules, [resolveIndex, 0].concat(homeRouteRules));
     return api.json.stringify(document);
+}
+
+function selectSingBoxOptionalTun(inbounds) {
+    var tun = [];
+    var tagged = [];
+    inbounds.forEach(function(inbound) {
+        if (inbound.type === "tun") tun.push(inbound);
+        if (inbound.tag === "tun-in") tagged.push(inbound);
+    });
+    if (tagged.some(function(inbound) { return inbound.type !== "tun"; })) {
+        throw new Error(SCRIPT_NAME + " sing-box inbound tagged tun-in must have type tun");
+    }
+    if (tun.length > 1 || tagged.length > 1) {
+        throw new Error(SCRIPT_NAME + " sing-box found ambiguous TUN inbounds");
+    }
+    return tun.length === 1 ? tun[0] : null;
 }
 
 function buildSingBoxHomeCondition(args) {
@@ -219,7 +263,7 @@ function buildSingBoxHomeCondition(args) {
 function isManagedSingBoxRouteRule(rule) {
     var condition = rule.rules && rule.rules[0];
     if (rule.type === "logical" && rule.mode === "and" && Array.isArray(rule.rules) && rule.rules.length === 2
-        && (rule.server === "dns-home-adg" || rule.outbound === "direct")
+        && (rule.server === "dns-home" || rule.outbound === "direct")
         && isSingBoxHomeCondition(condition)) {
         return true;
     }
@@ -268,14 +312,14 @@ function isSingBoxHomeCondition(condition) {
     return false;
 }
 
-function collectSingBoxDirectRuleSets(routeRuleSets, dnsRules, routeRules) {
+function collectSingBoxDirectRuleSets(candidates, routeRuleSets, dnsRules, routeRules) {
     var available = {};
     routeRuleSets.forEach(function(item) {
         if (typeof item.tag === "string" && item.tag) available[item.tag] = true;
     });
     collectRuleSetNamesFromRules(dnsRules, available);
     collectRuleSetNamesFromRules(routeRules, available);
-    return DIRECT_RULE_SET_CANDIDATES.filter(function(tag) {
+    return candidates.filter(function(tag) {
         return available[tag] === true;
     });
 }
@@ -343,7 +387,7 @@ function applyMihomo(content, args, api) {
         dns["fake-ip-filter"] = updatedFilter;
     }
 
-    var adgTarget = (args.server.indexOf(":") >= 0 ? "[" + args.server + "]" : args.server) + "#DIRECT";
+    var dnsTarget = (args.server.indexOf(":") >= 0 ? "[" + args.server + "]" : args.server) + "#DIRECT";
     dns["direct-nameserver-follow-policy"] = true;
 
     var policy = dns["nameserver-policy"] === undefined ? {} : dns["nameserver-policy"];
@@ -351,17 +395,17 @@ function applyMihomo(content, args, api) {
         throw new Error(SCRIPT_NAME + " Mihomo dns.nameserver-policy must be an object");
     }
     MIHOMO_LOCAL_SUFFIXES.forEach(function(key) {
-        policy[key] = [adgTarget];
+        policy[key] = [dnsTarget];
     });
-    DIRECT_RULE_SET_CANDIDATES.forEach(function(name) {
+    args.ruleSets.forEach(function(name) {
         if (isObject(ruleProviders) && isObject(ruleProviders[name]) && ruleProviders[name].behavior !== "ipcidr") {
-            policy["rule-set:" + name] = [adgTarget];
+            policy["rule-set:" + name] = [dnsTarget];
         }
         if (Object.prototype.hasOwnProperty.call(policy, "geosite:" + name)) {
-            policy["geosite:" + name] = [adgTarget];
+            policy["geosite:" + name] = [dnsTarget];
         }
         if (Object.prototype.hasOwnProperty.call(policy, "rule-set:" + name)) {
-            policy["rule-set:" + name] = [adgTarget];
+            policy["rule-set:" + name] = [dnsTarget];
         }
     });
     dns["nameserver-policy"] = policy;

@@ -112,7 +112,7 @@ func TestExampleNormalizeNodesMetadataDefaultsToDisabled(t *testing.T) {
 	require.Equal(t, map[string]string{"keep": "yes"}, out.Nodes[0].Meta)
 }
 
-func TestExampleNormalizeNodesPreservesAirportBeforeRegionFlag(t *testing.T) {
+func TestExampleNormalizeNodesPreservesProviderBeforeRegionFlag(t *testing.T) {
 	nodes := []domain.NodeIR{
 		{Name: "ProviderA 🇭🇰 香港 02", Type: domain.NodeTypeShadowsocks, Server: "hk.example.com", Port: 8388, Cipher: "aes-128-gcm", Password: "hk"},
 		{Name: "ProviderB 🇯🇵 日本 05", Type: domain.NodeTypeShadowsocks, Server: "jp.example.com", Port: 8388, Cipher: "aes-128-gcm", Password: "jp"},
@@ -124,16 +124,16 @@ func TestExampleNormalizeNodesPreservesAirportBeforeRegionFlag(t *testing.T) {
 		"Global ProviderA 🇭🇰 香港 01",
 		"Global ProviderB 🇯🇵 日本 01",
 	}, []string{first.Nodes[0].Name, first.Nodes[1].Name})
-	require.Equal(t, "ProviderA", first.Nodes[0].Meta["normalize.airport"])
-	require.Equal(t, "ProviderB", first.Nodes[1].Meta["normalize.airport"])
+	require.Equal(t, "ProviderA", first.Nodes[0].Meta["normalize.provider"])
+	require.Equal(t, "ProviderB", first.Nodes[1].Meta["normalize.provider"])
 
 	second := applyExampleNormalizer(t, args, first.Nodes)
 	require.Equal(t, first.Nodes, second.Nodes)
 }
 
-func TestExampleNormalizeNodesAirportRequiresRegionFlag(t *testing.T) {
+func TestExampleNormalizeNodesProviderRequiresRegionFlag(t *testing.T) {
 	out := applyExampleNormalizer(t, map[string]any{
-		"sort": false, "template": "{airport}{separator}{region}{separator}{index}",
+		"sort": false, "template": "{provider}{separator}{region}{separator}{index}",
 	}, []domain.NodeIR{
 		{Name: "Hysteria2-SG-07", Type: domain.NodeTypeHysteria2, Server: "sg.example.com", Port: 443},
 	})

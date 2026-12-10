@@ -156,7 +156,7 @@ Shadowrocket 共存会把 Tailnet 流量旁路到物理网络，不支持同机�
 `{"subnets":"192.0.2.0/24"}`，然后用 `?arg.tailscale=1` 获取配置。也可在单次请求中使用
 `?arg.tailscale=1&arg.subnets=192.0.2.0%2F24`。多个 IPv4 或 IPv6 网段可在处理器参数中填 CIDR 数组。远端子网路由器
 须发布相应网段，Tailnet 已批准路由并允许访问。访问 IPv6 子网前，在 sing-box 的
-`tun-in.address` 中配置 IPv6 前缀。省略 `subnets` 时按原设置访问 Tailnet 节点。
+TUN inbound `address`（默认模板为 `tun-in.address`）中配置 IPv6 前缀。省略 `subnets` 时按原设置访问 Tailnet 节点。
 
 从原始配置重新生成文件，在客户端加载并开启 TUN 后，应用可以直接访问子网 IP。
 脚本开启 `ts-ep.accept_routes`，把指定网段路由到 `ts-ep`，并从 TUN 的
@@ -166,9 +166,9 @@ Shadowrocket 共存会把 Tailnet 流量旁路到物理网络，不支持同机�
 sing-box 的固定目标 v1.14.4 在 route 与 DNS rule 都使用 `preferred_by` 匹配
 endpoint 提供的 MagicDNS 域名和 allowed IP。原生示例的 `ts-dns` 开启
 `accept_search_domain`，使 Tailnet 中存在的无点短名也能匹配；DNS 规则位于
-`custom-hosts` 和 `preferred_by:["dns-local"]` 之后、单标签 `dns-local` 规则之前，
+`custom-hosts` 和 `preferred_by` 本地规则之后、单标签 `local` DNS（默认模板为 `dns-local`）规则之前，
 未找到单标签规则时放在 FakeIP 之前。路由中的节点名规则位于来源访问控制和 sniff
-之后、`dns-local` 的 resolve 之前，避免 mixed inbound 的短名先被本地解析接管。
+之后、本地 DNS 的 resolve 之前，避免 mixed inbound 的短名先被本地解析接管。
 MagicDNS server 关闭 `accept_default_resolvers`，普通查询不会把 Tailscale resolver
 当作全局 fallback。共存预设将 `ts.net`、
 `tailscale.com` 的 DNS 规则放在 FakeIP 规则之前，并把后者及 Tailnet 地址段的

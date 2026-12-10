@@ -48,10 +48,14 @@ rules: ['MATCH,PROXY']
 
 func TestExampleDomainSuffixDOHSingBox(t *testing.T) {
 	input := `{"dns":{
-  "servers":[{"type":"https","tag":"dns-cn","server":"192.0.2.53"}],
-  "rules":[{"rule_set":["cn"],"action":"route","server":"dns-cn"}],
-  "final":"dns-cn"
-},"route":{"final":"PROXY"},"outbounds":[{"type":"direct","tag":"direct"}]}`
+  "servers":[
+    {"type":"https","tag":"dns-direct","server":"192.0.2.53"},
+    {"type":"https","tag":"dns-remote","server":"198.51.100.53","detour":"PROXY"},
+    {"type":"fakeip","tag":"dns-fakeip"}
+  ],
+  "rules":[{"rule_set":["direct"],"action":"route","server":"dns-direct"}],
+  "final":"dns-remote"
+},"route":{"default_domain_resolver":"dns-direct","final":"PROXY"},"outbounds":[{"type":"direct","tag":"direct"}]}`
 	args := map[string]any{
 		"suffixes": `["example.com","example.net"]`,
 		"doh":      "https://dns.example.org:8443/custom-dns",
@@ -61,19 +65,19 @@ func TestExampleDomainSuffixDOHSingBox(t *testing.T) {
 	require.NoError(t, json.Unmarshal(out.File.Content, &doc))
 	dns := doc["dns"].(map[string]any)
 	servers := requireObjectList(t, dns["servers"])
-	require.Len(t, servers, 2)
+	require.Len(t, servers, 4)
 	require.Equal(t, map[string]any{
 		"type": "https", "tag": "sandrone-suffix-doh", "server": "dns.example.org",
-		"server_port": float64(8443), "path": "/custom-dns", "domain_resolver": "dns-cn",
-	}, servers[1])
+		"server_port": float64(8443), "path": "/custom-dns", "domain_resolver": "dns-direct",
+	}, servers[3])
 	rules := requireObjectList(t, dns["rules"])
 	require.Len(t, rules, 2)
 	require.Equal(t, map[string]any{
 		"domain_suffix": []any{"example.com", "example.net"}, "action": "route", "server": "sandrone-suffix-doh",
 	}, rules[0])
-	require.Equal(t, map[string]any{"rule_set": []any{"cn"}, "action": "route", "server": "dns-cn"}, rules[1])
-	require.Equal(t, "dns-cn", dns["final"])
-	require.Equal(t, map[string]any{"final": "PROXY"}, doc["route"])
+	require.Equal(t, map[string]any{"rule_set": []any{"direct"}, "action": "route", "server": "dns-direct"}, rules[1])
+	require.Equal(t, "dns-remote", dns["final"])
+	require.Equal(t, map[string]any{"default_domain_resolver": "dns-direct", "final": "PROXY"}, doc["route"])
 	require.Equal(t, []any{map[string]any{"type": "direct", "tag": "direct"}}, doc["outbounds"])
 	again := applyExampleFileScript(t, "domain-suffix-doh.js", "sing-box", string(out.File.Content), args)
 	require.JSONEq(t, string(out.File.Content), string(again.File.Content))
@@ -83,11 +87,11 @@ func TestExampleDomainSuffixDOHSingBox(t *testing.T) {
 	require.NoError(t, json.Unmarshal(updated.File.Content, &doc))
 	dns = doc["dns"].(map[string]any)
 	servers = requireObjectList(t, dns["servers"])
-	require.Len(t, servers, 2)
+	require.Len(t, servers, 4)
 	require.Equal(t, map[string]any{
 		"type": "https", "tag": "sandrone-suffix-doh", "server": "192.0.2.54",
 		"server_port": float64(443), "path": "/dns-query",
-	}, servers[1])
+	}, servers[3])
 	rules = requireObjectList(t, dns["rules"])
 	require.Len(t, rules, 2)
 	require.Equal(t, []any{"example.net"}, rules[0].(map[string]any)["domain_suffix"])
@@ -211,8 +215,9 @@ func TestExampleDomainSuffixDOHRejectsInvalidInput(t *testing.T) {
 		{"bad port", "mihomo", `dns: {enable: true}`, map[string]any{"doh": "https://dns.example.org:65536"}, "端口"},
 		{"disabled DNS", "mihomo", `dns: {enable: false}`, nil, "dns.enable"},
 		{"missing bootstrap", "sing-box", `{"dns":{"servers":[]}}`, nil, "bootstrap"},
+		{"ambiguous bootstrap", "sing-box", `{"dns":{"servers":[{"type":"local","tag":"local-a"},{"type":"udp","tag":"local-b","server":"192.0.2.53"}]}}`, nil, "bootstrap"},
 		{"self bootstrap", "sing-box", `{"dns":{"servers":[]}}`, map[string]any{"bootstrap": "sandrone-suffix-doh"}, "bootstrap"},
-		{"legacy DNS", "sing-box", `{"dns":{"servers":[{"tag":"dns-cn","address":"local"}]}}`, nil, "typed DNS"},
+		{"legacy DNS", "sing-box", `{"dns":{"servers":[{"tag":"bootstrap-dns","address":"local"}]}}`, nil, "typed DNS"},
 		{"INI server separator", "shadowrocket", "[General]\n", map[string]any{"doh": "https://dns.example.org/query,system"}, "逗号"},
 		{"unsupported client", "static", "[General]\n", nil, "仅支持"},
 	} {

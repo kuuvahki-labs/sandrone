@@ -18,10 +18,10 @@
  * 请将本脚本放在所有可能改变节点顺序的处理之后。
  */
 
-var DEFAULT_TEMPLATE = "{prefix}{separator}{airport}{separator}{flag}{separator}{region}{separator}{index}{separator}{entry}{separator}{city}{separator}{line}{separator}{features}{separator}{multiplier}{separator}{protocol}";
+var DEFAULT_TEMPLATE = "{prefix}{separator}{provider}{separator}{flag}{separator}{region}{separator}{index}{separator}{entry}{separator}{city}{separator}{line}{separator}{features}{separator}{multiplier}{separator}{protocol}";
 
 var TEMPLATE_VARIABLES = {
-    prefix: true, airport: true, flag: true, region: true, region_code: true,
+    prefix: true, provider: true, flag: true, region: true, region_code: true,
     region_en: true, index: true, entry: true, city: true, line: true,
     features: true, multiplier: true, protocol: true, protocol_base: true,
     security: true, transport: true, flow: true, ip_stack: true, original: true,

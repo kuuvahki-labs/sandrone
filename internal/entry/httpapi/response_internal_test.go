@@ -42,19 +42,19 @@ func TestWriteJSONKeepsSuccessfulStatusAndContent(t *testing.T) {
 func TestWriteServiceErrorSanitizesNonAppErrors(t *testing.T) {
 	t.Run("not exist returns sanitized 404 envelope", func(t *testing.T) {
 		response := httptest.NewRecorder()
-		writeServiceError(response, fmt.Errorf("open /root/openwrt/sandrone/data/shares/sh_secret.json: %w", os.ErrNotExist))
+		writeServiceError(response, fmt.Errorf("open /srv/sandrone-host/data/shares/sh_secret.json: %w", os.ErrNotExist))
 		require.Equal(t, http.StatusNotFound, response.Code)
 		require.JSONEq(t, `{"error":{"code":"file_input_not_found","message":"requested resource was not found"}}`, response.Body.String())
-		require.NotContains(t, response.Body.String(), "/root/openwrt")
+		require.NotContains(t, response.Body.String(), "/srv/sandrone-host")
 		require.NotContains(t, response.Body.String(), "sh_secret.json")
 	})
 
 	t.Run("unknown internal error hides sensitive details", func(t *testing.T) {
 		response := httptest.NewRecorder()
-		writeServiceError(response, errors.New("open /root/openwrt/sandrone/data/secret.json: postgres://user:pass@db.internal/prod"))
+		writeServiceError(response, errors.New("open /srv/sandrone-host/data/secret.json: postgres://user:pass@db.internal/prod"))
 		require.Equal(t, http.StatusInternalServerError, response.Code)
 		require.JSONEq(t, `{"error":{"code":"internal_error","message":"internal server error"}}`, response.Body.String())
-		require.NotContains(t, response.Body.String(), "/root/openwrt")
+		require.NotContains(t, response.Body.String(), "/srv/sandrone-host")
 		require.NotContains(t, response.Body.String(), "postgres://")
 		require.NotContains(t, response.Body.String(), "pass")
 	})

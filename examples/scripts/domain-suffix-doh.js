@@ -5,15 +5,16 @@
  * 参数（input.args）：
  *   suffixes=example.com,example.net
  *   doh=https://dns.example.org/dns-query
- *   bootstrap=dns-cn                    可选，仅 sing-box，现有 DNS server tag
- *   tag=sandrone-suffix-doh              可选，仅 sing-box，本脚本专用 DNS tag
+ *   bootstrap=dns-direct                可选，仅 sing-box，解析 DoH 域名的现有 DNS server tag
+ *   tag=sandrone-suffix-doh             可选，仅 sing-box，本脚本专用 DNS tag
  *
  * suffixes 必填，支持逗号分隔或字符串数组/JSON 数组字符串，包含域名本身及子域名。
  * doh 必填，HTTPS 地址，可含端口和路径；不接受认证信息、查询参数或 # 附加参数。
  * Mihomo 自动附加 #DIRECT，并开启 direct-nameserver-follow-policy；保留其他策略，
  * 更具体的现有域名策略仍按客户端优先级生效。节点域名专用 resolver 不在修改范围。
  * sing-box 新增直连 HTTPS DNS server，并把后缀规则放在 DNS rules 最前面；
- * DoH 使用域名时，bootstrap 必须指向已存在的独立解析器，默认 dns-cn。
+ * DoH 使用域名时，bootstrap 必须指向已存在的独立解析器；省略时优先复用
+ * route.default_domain_resolver，否则在仅有一个可用直连 DNS server 时自动选用。
  * tag 及引用它的 DNS 规则归本脚本管理；多个脚本实例必须使用不同 tag。
  * Mihomo / sing-box 不修改网站流量路由，仅对交给客户端本地 DNS 的解析生效。
  * Shadowrocket 写入 [Host] 的域名和 *.域名两条 server:https:// 映射，
@@ -75,7 +76,7 @@ function applySingBox(content, args, api) {
     var document = api.json.parse(content);
     document = requireObject(document, "文件正文");
     var dns = requireObject(document.dns, "dns");
-    configureSingBox(dns, args, args.suffixes, args.endpoint);
+    configureSingBox(document, dns, args, args.suffixes, args.endpoint);
     return api.json.stringify(document);
 }
 
@@ -126,7 +127,7 @@ function applyShadowrocket(content, args, api) {
     return api.ini.stringify(doc);
 }
 
-function configureSingBox(dns, args, suffixes, endpoint) {
+function configureSingBox(document, dns, args, suffixes, endpoint) {
     var tag = readTag(args.tag, "sandrone-suffix-doh");
     var servers = requireArray(dns.servers, "dns.servers");
     var rules = dns.rules === undefined ? [] : requireArray(dns.rules, "dns.rules");
@@ -144,11 +145,7 @@ function configureSingBox(dns, args, suffixes, endpoint) {
     // 新版 HTTPS DNS 默认使用自己的直连 dialer；不继承 route.final。
     // 不设置 detour，避免依赖某个同名但实际为代理的 outbound。
     if (!endpoint.ip) {
-        var bootstrap = readTag(args.bootstrap, "dns-cn");
-        if (bootstrap === tag || !servers.some(function(item) { return item.tag === bootstrap; })) {
-            throw new Error("bootstrap 必须指向已存在且不同于 tag 的 DNS server");
-        }
-        server.domain_resolver = bootstrap;
+        server.domain_resolver = selectSingBoxBootstrap(document, servers, args.bootstrap, tag);
     }
     dns.servers = servers.filter(function(item) { return item.tag !== tag; }).concat([server]);
     dns.rules = [{domain_suffix: suffixes, action: "route", server: tag}].concat(
@@ -157,6 +154,41 @@ function configureSingBox(dns, args, suffixes, endpoint) {
             return rule.server !== tag;
         })
     );
+}
+
+function selectSingBoxBootstrap(document, servers, explicitBootstrap, selfTag) {
+    if (explicitBootstrap !== undefined && explicitBootstrap !== null && explicitBootstrap !== "") {
+        var explicit = readTag(explicitBootstrap);
+        if (explicit === selfTag || !servers.some(function(item) { return item.tag === explicit; })) {
+            throw new Error("bootstrap 必须指向已存在且不同于 tag 的 DNS server");
+        }
+        return explicit;
+    }
+
+    var route = document.route;
+    var defaultResolver = route && typeof route === "object" && !Array.isArray(route) ? route.default_domain_resolver : undefined;
+    if (typeof defaultResolver === "string" && defaultResolver.trim()) {
+        var resolverTag = defaultResolver.trim();
+        if (resolverTag !== selfTag && servers.some(function(item) {
+            return item.tag === resolverTag && isDirectBootstrapCandidate(item);
+        })) {
+            return resolverTag;
+        }
+    }
+
+    var candidates = servers.filter(function(item) {
+        return typeof item.tag === "string" && item.tag.trim() !== ""
+            && item.tag !== selfTag && isDirectBootstrapCandidate(item);
+    });
+    if (candidates.length === 1) return candidates[0].tag.trim();
+    throw new Error("bootstrap 必须指向已存在且不同于 tag 的 DNS server");
+}
+
+function isDirectBootstrapCandidate(server) {
+    if (server.detour !== undefined && server.detour !== "") return false;
+    if (server.type === "resolved") return server.accept_default_resolvers === true;
+    var directTypes = ["local", "udp", "tcp", "tls", "https", "quic", "h3", "dhcp"];
+    return directTypes.indexOf(server.type) >= 0;
 }
 
 function readSuffixes(value) {
