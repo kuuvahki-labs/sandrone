@@ -52,11 +52,13 @@ export default function SubscriptionPreviewRoute() {
       onBack={() => navigate(backToList ? "/subscriptions" : subscriptionEditPath(item.kind, item.name))}
       onCopyURI={nodeTools.copyURI}
       onLookupNodeIP={nodeTools.lookupNodeIPInfo}
+      onOpenSource={(source) => navigate(subscriptionEditPath(source.kind, source.name))}
       onRefresh={refreshPreview}
       onRenderNodeURI={nodeTools.renderNodeURI}
       onShare={() => shareDialog.open({ kind: "subscription", name: item.name })}
       pending={pending}
       preview={preview}
+      sourceItems={subscriptions.items}
     />
   );
 }

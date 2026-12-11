@@ -2,18 +2,22 @@ import { type ReactNode, useDeferredValue, useId, useMemo, useState } from "reac
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import SearchIcon from "@mui/icons-material/Search";
 import ShareOutlinedIcon from "@mui/icons-material/ShareOutlined";
 import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
 import Card from "@mui/material/Card";
 import CardActionArea from "@mui/material/CardActionArea";
 import CardContent from "@mui/material/CardContent";
+import Chip from "@mui/material/Chip";
 import Collapse from "@mui/material/Collapse";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
+import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
@@ -21,7 +25,17 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 
 import { NodeInfoDialog } from "~/features/subscriptions/components/node-tools-dialog";
-import type { NodeIPInfo, NodeURIResult, SubscriptionItem, SubscriptionPreview, SubscriptionPreviewNode, SubscriptionPreviewNodeDiff, SubscriptionPreviewProbe, SubscriptionPreviewStatus } from "~/features/subscriptions/model/types";
+import type {
+  NodeIPInfo,
+  NodeURIResult,
+  SubscriptionItem,
+  SubscriptionPreview,
+  SubscriptionPreviewInput,
+  SubscriptionPreviewNode,
+  SubscriptionPreviewNodeDiff,
+  SubscriptionPreviewProbe,
+  SubscriptionPreviewStatus,
+} from "~/features/subscriptions/model/types";
 import { type Translator, useI18n } from "~/shared/i18n/context";
 import { PreviewPendingStatus } from "~/shared/preview/preview-pending-status";
 import { groupPreviewWarnings } from "~/shared/resources/warning-groups";
@@ -44,30 +58,61 @@ export interface SubscriptionPreviewPageProps {
   item: SubscriptionItem;
   pending?: boolean;
   preview?: SubscriptionPreview;
+  sourceItems?: SubscriptionItem[];
   onBack: () => void;
   onCopyURI: (uri: string) => Promise<boolean>;
   onLookupNodeIP: (node: SubscriptionPreviewNode) => Promise<NodeIPInfo>;
+  onOpenSource?: (item: SubscriptionItem) => void;
   onRefresh: () => void;
   onRenderNodeURI: (node: SubscriptionPreviewNode) => Promise<NodeURIResult>;
   onShare: () => void;
 }
 
-export function SubscriptionPreviewPage({ backLabel, elapsedSeconds = 0, failed = false, pending = false, preview, onBack, onCopyURI, onLookupNodeIP, onRefresh, onRenderNodeURI, onShare }: SubscriptionPreviewPageProps) {
+export function SubscriptionPreviewPage({ backLabel, elapsedSeconds = 0, failed = false, pending = false, preview, sourceItems, onBack, onCopyURI, onLookupNodeIP, onOpenSource, onRefresh, onRenderNodeURI, onShare }: SubscriptionPreviewPageProps) {
   const { t } = useI18n();
   const [filter, setFilter] = useState<PreviewFilter>("final");
+  const [selectedInputIndex, setSelectedInputIndex] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [nodeInfo, setNodeInfo] = useState<SubscriptionPreviewNode | null>(null);
   const deferredQuery = useDeferredValue(query);
   const previewNodes = preview?.nodes;
+  const previewInputs = preview?.inputs;
+  const activeInputIndex = useMemo(() => {
+    if (selectedInputIndex === null || !previewInputs?.some((input) => input.index === selectedInputIndex)) {
+      return null;
+    }
+    return selectedInputIndex;
+  }, [previewInputs, selectedInputIndex]);
+  const sourceByName = useMemo(() => {
+    const map = new Map<string, SubscriptionItem>();
+    for (const candidate of sourceItems ?? []) {
+      map.set(candidate.name, candidate);
+    }
+    return map;
+  }, [sourceItems]);
+  const inputLabels = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const input of previewInputs ?? []) {
+      map.set(input.index, previewInputTitle(input, sourceByName));
+    }
+    return map;
+  }, [previewInputs, sourceByName]);
+  const scopedNodes = useMemo(() => {
+    const all = previewNodes ?? [];
+    return activeInputIndex === null ? all : all.filter((node) => node.inputIndex === activeInputIndex);
+  }, [activeInputIndex, previewNodes]);
   const visibleWarnings = useVisiblePreviewWarnings(preview?.warnings);
   const visibleNodes = useMemo(() => {
     const normalizedQuery = deferredQuery.trim().toLowerCase();
-    return (previewNodes ?? []).filter((node) => {
+    return scopedNodes.filter((node) => {
       if (filter === "final" ? !node.after : node.status !== filter) return false;
-      return !normalizedQuery || previewNodeSearchText(node, filter === "final").includes(normalizedQuery);
+      const sourceLabel = node.inputIndex !== undefined ? inputLabels.get(node.inputIndex) : undefined;
+      return !normalizedQuery || previewNodeSearchText(node, filter === "final", sourceLabel).includes(normalizedQuery);
     });
-  }, [deferredQuery, filter, previewNodes]);
+  }, [deferredQuery, filter, inputLabels, scopedNodes]);
   const warningGroupCount = preview ? groupPreviewWarnings(visibleWarnings).length : undefined;
+  const activeSourceLabel = activeInputIndex !== null ? inputLabels.get(activeInputIndex) : undefined;
+  const filterOptions = preview ? previewFilters(preview, scopedNodes, activeInputIndex !== null, t) : [];
 
   return (
     <section className="grid gap-6">
@@ -106,6 +151,23 @@ export function SubscriptionPreviewPage({ backLabel, elapsedSeconds = 0, failed 
 
       {preview ? (
         <>
+          {(preview.inputs?.length || visibleWarnings.length) ? (
+            <div className="grid gap-3">
+              {preview.inputs?.length ? (
+                <CollapsibleSourcePanel
+                  inputs={preview.inputs}
+                  selectedIndex={activeInputIndex}
+                  sourceByName={sourceByName}
+                  onOpenSource={onOpenSource}
+                  onSelect={(index) => setSelectedInputIndex((current) => current === index ? null : index)}
+                />
+              ) : null}
+              {visibleWarnings.length ? (
+                <CollapsibleWarningPanel label={t("subscriptions.preview.warnings")} warnings={visibleWarnings} />
+              ) : null}
+            </div>
+          ) : null}
+
           <div className="grid gap-3">
             <TextField
               fullWidth
@@ -119,13 +181,27 @@ export function SubscriptionPreviewPage({ backLabel, elapsedSeconds = 0, failed 
                       <SearchIcon aria-hidden fontSize="small" />
                     </InputAdornment>
                   ),
+                  endAdornment: activeSourceLabel ? (
+                    <InputAdornment position="end">
+                      <Chip
+                        deleteIcon={undefined}
+                        label={activeSourceLabel}
+                        size="small"
+                        variant="outlined"
+                        onDelete={() => setSelectedInputIndex(null)}
+                        slotProps={{
+                          root: { "aria-label": `${t("actions.clear")}：${activeSourceLabel}` },
+                        }}
+                      />
+                    </InputAdornment>
+                  ) : undefined,
                 },
                 htmlInput: { "aria-label": t("subscriptions.preview.search") },
               }}
               onChange={(event) => setQuery(event.target.value)}
             />
             <div aria-label={t("subscriptions.preview.filter")} className="grid grid-cols-5 gap-1">
-              {previewFilters(preview, t).map((option) => (
+              {filterOptions.map((option) => (
                 <Button
                   key={option.value}
                   aria-label={t("subscriptions.preview.filterAction", { count: option.count, status: option.label })}
@@ -142,15 +218,12 @@ export function SubscriptionPreviewPage({ backLabel, elapsedSeconds = 0, failed 
             </div>
           </div>
 
-          {visibleWarnings.length ? (
-            <CollapsibleWarningPanel label={t("subscriptions.preview.warnings")} warnings={visibleWarnings} />
-          ) : null}
-
           <List aria-label={t("subscriptions.preview.nodeList")} className="grid gap-3 p-0">
             {visibleNodes.length ? visibleNodes.map((diff) => (
               <PreviewNodeCard
                 diff={diff}
                 key={diff.runtimeId}
+                sourceLabel={diff.inputIndex !== undefined ? inputLabels.get(diff.inputIndex) : undefined}
                 onOpenNodeInfo={setNodeInfo}
               />
             )) : (
@@ -180,13 +253,179 @@ export function SubscriptionPreviewPage({ backLabel, elapsedSeconds = 0, failed 
   );
 }
 
-function previewNodeSearchText(diff: SubscriptionPreviewNodeDiff, finalOnly = false): string {
+function previewInputTitle(
+  input: SubscriptionPreviewInput,
+  sourceByName: ReadonlyMap<string, SubscriptionItem>,
+): string {
+  const matched = input.refName ? sourceByName.get(input.refName) : undefined;
+  if (matched) {
+    return matched.title;
+  }
+  return input.name || input.refName || `#${input.index + 1}`;
+}
+
+function summarizeSourceInputs(inputs: SubscriptionPreviewInput[], t: Translator): string {
+  let validCount = 0;
+  let failedCount = 0;
+  for (const input of inputs) {
+    if (input.status === "error") {
+      failedCount += 1;
+    } else if (input.afterCount > 0) {
+      validCount += 1;
+    }
+  }
+  const parts = [
+    t("subscriptions.preview.sourcesSummary", { total: inputs.length, valid: validCount }),
+  ];
+  if (failedCount > 0) {
+    parts.push(t("subscriptions.preview.sourcesFailed", { count: failedCount }));
+  }
+  return parts.join(" · ");
+}
+
+function sourceErrorReason(input: SubscriptionPreviewInput): { summary: string; tooltip: string } | undefined {
+  if (input.status !== "error" || !input.error) {
+    return undefined;
+  }
+  const message = input.error.message.trim();
+  const code = input.error.code.trim();
+  const summary = message || code;
+  if (!summary) {
+    return undefined;
+  }
+  const tooltip = code && message && code !== message ? `${code} · ${message}` : summary;
+  return { summary, tooltip };
+}
+
+function CollapsibleSourcePanel({
+  inputs,
+  selectedIndex,
+  sourceByName,
+  onOpenSource,
+  onSelect,
+}: {
+  inputs: SubscriptionPreviewInput[];
+  selectedIndex: number | null;
+  sourceByName: ReadonlyMap<string, SubscriptionItem>;
+  onOpenSource?: (item: SubscriptionItem) => void;
+  onSelect: (index: number) => void;
+}) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
+  const label = t("subscriptions.preview.sources");
+  const summary = summarizeSourceInputs(inputs, t);
+
+  return (
+    <Card aria-label={label} className="min-w-0 overflow-hidden" component="section" variant="outlined">
+      <ButtonBase
+        aria-controls={detailsId}
+        aria-expanded={expanded}
+        aria-label={t(expanded ? "warnings.collapsePanel" : "warnings.expandPanel", { label })}
+        className="block w-full p-4 text-left"
+        type="button"
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span className="grid min-w-0 w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+          <span className="grid min-w-0 gap-1">
+            <Typography component="h3" variant="h6">
+              {label}
+            </Typography>
+            <Typography color="text.secondary" component="span" variant="body2">
+              {summary}
+            </Typography>
+          </span>
+          <span className="text-text-secondary">
+            {expanded ? <KeyboardArrowUpIcon aria-hidden fontSize="small" /> : <KeyboardArrowDownIcon aria-hidden fontSize="small" />}
+          </span>
+        </span>
+      </ButtonBase>
+      <Collapse id={detailsId} in={expanded} timeout="auto" unmountOnExit>
+        <div className="grid min-w-0 grid-cols-1 gap-2 border-t border-divider p-4 sm:grid-cols-2">
+          {inputs.map((input) => {
+            const matched = input.refName ? sourceByName.get(input.refName) : undefined;
+            const title = previewInputTitle(input, sourceByName);
+            const selected = selectedIndex === input.index;
+            const isError = input.status === "error";
+            const isEmpty = !isError && input.afterCount === 0;
+            const dotClass = isError ? "bg-error" : isEmpty ? "bg-warning" : "bg-success";
+            const countColor = isError ? "error.main" : isEmpty ? "warning.main" : "text.secondary";
+            const errorReason = sourceErrorReason(input);
+            const editLabel = `${t("actions.edit")}：${title}`;
+
+            return (
+              <Paper
+                className="flex min-w-0 items-center"
+                key={input.index}
+                sx={{
+                  bgcolor: selected ? "action.selected" : undefined,
+                  borderColor: selected ? "primary.main" : undefined,
+                }}
+                variant="outlined"
+              >
+                <ButtonBase
+                  aria-label={t("actions.filterBy", { label: title })}
+                  aria-pressed={selected}
+                  className="flex min-w-0 flex-1 items-center justify-between gap-3 px-3 py-2 text-left"
+                  sx={{
+                    "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 },
+                  }}
+                  type="button"
+                  onClick={() => onSelect(input.index)}
+                >
+                  <span className="grid min-w-0 gap-0.5">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span aria-hidden className={`size-2 shrink-0 rounded-full ${dotClass}`} />
+                      <Typography className="truncate font-medium" component="span" variant="body2">
+                        {title}
+                      </Typography>
+                    </span>
+                    {errorReason ? (
+                      <Tooltip placement="top" title={errorReason.tooltip}>
+                        <Typography className="truncate pl-4" color="text.secondary" component="span" variant="caption">
+                          {errorReason.summary}
+                        </Typography>
+                      </Tooltip>
+                    ) : null}
+                  </span>
+                  <Typography className="shrink-0 tabular-nums" color={countColor} component="span" variant="body2">
+                    {isError ? t("subscriptions.preview.sourceFailed") : `${input.afterCount} / ${input.beforeCount}`}
+                  </Typography>
+                </ButtonBase>
+                {matched && onOpenSource ? (
+                  <Tooltip title={editLabel}>
+                    <IconButton
+                      aria-label={editLabel}
+                      className="mr-1 shrink-0"
+                      size="small"
+                      type="button"
+                      onClick={() => onOpenSource(matched)}
+                    >
+                      <OpenInNewIcon aria-hidden fontSize="inherit" />
+                    </IconButton>
+                  </Tooltip>
+                ) : null}
+              </Paper>
+            );
+          })}
+        </div>
+      </Collapse>
+    </Card>
+  );
+}
+
+function diffProbeObservation(diff: SubscriptionPreviewNodeDiff): SubscriptionPreviewProbe | undefined {
+  return diff.probe ?? diff.after?.probe;
+}
+
+function previewNodeSearchText(diff: SubscriptionPreviewNodeDiff, finalOnly = false, sourceLabel?: string): string {
   const values: unknown[] = [
     ...(finalOnly ? [] : [diff.before?.name, diff.before?.type, diff.before?.server, diff.before?.endpoint]),
     diff.after?.name,
     diff.after?.type,
     diff.after?.server,
     diff.after?.endpoint,
+    sourceLabel,
     ...Object.values(diff.targetNames ?? {}),
   ];
   return values.filter((value) => value !== undefined && value !== null).join(" ").toLowerCase();
@@ -194,9 +433,11 @@ function previewNodeSearchText(diff: SubscriptionPreviewNodeDiff, finalOnly = fa
 
 function PreviewNodeCard({
   diff,
+  sourceLabel,
   onOpenNodeInfo,
 }: {
   diff: SubscriptionPreviewNodeDiff;
+  sourceLabel?: string;
   onOpenNodeInfo: (node: SubscriptionPreviewNode) => void;
 }) {
   const { locale, t } = useI18n();
@@ -205,7 +446,7 @@ function PreviewNodeCard({
   const detailsId = useId();
   const node = previewNodeForSummary(diff);
   const nodeName = node?.name || t("subscriptions.preview.unnamedNode");
-  const probeSummary = previewProbePresentation(diff.after?.probe, locale, t);
+  const probeSummary = previewProbePresentation(diffProbeObservation(diff), locale, t);
   const detailLabel = probeSummary
     ? t("subscriptions.preview.detailWithNameAndProbe", { name: nodeName, probe: probeSummary.accessibleLabel })
     : t("subscriptions.preview.detailWithName", { name: nodeName });
@@ -221,7 +462,7 @@ function PreviewNodeCard({
           onClick={() => setExpanded((value) => !value)}
         >
           <CardContent className="min-w-0 [&:last-child]:pb-4">
-            <PreviewNodeSummary diff={diff}>
+            <PreviewNodeSummary diff={diff} sourceLabel={sourceLabel}>
               {probeSummary ? <PreviewProbeSummary summary={probeSummary} /> : null}
               <span aria-hidden className="flex size-8 items-center justify-center">
                 {expanded ? <KeyboardArrowUpIcon fontSize="small" /> : <KeyboardArrowDownIcon fontSize="small" />}
@@ -356,7 +597,7 @@ function formatPreviewCheckedAt(value: string, locale: string): string {
   return formatter.format(timestamp);
 }
 
-function PreviewNodeSummary({ diff, children }: { diff: SubscriptionPreviewNodeDiff; children: ReactNode }) {
+function PreviewNodeSummary({ diff, sourceLabel, children }: { diff: SubscriptionPreviewNodeDiff; sourceLabel?: string; children: ReactNode }) {
   const { t } = useI18n();
   const node = previewNodeForSummary(diff);
   const changes = diff.status === "modified" ? nodeFieldChanges(diff) : [];
@@ -373,7 +614,7 @@ function PreviewNodeSummary({ diff, children }: { diff: SubscriptionPreviewNodeD
           {children}
         </div>
         <Typography className="break-words [overflow-wrap:anywhere]" color="text.secondary" variant="body2">
-          {node?.type ?? "-"} · {node?.endpoint ?? "-"}
+          {node?.type ?? "-"} · {node?.endpoint ?? "-"}{sourceLabel ? ` · ${sourceLabel}` : ""}
         </Typography>
       </div>
       {visibleChanges.length ? (
@@ -399,14 +640,43 @@ function PreviewNodeSummary({ diff, children }: { diff: SubscriptionPreviewNodeD
   );
 }
 
-function previewFilters(preview: SubscriptionPreview, t: Translator): Array<{ value: PreviewFilter; label: string; shortLabel: string; count: number }> {
+function previewFilters(
+  preview: SubscriptionPreview,
+  scopedNodes: SubscriptionPreviewNodeDiff[],
+  hasSourceFilter: boolean,
+  t: Translator,
+): Array<{ value: PreviewFilter; label: string; shortLabel: string; count: number }> {
+  const counts = hasSourceFilter ? countScopedNodes(scopedNodes) : {
+    final: preview.afterCount,
+    modified: preview.statusCounts.modified,
+    removed: preview.statusCounts.removed,
+    added: preview.statusCounts.added,
+    unchanged: preview.statusCounts.unchanged,
+  };
   return [
-    { value: "final", label: t("subscriptions.preview.statusFinal"), shortLabel: t("subscriptions.preview.statusFinalShort"), count: preview.afterCount },
-    { value: "modified", label: t("subscriptions.preview.statusModified"), shortLabel: t("subscriptions.preview.statusModifiedShort"), count: preview.statusCounts.modified },
-    { value: "removed", label: t("subscriptions.preview.statusRemoved"), shortLabel: t("subscriptions.preview.statusRemovedShort"), count: preview.statusCounts.removed },
-    { value: "added", label: t("subscriptions.preview.statusAdded"), shortLabel: t("subscriptions.preview.statusAddedShort"), count: preview.statusCounts.added },
-    { value: "unchanged", label: t("subscriptions.preview.statusUnchanged"), shortLabel: t("subscriptions.preview.statusUnchangedShort"), count: preview.statusCounts.unchanged },
+    { value: "final", label: t("subscriptions.preview.statusFinal"), shortLabel: t("subscriptions.preview.statusFinalShort"), count: counts.final },
+    { value: "modified", label: t("subscriptions.preview.statusModified"), shortLabel: t("subscriptions.preview.statusModifiedShort"), count: counts.modified },
+    { value: "removed", label: t("subscriptions.preview.statusRemoved"), shortLabel: t("subscriptions.preview.statusRemovedShort"), count: counts.removed },
+    { value: "added", label: t("subscriptions.preview.statusAdded"), shortLabel: t("subscriptions.preview.statusAddedShort"), count: counts.added },
+    { value: "unchanged", label: t("subscriptions.preview.statusUnchanged"), shortLabel: t("subscriptions.preview.statusUnchangedShort"), count: counts.unchanged },
   ];
+}
+
+function countScopedNodes(nodes: SubscriptionPreviewNodeDiff[]) {
+  const counts = {
+    final: 0,
+    modified: 0,
+    removed: 0,
+    added: 0,
+    unchanged: 0,
+  };
+  for (const diff of nodes) {
+    if (diff.after) {
+      counts.final += 1;
+    }
+    counts[diff.status] += 1;
+  }
+  return counts;
 }
 
 function filterColor(status: PreviewFilter) {

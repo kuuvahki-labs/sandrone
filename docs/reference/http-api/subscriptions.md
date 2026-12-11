@@ -89,8 +89,9 @@
 - `subscription_name`、可选 `type` 与 `format`；
 - `before_count`、`after_count`；
 - `status_counts`，键固定为 `added`、`modified`、`removed`、`unchanged`；
-- `nodes` 差异；每项含本次物化链路内稳定的 `runtime_id`、`status`，以及
-  适用的 `before`、`after`；
+- `inputs`（仅 `collection` 订阅返回），按声明顺序列出每个子输入的 `index`、`name`、`kind`、可选 `ref_name`、`status`（`ok` / `empty` / `error`）、`before_count`、`after_count`，以及适用的 `probe` 存活/失败计数或结构化 `error`；
+- `probe`（仅该订阅自身处理链执行了节点探测时返回），汇总本次探测的 `total_count`、`alive_count`、`failed_count`、可选 `unsupported_count`、`cache_hit_count`、`method`、`core` 与 `checked_at`；
+- `nodes` 差异；每项含本次物化链路内稳定的 `runtime_id`、`status`，适用的 `before`、`after`，`collection` 下的可选来源序号 `input_index`，以及被本次探测观测到的可选 `probe`（含被 `fail_mode: "drop"` 移除的节点）；
 - 有 `after` 的节点可带 `target_names.shadowrocket`，表示真实
   Shadowrocket renderer 归一化后的目标名；空字符串表示该节点会被跳过；
 - `warnings`，无 warning 时仍为 `[]`。warning 结构见

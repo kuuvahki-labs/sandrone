@@ -104,7 +104,7 @@ func (s *Service) resolveSubscriptionNodeInput(ctx context.Context, input domain
 	if err != nil {
 		return nil, nodeInputReadError(input, err)
 	}
-	ctx = withSubscriptionCacheOwner(ctx, sub.Name)
+	ctx = withoutSubscriptionProbeCollector(withSubscriptionCacheOwner(ctx, sub.Name))
 	childReq := req
 	childReq.Name = input.Name
 	execution, err := s.executeSubscription(ctx, sub, childReq, subscriptionState)

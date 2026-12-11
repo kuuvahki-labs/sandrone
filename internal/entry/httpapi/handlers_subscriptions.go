@@ -119,6 +119,8 @@ func writeSubscriptionPreviewResult(w http.ResponseWriter, result *domain.Subscr
 		BeforeCount:      result.BeforeCount,
 		AfterCount:       result.AfterCount,
 		StatusCounts:     result.StatusCounts,
+		Inputs:           result.Inputs,
+		Probe:            result.Probe,
 		Nodes:            result.Nodes,
 		Warnings:         reportWarnings(result.Report),
 	})

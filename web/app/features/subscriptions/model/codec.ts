@@ -9,6 +9,8 @@ import type {
   SubscriptionItem,
   SubscriptionKind,
   SubscriptionPreview,
+  SubscriptionPreviewInput,
+  SubscriptionPreviewInputStatus,
   SubscriptionPreviewNode,
   SubscriptionPreviewNodeDiff,
   SubscriptionPreviewProbe,
@@ -69,12 +71,14 @@ export function subscriptionDefinitionFromAPI(value: unknown): SubscriptionDefin
 
 export function subscriptionPreviewFromAPI(value: unknown): SubscriptionPreview {
   const item = asRecord(value);
+  const inputs = arrayField(item.inputs).map(previewInputFromAPI);
   return {
     subscriptionName: stringField(item.subscription_name),
     format: stringField(item.format) || undefined,
     beforeCount: numberField(item.before_count),
     afterCount: numberField(item.after_count),
     statusCounts: previewStatusCounts(item.status_counts),
+    ...(inputs.length ? { inputs } : {}),
     nodes: arrayField(item.nodes).map(previewDiffFromAPI).filter((node) => node.runtimeId),
     warnings: previewWarningsFromAPI(item),
   };
@@ -151,13 +155,73 @@ function previewStatusCounts(value: unknown): Record<SubscriptionPreviewStatus, 
 function previewDiffFromAPI(value: unknown): SubscriptionPreviewNodeDiff {
   const item = asRecord(value);
   const targetNames = stringMapField(item.target_names);
+  const inputIndex = nonNegativeIntegerField(item.input_index);
+  const probe = previewNodeProbeObjectFromAPI(item.probe);
   return {
     runtimeId: stringField(item.runtime_id),
     status: previewStatus(item.status),
+    ...(inputIndex !== undefined ? { inputIndex } : {}),
+    ...(probe ? { probe } : {}),
     before: previewNodeFromAPI(item.before),
     after: previewNodeFromAPI(item.after),
     ...(Object.keys(targetNames).length ? { targetNames } : {}),
   };
+}
+
+function previewInputFromAPI(value: unknown): SubscriptionPreviewInput {
+  const item = asRecord(value);
+  const errorRecord = asRecord(item.error);
+  const errorCode = stringField(errorRecord.code);
+  const errorMessage = stringField(errorRecord.message);
+  return {
+    index: nonNegativeIntegerField(item.index) ?? 0,
+    name: stringField(item.name),
+    kind: stringField(item.kind) || undefined,
+    refName: stringField(item.ref_name) || undefined,
+    status: previewInputStatus(item.status),
+    beforeCount: numberField(item.before_count),
+    afterCount: numberField(item.after_count),
+    ...(errorCode || errorMessage ? {
+      error: {
+        code: errorCode,
+        message: errorMessage,
+      },
+    } : {}),
+  };
+}
+
+function previewInputStatus(value: unknown): SubscriptionPreviewInputStatus {
+  const status = stringField(value);
+  if (status === "ok" || status === "empty" || status === "error") {
+    return status;
+  }
+  return "ok";
+}
+
+function previewNodeProbeObjectFromAPI(value: unknown): SubscriptionPreviewProbe | undefined {
+  const item = asRecord(value);
+  if (typeof item.alive !== "boolean") {
+    return undefined;
+  }
+  const durationMs = optionalPositiveIntegerField(item.duration_ms);
+  const method = stringField(item.method).trim();
+  const checkedAt = stringField(item.checked_at).trim();
+  const errorCode = stringField(item.error_code).trim();
+  return {
+    alive: item.alive,
+    ...(durationMs !== undefined ? { durationMs } : {}),
+    ...(method ? { method } : {}),
+    ...(checkedAt ? { checkedAt } : {}),
+    ...(errorCode ? { errorCode } : {}),
+  };
+}
+
+function nonNegativeIntegerField(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+function optionalPositiveIntegerField(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
 function previewStatus(value: unknown): SubscriptionPreviewStatus {

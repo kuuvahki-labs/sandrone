@@ -538,4 +538,122 @@ describe("SubscriptionsPage", () => {
     await user.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "服务面板" }));
     expect(open).toHaveBeenCalledWith("https://panel.example.test", "_blank", "noopener,noreferrer");
   });
+
+  it("keeps collection sources collapsed by default above warnings and search, and filters by source when expanded", async () => {
+    const user = userEvent.setup();
+    const onOpenSource = vi.fn();
+    const sourceItems = [
+      { ...subscriptions[0], kind: "remote" as const, name: "healthy", title: "主力订阅" },
+      { ...subscriptions[0], kind: "remote" as const, name: "zombie", title: "星辰机场" },
+      { ...subscriptions[0], kind: "remote" as const, name: "broken", title: "极速备用" },
+    ];
+    const collectionPreview: SubscriptionPreview = {
+      subscriptionName: "bundle",
+      beforeCount: 3,
+      afterCount: 1,
+      statusCounts: { added: 0, modified: 0, removed: 2, unchanged: 1 },
+      inputs: [
+        {
+          index: 0,
+          name: "healthy",
+          kind: "subscription",
+          refName: "healthy",
+          status: "ok",
+          beforeCount: 2,
+          afterCount: 1,
+        },
+        {
+          index: 1,
+          name: "zombie",
+          kind: "subscription",
+          refName: "zombie",
+          status: "empty",
+          beforeCount: 1,
+          afterCount: 0,
+        },
+        {
+          index: 2,
+          name: "broken",
+          kind: "subscription",
+          refName: "broken",
+          status: "error",
+          beforeCount: 0,
+          afterCount: 0,
+          error: { code: "file_input_not_found", message: "remote returned status 404" },
+        },
+      ],
+      nodes: [
+        {
+          runtimeId: "node-1",
+          status: "unchanged",
+          inputIndex: 0,
+          probe: { alive: true, durationMs: 38, method: "url_test" },
+          before: { name: "hk-alive", type: "ss", server: "hk.example.test", port: 8388, endpoint: "hk.example.test:8388" },
+          after: { name: "hk-alive", type: "ss", server: "hk.example.test", port: 8388, endpoint: "hk.example.test:8388" },
+        },
+        {
+          runtimeId: "node-2",
+          status: "removed",
+          inputIndex: 0,
+          probe: { alive: false, method: "url_test", errorCode: "probe_tcp_failed" },
+          before: { name: "hk-dead", type: "ss", server: "hk-dead.example.test", port: 8388, endpoint: "hk-dead.example.test:8388" },
+        },
+        {
+          runtimeId: "node-3",
+          status: "removed",
+          inputIndex: 1,
+          probe: { alive: false, method: "url_test", errorCode: "probe_timeout" },
+          before: { name: "sg-dead", type: "trojan", server: "sg-dead.example.test", port: 443, endpoint: "sg-dead.example.test:443" },
+        },
+      ],
+      warnings: [{
+        code: "node_input_not_found",
+        message: "node input \"broken\" not found; skipping",
+        source: "broken",
+      }],
+    };
+
+    render(
+      <SubscriptionPreviewPage
+        {...previewPageActions}
+        item={{ ...subscriptions[0], kind: "collection", name: "bundle", title: "聚合订阅" }}
+        preview={collectionPreview}
+        sourceItems={sourceItems}
+        onOpenSource={onOpenSource}
+      />,
+    );
+
+    const summary = screen.getByLabelText("预览统计");
+    expect(Array.from(summary.querySelectorAll("strong"), (node) => node.textContent)).toEqual(["3 → 1", "2", "1"]);
+    const filters = screen.getByLabelText("节点状态筛选");
+    expect(within(filters).getAllByRole("button").map((button) => button.textContent)).toEqual(["最终 1", "修改 0", "移除 2", "新增 0", "未变 1"]);
+
+    const sourcesRegion = screen.getByRole("region", { name: "来源订阅" });
+    const warningRegion = screen.getByRole("region", { name: "预览警告" });
+    const searchbox = screen.getByRole("searchbox", { name: "搜索预览节点" });
+    const nodeList = screen.getByRole("list", { name: "预览节点" });
+    expect(summary.compareDocumentPosition(sourcesRegion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(sourcesRegion.compareDocumentPosition(warningRegion) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(warningRegion.compareDocumentPosition(searchbox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(filters.compareDocumentPosition(nodeList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    expect(within(sourcesRegion).getByText("1 / 3 个有效 · 1 个已失效")).toBeInTheDocument();
+    expect(within(sourcesRegion).queryByText("1 / 2")).not.toBeInTheDocument();
+
+    await user.click(within(sourcesRegion).getByRole("button", { name: "展开来源订阅" }));
+    expect(within(sourcesRegion).getByText("1 / 2")).toBeInTheDocument();
+    expect(within(sourcesRegion).getByText("0 / 1")).toBeInTheDocument();
+    expect(within(sourcesRegion).getByText("已失效")).toBeInTheDocument();
+    expect(within(sourcesRegion).getByText("remote returned status 404")).toBeInTheDocument();
+    expect(screen.getByText("ss · hk.example.test:8388 · 主力订阅")).toBeInTheDocument();
+
+    await user.click(within(sourcesRegion).getByRole("button", { name: "编辑：极速备用" }));
+    expect(onOpenSource).toHaveBeenCalledWith(sourceItems[2]);
+
+    await user.click(within(sourcesRegion).getByRole("button", { name: "按星辰机场筛选" }));
+    await user.click(screen.getByRole("button", { name: "筛选已移除，共 1 个" }));
+    expect(screen.getByText("sg-dead")).toBeInTheDocument();
+    expect(screen.queryByText("hk-dead")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("测活状态：失败")).toBeInTheDocument();
+  });
 });

@@ -18,6 +18,7 @@ const (
 	snapshotCacheStatusMiss     = "miss"
 	snapshotCacheStatusBypass   = "bypass"
 
+	subscriptionSnapshotSemanticsVersion  = 2
 	probeSkippedBackendUnavailableWarning = "probe_skipped_backend_unavailable"
 )
 
@@ -26,6 +27,8 @@ type cachedSubscriptionSnapshot struct {
 	BeforeRuntimeIDs []string                  `json:"before_runtime_ids"`
 	After            domain.NodeSet            `json:"after"`
 	AfterRuntimeIDs  []string                  `json:"after_runtime_ids"`
+	Inputs           []subscriptionInputTrace  `json:"inputs,omitempty"`
+	Probes           []subscriptionProbeBatch  `json:"probes,omitempty"`
 	Dependencies     []cacheDependencyRevision `json:"dependencies,omitempty"`
 }
 
@@ -42,13 +45,15 @@ func (s *Service) subscriptionSnapshotTTLSeconds(override *int) int {
 
 func (s *Service) subscriptionSnapshotCacheEntryID(sub domain.Subscription, req subscriptionExecutionRequest) (string, error) {
 	return cacheIdentity(struct {
-		Build        cacheBuild             `json:"build"`
-		Settings     cacheExecutionSettings `json:"settings"`
-		Subscription domain.Subscription    `json:"subscription"`
-		InputName    string                 `json:"input_name,omitempty"`
-		Request      domain.RequestInfo     `json:"request,omitempty"`
+		SemanticsVersion int                    `json:"semantics_version"`
+		Build            cacheBuild             `json:"build"`
+		Settings         cacheExecutionSettings `json:"settings"`
+		Subscription     domain.Subscription    `json:"subscription"`
+		InputName        string                 `json:"input_name,omitempty"`
+		Request          domain.RequestInfo     `json:"request,omitempty"`
 	}{
-		Build: currentCacheBuild(), Settings: s.cacheExecutionSettings(),
+		SemanticsVersion: subscriptionSnapshotSemanticsVersion,
+		Build:            currentCacheBuild(), Settings: s.cacheExecutionSettings(),
 		Subscription: sub, InputName: req.Name, Request: req.Request,
 	})
 }
@@ -74,6 +79,8 @@ func (s *Service) readSubscriptionSnapshotCache(ctx context.Context, entryID str
 	return &subscriptionExecutionResult{
 		Before:              before,
 		After:               after,
+		Inputs:              cloneSubscriptionInputTraces(cached.Inputs),
+		Probes:              cloneSubscriptionProbeBatches(cached.Probes),
 		snapshotCacheStatus: snapshotCacheStatusHit,
 	}
 }
@@ -102,6 +109,8 @@ func (s *Service) writeSubscriptionSnapshotCache(
 		BeforeRuntimeIDs: nodeRuntimeIDs(result.Before.Nodes),
 		After:            *result.After.Clone(),
 		AfterRuntimeIDs:  nodeRuntimeIDs(result.After.Nodes),
+		Inputs:           cloneSubscriptionInputTraces(result.Inputs),
+		Probes:           cloneSubscriptionProbeBatches(result.Probes),
 		Dependencies:     dependencies,
 	}
 	body, err := json.Marshal(cached)

@@ -233,4 +233,86 @@ describe("subscription model codec", () => {
       }),
     });
   });
+
+  it("decodes collection inputs and node probe observations on preview", () => {
+    const preview = subscriptionPreviewFromAPI({
+      subscription_name: "bundle",
+      type: "collection",
+      before_count: 3,
+      after_count: 1,
+      status_counts: { added: 0, modified: 0, removed: 2, unchanged: 1 },
+      inputs: [
+        {
+          index: 0,
+          name: "healthy",
+          kind: "subscription",
+          ref_name: "healthy",
+          status: "ok",
+          before_count: 2,
+          after_count: 1,
+        },
+        {
+          index: 1,
+          name: "broken",
+          kind: "subscription",
+          ref_name: "broken",
+          status: "error",
+          before_count: 0,
+          after_count: 0,
+          error: { code: "file_input_not_found", message: "remote returned status 404" },
+        },
+      ],
+      nodes: [
+        {
+          runtime_id: "node-1",
+          status: "unchanged",
+          input_index: 0,
+          probe: { alive: true, duration_ms: 42, method: "url_test" },
+          before: { name: "hk-1", type: "ss", server: "hk.example.test", port: 8388 },
+          after: { name: "hk-1", type: "ss", server: "hk.example.test", port: 8388 },
+        },
+        {
+          runtime_id: "node-2",
+          status: "removed",
+          input_index: 0,
+          probe: { alive: false, method: "url_test", error_code: "probe_timeout" },
+          before: { name: "hk-dead", type: "ss", server: "dead.example.test", port: 8388 },
+        },
+      ],
+      warnings: [],
+    });
+
+    expect(preview.inputs).toEqual([
+      {
+        index: 0,
+        name: "healthy",
+        kind: "subscription",
+        refName: "healthy",
+        status: "ok",
+        beforeCount: 2,
+        afterCount: 1,
+      },
+      {
+        index: 1,
+        name: "broken",
+        kind: "subscription",
+        refName: "broken",
+        status: "error",
+        beforeCount: 0,
+        afterCount: 0,
+        error: { code: "file_input_not_found", message: "remote returned status 404" },
+      },
+    ]);
+    expect(preview.nodes[0].inputIndex).toBe(0);
+    expect(preview.nodes[0].probe).toEqual({
+      alive: true,
+      durationMs: 42,
+      method: "url_test",
+    });
+    expect(preview.nodes[1].probe).toEqual({
+      alive: false,
+      method: "url_test",
+      errorCode: "probe_timeout",
+    });
+  });
 });

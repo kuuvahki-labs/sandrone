@@ -313,6 +313,7 @@ func (e *probeExecution) finish() *domain.ProbeResult {
 	report = e.service.prepareReport("probe", report)
 	result := &domain.ProbeResult{Results: e.results, Report: report}
 	processor.RecordProbe(e.ctx, result)
+	recordSubscriptionProbe(e.ctx, result)
 
 	success, unsupported, failure, cacheHits := probeCounts(result)
 	nodeCount := len(e.nodeSet.Nodes)

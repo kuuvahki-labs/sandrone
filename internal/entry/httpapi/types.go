@@ -70,14 +70,16 @@ type shareResponse struct {
 }
 
 type subscriptionPreviewResponse struct {
-	SubscriptionName string                               `json:"subscription_name"`
-	Type             domain.SubscriptionType              `json:"type,omitempty"`
-	Format           string                               `json:"format,omitempty"`
-	BeforeCount      int                                  `json:"before_count"`
-	AfterCount       int                                  `json:"after_count"`
-	StatusCounts     map[string]int                       `json:"status_counts"`
-	Nodes            []domain.SubscriptionPreviewNodeDiff `json:"nodes"`
-	Warnings         []domain.Warning                     `json:"warnings"`
+	SubscriptionName string                                  `json:"subscription_name"`
+	Type             domain.SubscriptionType                 `json:"type,omitempty"`
+	Format           string                                  `json:"format,omitempty"`
+	BeforeCount      int                                     `json:"before_count"`
+	AfterCount       int                                     `json:"after_count"`
+	StatusCounts     map[string]int                          `json:"status_counts"`
+	Inputs           []domain.SubscriptionPreviewInput       `json:"inputs,omitempty"`
+	Probe            *domain.SubscriptionPreviewProbeSummary `json:"probe,omitzero"`
+	Nodes            []domain.SubscriptionPreviewNodeDiff    `json:"nodes"`
+	Warnings         []domain.Warning                        `json:"warnings"`
 }
 
 type errorResponse struct {

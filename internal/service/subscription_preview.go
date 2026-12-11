@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"reflect"
+	"time"
 
 	"github.com/kuuvahki-labs/sandrone/internal/adapter/mihomo"
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -55,6 +56,13 @@ func (s *Service) PreviewSubscriptionRequest(ctx context.Context, req domain.Sub
 
 	nodes, counts := diffPreviewNodes(before.Nodes, after.Nodes)
 	attachPreviewTargetNames(nodes, "shadowrocket", mihomo.PreviewNodeNames(after.Nodes))
+	probeByRuntimeID, probeSummary := summarizePreviewProbes(execution.Probes)
+	attachPreviewNodeProbes(nodes, probeByRuntimeID)
+	var inputs []domain.SubscriptionPreviewInput
+	if sub.Type == domain.SubscriptionTypeCollection && len(execution.Inputs) > 0 {
+		attachPreviewNodeInputs(nodes, execution.Inputs)
+		inputs = summarizePreviewInputs(execution.Inputs, after.Nodes, probeByRuntimeID, probeSummary != nil)
+	}
 	return &domain.SubscriptionPreviewResult{
 		SubscriptionName:    sub.Name,
 		Type:                sub.Type,
@@ -62,10 +70,189 @@ func (s *Service) PreviewSubscriptionRequest(ctx context.Context, req domain.Sub
 		BeforeCount:         len(before.Nodes),
 		AfterCount:          len(after.Nodes),
 		StatusCounts:        counts,
+		Inputs:              inputs,
+		Probe:               probeSummary,
 		Nodes:               nodes,
 		Report:              report,
 		SnapshotCacheStatus: execution.snapshotCacheStatus,
 	}, nil
+}
+
+func summarizePreviewProbes(batches []subscriptionProbeBatch) (map[string]domain.NodeProbeResult, *domain.SubscriptionPreviewProbeSummary) {
+	if len(batches) == 0 {
+		return nil, nil
+	}
+	latest := map[string]domain.NodeProbeResult{}
+	order := []string{}
+	method := ""
+	core := ""
+	mixedMethod := false
+	mixedCore := false
+	for batchIndex, batch := range batches {
+		batchMethod := batch.Method
+		batchCore := batch.Core
+		for _, item := range batch.Results {
+			if batchMethod == "" && item.Method != "" {
+				batchMethod = item.Method
+			}
+			if batchCore == "" && item.Core != "" {
+				batchCore = item.Core
+			}
+			if item.RuntimeID == "" {
+				continue
+			}
+			if _, exists := latest[item.RuntimeID]; !exists {
+				order = append(order, item.RuntimeID)
+			}
+			latest[item.RuntimeID] = item
+		}
+		if batchIndex == 0 {
+			method = batchMethod
+			core = batchCore
+			continue
+		}
+		if batchMethod != method {
+			mixedMethod = true
+		}
+		if batchCore != core {
+			mixedCore = true
+		}
+	}
+	summary := &domain.SubscriptionPreviewProbeSummary{
+		TotalCount: len(order),
+	}
+	if !mixedMethod {
+		summary.Method = method
+	}
+	if !mixedCore {
+		summary.Core = core
+	}
+	var latestCheckedAt time.Time
+	for _, id := range order {
+		item := latest[id]
+		if item.CacheHit {
+			summary.CacheHitCount++
+		}
+		if item.CheckedAt.After(latestCheckedAt) {
+			latestCheckedAt = item.CheckedAt
+		}
+		switch {
+		case item.Alive:
+			summary.AliveCount++
+		case item.ErrorCode == string(domain.CodeProbeNodeUnsupported):
+			summary.UnsupportedCount++
+		default:
+			summary.FailedCount++
+		}
+	}
+	summary.CheckedAt = latestCheckedAt
+	return latest, summary
+}
+
+func attachPreviewNodeProbes(diffs []domain.SubscriptionPreviewNodeDiff, probeByRuntimeID map[string]domain.NodeProbeResult) {
+	if len(probeByRuntimeID) == 0 {
+		return
+	}
+	for index := range diffs {
+		obs, ok := probeByRuntimeID[diffs[index].RuntimeID]
+		if !ok {
+			continue
+		}
+		diffs[index].Probe = &domain.SubscriptionPreviewNodeProbe{
+			Alive:      obs.Alive,
+			DurationMS: obs.DurationMS,
+			Method:     obs.Method,
+			Core:       obs.Core,
+			Target:     obs.Target,
+			CacheHit:   obs.CacheHit,
+			CheckedAt:  obs.CheckedAt,
+			ErrorCode:  obs.ErrorCode,
+		}
+	}
+}
+
+func attachPreviewNodeInputs(diffs []domain.SubscriptionPreviewNodeDiff, traces []subscriptionInputTrace) {
+	inputByRuntimeID := map[string]int{}
+	for _, trace := range traces {
+		for _, id := range trace.RuntimeIDs {
+			if id != "" {
+				inputByRuntimeID[id] = trace.Index
+			}
+		}
+	}
+	for index := range diffs {
+		inputIndex, ok := inputByRuntimeID[diffs[index].RuntimeID]
+		if !ok {
+			continue
+		}
+		idx := inputIndex
+		diffs[index].InputIndex = &idx
+	}
+}
+
+func summarizePreviewInputs(
+	traces []subscriptionInputTrace,
+	afterNodes []domain.NodeIR,
+	probeByRuntimeID map[string]domain.NodeProbeResult,
+	hasProbe bool,
+) []domain.SubscriptionPreviewInput {
+	afterSet := make(map[string]struct{}, len(afterNodes))
+	for _, node := range afterNodes {
+		if id := domain.NodeRuntimeID(node); id != "" {
+			afterSet[id] = struct{}{}
+		}
+	}
+	out := make([]domain.SubscriptionPreviewInput, 0, len(traces))
+	for _, trace := range traces {
+		item := domain.SubscriptionPreviewInput{
+			Index:       trace.Index,
+			Name:        trace.Name,
+			Kind:        trace.Kind,
+			RefName:     trace.RefName,
+			BeforeCount: len(trace.RuntimeIDs),
+		}
+		if trace.Error != nil {
+			errCopy := *trace.Error
+			item.Error = &errCopy
+			item.Status = domain.SubscriptionPreviewInputStatusError
+			out = append(out, item)
+			continue
+		}
+		for _, id := range trace.RuntimeIDs {
+			if _, ok := afterSet[id]; ok {
+				item.AfterCount++
+			}
+		}
+		if item.AfterCount == 0 {
+			item.Status = domain.SubscriptionPreviewInputStatusEmpty
+		} else {
+			item.Status = domain.SubscriptionPreviewInputStatusOK
+		}
+		if hasProbe {
+			probeCounts := &domain.SubscriptionPreviewInputProbe{}
+			probedAny := false
+			for _, id := range trace.RuntimeIDs {
+				obs, ok := probeByRuntimeID[id]
+				if !ok {
+					continue
+				}
+				probedAny = true
+				switch {
+				case obs.Alive:
+					probeCounts.AliveCount++
+				case obs.ErrorCode == string(domain.CodeProbeNodeUnsupported):
+					probeCounts.UnsupportedCount++
+				default:
+					probeCounts.FailedCount++
+				}
+			}
+			if probedAny {
+				item.Probe = probeCounts
+			}
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 func attachPreviewTargetNames(diffs []domain.SubscriptionPreviewNodeDiff, target string, names []string) {

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -1286,4 +1287,237 @@ func (p *toggleErrorProcessor) ApplyNodes(_ context.Context, input domain.NodePr
 		return domain.NodeProcessOutput{}, errors.New("processor failed")
 	}
 	return domain.NodeProcessOutput{Nodes: slices.Clone(input.Nodes)}, nil
+}
+
+func TestServicePreviewSubscriptionCollectionInputsProbeAndSnapshotCache(t *testing.T) {
+	ctx := context.Background()
+	brokenServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "gone", http.StatusNotFound)
+	}))
+	defer brokenServer.Close()
+
+	checkedAt := time.Date(2026, 8, 12, 9, 30, 0, 0, time.UTC)
+	probeCalls := 0
+	svc := service.New(
+		service.WithFS(afero.NewMemMapFs()),
+		service.WithProbeEngine(fakeProbeEngine{probe: func(_ context.Context, req domain.ProbeRequest, nodes []domain.NodeIR, _ ...probe.Payload) (*domain.ProbeResult, error) {
+			probeCalls++
+			results := make([]domain.NodeProbeResult, len(nodes))
+			for index, node := range nodes {
+				alive := strings.Contains(node.Server, "alive")
+				item := domain.NodeProbeResult{
+					RuntimeID: domain.NodeRuntimeID(node),
+					NodeName:  node.Name,
+					Method:    string(req.Method),
+					Core:      req.Core,
+					Alive:     alive,
+					CheckedAt: checkedAt,
+				}
+				if alive {
+					item.DurationMS = 42
+				} else {
+					item.ErrorCode = string(domain.CodeProbeTimeout)
+					item.Error = "i/o timeout"
+				}
+				results[index] = item
+			}
+			return &domain.ProbeResult{
+				Results: results,
+				Report: domain.Report{
+					Probe: &domain.ProbeReport{
+						Method: string(req.Method),
+						Core:   req.Core,
+					},
+				},
+			}, nil
+		}}),
+	)
+
+	require.NoError(t, svc.PutSubscription(ctx, domain.Subscription{
+		Name:   "healthy",
+		Type:   domain.SubscriptionTypeLocal,
+		Format: "uri-list",
+		Content: "ss://aes-128-gcm:secret@alive-1.example:8388#hk-alive\n" +
+			"ss://aes-128-gcm:secret@dead-1.example:8388#hk-dead",
+	}))
+	require.NoError(t, svc.PutSubscription(ctx, domain.Subscription{
+		Name:    "zombie",
+		Type:    domain.SubscriptionTypeLocal,
+		Format:  "uri-list",
+		Content: "ss://aes-128-gcm:secret@dead-2.example:8388#sg-dead",
+	}))
+	require.NoError(t, svc.PutSubscription(ctx, domain.Subscription{
+		Name:   "broken",
+		Type:   domain.SubscriptionTypeRemote,
+		Format: "uri-list",
+		Remote: &domain.RemoteInput{URL: brokenServer.URL},
+	}))
+
+	ttl := 60
+	require.NoError(t, svc.PutSubscription(ctx, domain.Subscription{
+		Name:               "bundle",
+		Type:               domain.SubscriptionTypeCollection,
+		SnapshotTTLSeconds: &ttl,
+		Inputs: []domain.NodeInput{
+			{Name: "healthy", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "healthy"}},
+			{Name: "zombie", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "zombie"}},
+			{Name: "broken", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "broken"}},
+			{Name: "healthy-copy", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "healthy"}},
+		},
+		Processors: []domain.ProcessorSpec{
+			{
+				Type:  "dedup",
+				Stage: domain.StageNodes,
+				Params: params(t, map[string]any{
+					"strategy": "connection",
+				}),
+			},
+			{
+				Type:  "probe",
+				Stage: domain.StageNodes,
+				Params: params(t, map[string]any{
+					"method":    "url_test",
+					"fail_mode": "drop",
+					"annotate":  false,
+				}),
+			},
+		},
+	}))
+
+	first, err := svc.PreviewSubscription(ctx, "bundle")
+	require.NoError(t, err)
+	require.Equal(t, "miss", first.SnapshotCacheStatus)
+	require.Equal(t, 1, probeCalls)
+	assertBundleCollectionPreview(t, first, checkedAt)
+
+	second, err := svc.PreviewSubscription(ctx, "bundle")
+	require.NoError(t, err)
+	require.Equal(t, "hit", second.SnapshotCacheStatus)
+	require.Equal(t, 1, probeCalls)
+	assertBundleCollectionPreview(t, second, checkedAt)
+
+	refreshed, err := svc.PreviewSubscriptionRequest(ctx, domain.SubscriptionPreviewRequest{
+		Name:    "bundle",
+		Refresh: true,
+	})
+	require.NoError(t, err)
+	require.Equal(t, "bypass", refreshed.SnapshotCacheStatus)
+	require.Equal(t, 2, probeCalls)
+	assertBundleCollectionPreview(t, refreshed, checkedAt)
+}
+
+func assertBundleCollectionPreview(t *testing.T, preview *domain.SubscriptionPreviewResult, checkedAt time.Time) {
+	t.Helper()
+	require.Equal(t, 5, preview.BeforeCount)
+	require.Equal(t, 1, preview.AfterCount)
+	require.NotNil(t, preview.Probe)
+	require.Equal(t, &domain.SubscriptionPreviewProbeSummary{
+		TotalCount:  3,
+		AliveCount:  1,
+		FailedCount: 2,
+		Method:      "url_test",
+		Core:        "sing-box",
+		CheckedAt:   checkedAt,
+	}, preview.Probe)
+	require.Equal(t, []domain.SubscriptionPreviewInput{
+		{
+			Index:       0,
+			Name:        "healthy",
+			Kind:        "subscription",
+			RefName:     "healthy",
+			Status:      domain.SubscriptionPreviewInputStatusOK,
+			BeforeCount: 2,
+			AfterCount:  1,
+			Probe:       &domain.SubscriptionPreviewInputProbe{AliveCount: 1, FailedCount: 1},
+		},
+		{
+			Index:       1,
+			Name:        "zombie",
+			Kind:        "subscription",
+			RefName:     "zombie",
+			Status:      domain.SubscriptionPreviewInputStatusEmpty,
+			BeforeCount: 1,
+			AfterCount:  0,
+			Probe:       &domain.SubscriptionPreviewInputProbe{AliveCount: 0, FailedCount: 1},
+		},
+		{
+			Index:       2,
+			Name:        "broken",
+			Kind:        "subscription",
+			RefName:     "broken",
+			Status:      domain.SubscriptionPreviewInputStatusError,
+			BeforeCount: 0,
+			AfterCount:  0,
+			Error:       preview.Inputs[2].Error,
+		},
+		{
+			Index:       3,
+			Name:        "healthy",
+			Kind:        "subscription",
+			RefName:     "healthy",
+			Status:      domain.SubscriptionPreviewInputStatusEmpty,
+			BeforeCount: 2,
+			AfterCount:  0,
+		},
+	}, preview.Inputs)
+	require.NotNil(t, preview.Inputs[2].Error)
+	require.Equal(t, string(domain.CodeFileInputNotFound), preview.Inputs[2].Error.Code)
+
+	require.Len(t, preview.Nodes, 5)
+	probedRemoved := 0
+	dedupedRemoved := 0
+	for _, diff := range preview.Nodes {
+		require.NotNil(t, diff.InputIndex)
+		if diff.After != nil {
+			require.Empty(t, diff.After.Meta)
+			require.NotNil(t, diff.Probe)
+			require.True(t, diff.Probe.Alive)
+			require.Equal(t, 42, diff.Probe.DurationMS)
+		} else {
+			require.Equal(t, "removed", diff.Status)
+			if diff.Probe != nil {
+				probedRemoved++
+				require.False(t, diff.Probe.Alive)
+				require.Equal(t, string(domain.CodeProbeTimeout), diff.Probe.ErrorCode)
+			} else {
+				dedupedRemoved++
+			}
+		}
+	}
+	require.Equal(t, 2, probedRemoved)
+	require.Equal(t, 2, dedupedRemoved)
+}
+
+func TestServicePreviewSubscriptionWithoutProbeOmitsProbeFields(t *testing.T) {
+	ctx := context.Background()
+	svc := service.New(service.WithFS(afero.NewMemMapFs()))
+	require.NoError(t, svc.PutSubscription(ctx, domain.Subscription{
+		Name:    "source-a",
+		Type:    domain.SubscriptionTypeLocal,
+		Format:  "uri-list",
+		Content: "ss://aes-128-gcm:secret@example.com:8388#hk-1",
+	}))
+	require.NoError(t, svc.PutSubscription(ctx, domain.Subscription{
+		Name: "bundle-no-probe",
+		Type: domain.SubscriptionTypeCollection,
+		Inputs: []domain.NodeInput{
+			{Name: "source-a", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "source-a"}},
+		},
+	}))
+
+	single, err := svc.PreviewSubscription(ctx, "source-a")
+	require.NoError(t, err)
+	require.Nil(t, single.Probe)
+	require.Empty(t, single.Inputs)
+	require.Nil(t, single.Nodes[0].Probe)
+	require.Nil(t, single.Nodes[0].InputIndex)
+
+	bundle, err := svc.PreviewSubscription(ctx, "bundle-no-probe")
+	require.NoError(t, err)
+	require.Nil(t, bundle.Probe)
+	require.Len(t, bundle.Inputs, 1)
+	require.Nil(t, bundle.Inputs[0].Probe)
+	require.NotNil(t, bundle.Nodes[0].InputIndex)
+	require.Equal(t, 0, *bundle.Nodes[0].InputIndex)
+	require.Nil(t, bundle.Nodes[0].Probe)
 }

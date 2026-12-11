@@ -272,6 +272,42 @@ func TestSubscriptionPreviewReturnsSnapshotCacheStatusHeader(t *testing.T) {
 	require.Equal(t, "bypass", refreshed.Header().Get("X-Sandrone-Subscription-Snapshot"))
 }
 
+func TestSubscriptionPreviewExposesCollectionInputswithoutSnapshotBodyLeak(t *testing.T) {
+	ctx := context.Background()
+	rt := testRuntime(t, app.Config{})
+	require.NoError(t, rt.Service.PutSubscription(ctx, domain.Subscription{
+		Name:    "source-a",
+		Type:    domain.SubscriptionTypeLocal,
+		Format:  "uri-list",
+		Content: "ss://aes-128-gcm:secret@example.com:8388#node-a",
+	}))
+	require.NoError(t, rt.Service.PutSubscription(ctx, domain.Subscription{
+		Name: "bundle",
+		Type: domain.SubscriptionTypeCollection,
+		Inputs: []domain.NodeInput{
+			{Name: "source-a", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "source-a"}},
+			{Name: "missing", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "missing"}},
+		},
+	}))
+	server := httpapi.New(rt)
+
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodPost, "/v1/subscriptions/bundle/preview", nil))
+	require.Equal(t, http.StatusOK, response.Code)
+
+	var preview domain.SubscriptionPreviewResult
+	require.NoError(t, json.Unmarshal(response.Body.Bytes(), &preview))
+	require.Len(t, preview.Inputs, 2)
+	require.Equal(t, 0, preview.Inputs[0].Index)
+	require.Equal(t, domain.SubscriptionPreviewInputStatusOK, preview.Inputs[0].Status)
+	require.Equal(t, 1, preview.Inputs[0].AfterCount)
+	require.Equal(t, 1, preview.Inputs[1].Index)
+	require.Equal(t, domain.SubscriptionPreviewInputStatusError, preview.Inputs[1].Status)
+	require.NotNil(t, preview.Inputs[1].Error)
+	require.NotNil(t, preview.Nodes[0].InputIndex)
+	require.Equal(t, 0, *preview.Nodes[0].InputIndex)
+}
+
 func TestSubscriptionsEndpointUsesPlainTextContent(t *testing.T) {
 	rt := testRuntime(t, app.Config{})
 	server := httpapi.New(rt)

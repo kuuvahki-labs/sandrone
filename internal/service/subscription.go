@@ -2,10 +2,21 @@ package service
 
 import (
 	"context"
+	"errors"
+	"os"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
+
+type subscriptionInputTrace struct {
+	Index      int                                   `json:"index"`
+	Name       string                                `json:"name,omitempty"`
+	Kind       string                                `json:"kind,omitempty"`
+	RefName    string                                `json:"ref_name,omitempty"`
+	RuntimeIDs []string                              `json:"runtime_ids,omitempty"`
+	Error      *domain.SubscriptionPreviewInputError `json:"error,omitzero"`
+}
 
 type subscriptionBaseNodes struct {
 	Nodes        []domain.NodeIR
@@ -16,6 +27,7 @@ type subscriptionBaseNodes struct {
 	Meta         map[string]string
 	Source       *domain.SourceInfo
 	RemoteInput  *remoteInputResult
+	Inputs       []subscriptionInputTrace
 }
 
 func normalizeSubscription(sub domain.Subscription) (domain.Subscription, error) {
@@ -116,19 +128,43 @@ func (s *Service) collectionSubscriptionBaseNodes(ctx context.Context, sub domai
 	warnings := []domain.Warning{}
 	traffic := []domain.SubscriptionTrafficItem{}
 	meta := cloneStringMap(sub.Meta)
-	for _, input := range sub.Inputs {
+	inputs := make([]subscriptionInputTrace, 0, len(sub.Inputs))
+	for index, input := range sub.Inputs {
+		kind, refName, name := describeCollectionInput(input)
 		nodeSet, err := s.resolveNodeInputWithSubscriptionState(ctx, input, req, state)
 		if err != nil {
 			if input.Required || isSubscriptionCycleError(err) {
 				return nil, err
 			}
 			warnings = append(warnings, warningForNodeInputError(input, err))
+			inputs = append(inputs, subscriptionInputTrace{
+				Index:   index,
+				Name:    name,
+				Kind:    kind,
+				RefName: refName,
+				Error:   previewInputError(err),
+			})
 			continue
 		}
 		if nodeSet == nil {
+			inputs = append(inputs, subscriptionInputTrace{
+				Index:   index,
+				Name:    name,
+				Kind:    kind,
+				RefName: refName,
+			})
 			continue
 		}
+		start := len(nodes)
 		nodes = append(nodes, nodeSet.Nodes...)
+		domain.AssignNodeRuntimeIDs(nodes)
+		inputs = append(inputs, subscriptionInputTrace{
+			Index:      index,
+			Name:       name,
+			Kind:       kind,
+			RefName:    refName,
+			RuntimeIDs: nodeRuntimeIDs(nodes[start:]),
+		})
 		deps = append(deps, nodeSet.Dependencies...)
 		sources = append(sources, nodeSet.Sources...)
 		warnings = append(warnings, nodeSet.Warnings...)
@@ -142,7 +178,40 @@ func (s *Service) collectionSubscriptionBaseNodes(ctx context.Context, sub domai
 		Warnings:     warnings,
 		Traffic:      domain.CloneSubscriptionTrafficItems(traffic),
 		Meta:         meta,
+		Inputs:       inputs,
 	}, nil
+}
+
+func describeCollectionInput(input domain.NodeInput) (kind, refName, name string) {
+	inputType := strings.ToLower(strings.TrimSpace(input.Type))
+	refKind := strings.ToLower(strings.TrimSpace(input.Ref.Kind))
+	if inputType == "subscription" || (inputType == "ref" && refKind == "subscription") {
+		refName = strings.TrimSpace(refNameNode(input))
+		return "subscription", refName, firstNonEmptyString(refName, strings.TrimSpace(input.Name))
+	}
+	return inputType, "", firstNonEmptyString(strings.TrimSpace(input.Name), strings.TrimSpace(refNameNode(input)))
+}
+
+func previewInputError(err error) *domain.SubscriptionPreviewInputError {
+	if err == nil {
+		return nil
+	}
+	if appErr, ok := errors.AsType[*domain.AppError](err); ok {
+		return &domain.SubscriptionPreviewInputError{
+			Code:    string(appErr.Code),
+			Message: appErr.Message,
+		}
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return &domain.SubscriptionPreviewInputError{
+			Code:    string(domain.CodeFileInputNotFound),
+			Message: "requested resource was not found",
+		}
+	}
+	return &domain.SubscriptionPreviewInputError{
+		Code:    "internal_error",
+		Message: "internal server error",
+	}
 }
 
 func (s *Service) RenderSubscription(ctx context.Context, name string, format string, req domain.RequestInfo) (*domain.RenderResult, error) {

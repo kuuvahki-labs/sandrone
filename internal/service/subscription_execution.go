@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -19,12 +21,128 @@ type subscriptionExecutionRequest struct {
 	Refresh bool
 }
 
+type subscriptionProbeBatch struct {
+	Method  string                   `json:"method,omitempty"`
+	Core    string                   `json:"core,omitempty"`
+	Results []domain.NodeProbeResult `json:"results,omitempty"`
+}
+
+type subscriptionProbeCollectorKey struct{}
+
+type subscriptionProbeCollector struct {
+	mu   sync.Mutex
+	runs []subscriptionProbeBatch
+}
+
+func withSubscriptionProbeCollector(ctx context.Context, collector *subscriptionProbeCollector) context.Context {
+	return context.WithValue(ctx, subscriptionProbeCollectorKey{}, collector)
+}
+
+func withoutSubscriptionProbeCollector(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(subscriptionProbeCollectorKey{}).(*subscriptionProbeCollector); !ok {
+		return ctx
+	}
+	return context.WithValue(ctx, subscriptionProbeCollectorKey{}, (*subscriptionProbeCollector)(nil))
+}
+
+func recordSubscriptionProbe(ctx context.Context, result *domain.ProbeResult) {
+	if result == nil {
+		return
+	}
+	collector, _ := ctx.Value(subscriptionProbeCollectorKey{}).(*subscriptionProbeCollector)
+	if collector == nil {
+		return
+	}
+	method := ""
+	core := ""
+	if result.Report.Probe != nil {
+		method = result.Report.Probe.Method
+		core = result.Report.Probe.Core
+	}
+	batch := subscriptionProbeBatch{
+		Method:  method,
+		Core:    core,
+		Results: slices.Clone(result.Results),
+	}
+	collector.mu.Lock()
+	collector.runs = append(collector.runs, batch)
+	collector.mu.Unlock()
+}
+
+func (c *subscriptionProbeCollector) batches() []subscriptionProbeBatch {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return cloneSubscriptionProbeBatches(c.runs)
+}
+
+func cloneSubscriptionInputTraces(traces []subscriptionInputTrace) []subscriptionInputTrace {
+	if len(traces) == 0 {
+		return nil
+	}
+	out := make([]subscriptionInputTrace, len(traces))
+	for index, trace := range traces {
+		out[index] = trace
+		out[index].RuntimeIDs = cloneNonEmptySlice(trace.RuntimeIDs)
+		if trace.Error != nil {
+			errCopy := *trace.Error
+			out[index].Error = &errCopy
+		}
+	}
+	return out
+}
+
+func cloneSubscriptionProbeBatches(batches []subscriptionProbeBatch) []subscriptionProbeBatch {
+	if len(batches) == 0 {
+		return nil
+	}
+	out := make([]subscriptionProbeBatch, len(batches))
+	for index, batch := range batches {
+		out[index] = subscriptionProbeBatch{
+			Method:  batch.Method,
+			Core:    batch.Core,
+			Results: slices.Clone(batch.Results),
+		}
+	}
+	return out
+}
+
+func retainBeforeInputTraces(traces []subscriptionInputTrace, beforeNodes []domain.NodeIR) []subscriptionInputTrace {
+	if len(traces) == 0 {
+		return nil
+	}
+	beforeSet := make(map[string]struct{}, len(beforeNodes))
+	for _, node := range beforeNodes {
+		if id := domain.NodeRuntimeID(node); id != "" {
+			beforeSet[id] = struct{}{}
+		}
+	}
+	out := cloneSubscriptionInputTraces(traces)
+	for index := range out {
+		if len(out[index].RuntimeIDs) == 0 {
+			continue
+		}
+		kept := make([]string, 0, len(out[index].RuntimeIDs))
+		for _, id := range out[index].RuntimeIDs {
+			if _, ok := beforeSet[id]; ok {
+				kept = append(kept, id)
+			}
+		}
+		out[index].RuntimeIDs = cloneNonEmptySlice(kept)
+	}
+	return out
+}
+
 // subscriptionExecutionResult keeps the normalized input and final processed
 // node sets together so preview and other consumers cannot execute divergent
 // copies of the subscription pipeline.
 type subscriptionExecutionResult struct {
 	Before *domain.NodeSet
 	After  *domain.NodeSet
+	Inputs []subscriptionInputTrace
+	Probes []subscriptionProbeBatch
 
 	snapshotCacheStatus string
 }
@@ -33,7 +151,11 @@ func (r *subscriptionExecutionResult) clone() *subscriptionExecutionResult {
 	if r == nil {
 		return nil
 	}
-	out := &subscriptionExecutionResult{snapshotCacheStatus: r.snapshotCacheStatus}
+	out := &subscriptionExecutionResult{
+		Inputs:              cloneSubscriptionInputTraces(r.Inputs),
+		Probes:              cloneSubscriptionProbeBatches(r.Probes),
+		snapshotCacheStatus: r.snapshotCacheStatus,
+	}
 	if r.Before != nil {
 		out.Before = r.Before.Clone()
 	}
@@ -184,7 +306,8 @@ func (s *Service) executeSubscription(
 		Traffic:      domain.CloneSubscriptionTrafficItems(base.Traffic),
 		Meta:         cloneStringMap(base.Meta),
 	}
-	processed, err := s.registry.RunNodes(ctx, sub.Processors, domain.NodeProcessInput{
+	probeCollector := &subscriptionProbeCollector{}
+	processed, err := s.registry.RunNodes(withSubscriptionProbeCollector(ctx, probeCollector), sub.Processors, domain.NodeProcessInput{
 		Target: "",
 		Nodes:  append([]domain.NodeIR{}, before.Nodes...),
 		Context: domain.NodeContext{
@@ -217,7 +340,10 @@ func (s *Service) executeSubscription(
 		Meta:         cloneStringMap(before.Meta),
 	}
 	result := &subscriptionExecutionResult{
-		Before: before, After: after,
+		Before:              before,
+		After:               after,
+		Inputs:              retainBeforeInputTraces(base.Inputs, before.Nodes),
+		Probes:              probeCollector.batches(),
 		snapshotCacheStatus: snapshotStatus,
 	}
 	if memoKey != "" {

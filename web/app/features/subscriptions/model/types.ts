@@ -38,12 +38,28 @@ export interface SubscriptionDefinition {
 
 export type SubscriptionPreviewStatus = "added" | "modified" | "removed" | "unchanged";
 
+export type SubscriptionPreviewInputStatus = "ok" | "empty" | "error";
+
 export interface SubscriptionPreviewProbe {
   alive: boolean;
   durationMs?: number;
   method?: string;
   checkedAt?: string;
   errorCode?: string;
+}
+
+export interface SubscriptionPreviewInput {
+  index: number;
+  name: string;
+  kind?: string;
+  refName?: string;
+  status: SubscriptionPreviewInputStatus;
+  beforeCount: number;
+  afterCount: number;
+  error?: {
+    code: string;
+    message: string;
+  };
 }
 
 export interface SubscriptionPreviewNode {
@@ -81,6 +97,8 @@ export type SubscriptionPreviewWarning = PreviewWarning;
 export interface SubscriptionPreviewNodeDiff {
   runtimeId: string;
   status: SubscriptionPreviewStatus;
+  inputIndex?: number;
+  probe?: SubscriptionPreviewProbe;
   before?: SubscriptionPreviewNode;
   after?: SubscriptionPreviewNode;
   targetNames?: Record<string, string>;
@@ -92,6 +110,7 @@ export interface SubscriptionPreview {
   beforeCount: number;
   afterCount: number;
   statusCounts: Record<SubscriptionPreviewStatus, number>;
+  inputs?: SubscriptionPreviewInput[];
   nodes: SubscriptionPreviewNodeDiff[];
   warnings: SubscriptionPreviewWarning[];
 }

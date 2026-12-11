@@ -1,5 +1,7 @@
 package domain
 
+import "time"
+
 // RemoteInput describes a bounded HTTP(S) input fetched for a single request.
 type RemoteInput struct {
 	URL             string `json:"url,omitempty" yaml:"url,omitempty"`
@@ -32,16 +34,71 @@ type ParseResult struct {
 	Report Report      `json:"report,omitempty" yaml:"report,omitempty"`
 }
 
+type SubscriptionPreviewInputStatus string
+
+const (
+	SubscriptionPreviewInputStatusOK    SubscriptionPreviewInputStatus = "ok"
+	SubscriptionPreviewInputStatusEmpty SubscriptionPreviewInputStatus = "empty"
+	SubscriptionPreviewInputStatusError SubscriptionPreviewInputStatus = "error"
+)
+
+type SubscriptionPreviewInputError struct {
+	Code    string `json:"code" yaml:"code"`
+	Message string `json:"message" yaml:"message"`
+}
+
+type SubscriptionPreviewInputProbe struct {
+	AliveCount       int `json:"alive_count" yaml:"alive_count"`
+	FailedCount      int `json:"failed_count" yaml:"failed_count"`
+	UnsupportedCount int `json:"unsupported_count,omitzero" yaml:"unsupported_count,omitempty"`
+}
+
+type SubscriptionPreviewInput struct {
+	Index       int                            `json:"index" yaml:"index"`
+	Name        string                         `json:"name,omitempty" yaml:"name,omitempty"`
+	Kind        string                         `json:"kind,omitempty" yaml:"kind,omitempty"`
+	RefName     string                         `json:"ref_name,omitempty" yaml:"ref_name,omitempty"`
+	Status      SubscriptionPreviewInputStatus `json:"status" yaml:"status"`
+	BeforeCount int                            `json:"before_count" yaml:"before_count"`
+	AfterCount  int                            `json:"after_count" yaml:"after_count"`
+	Probe       *SubscriptionPreviewInputProbe `json:"probe,omitzero" yaml:"probe,omitempty"`
+	Error       *SubscriptionPreviewInputError `json:"error,omitzero" yaml:"error,omitempty"`
+}
+
+type SubscriptionPreviewProbeSummary struct {
+	TotalCount       int       `json:"total_count" yaml:"total_count"`
+	AliveCount       int       `json:"alive_count" yaml:"alive_count"`
+	FailedCount      int       `json:"failed_count" yaml:"failed_count"`
+	UnsupportedCount int       `json:"unsupported_count,omitzero" yaml:"unsupported_count,omitempty"`
+	CacheHitCount    int       `json:"cache_hit_count,omitzero" yaml:"cache_hit_count,omitempty"`
+	Method           string    `json:"method,omitempty" yaml:"method,omitempty"`
+	Core             string    `json:"core,omitempty" yaml:"core,omitempty"`
+	CheckedAt        time.Time `json:"checked_at,omitzero" yaml:"checked_at,omitempty"`
+}
+
+type SubscriptionPreviewNodeProbe struct {
+	Alive      bool      `json:"alive" yaml:"alive"`
+	DurationMS int       `json:"duration_ms,omitzero" yaml:"duration_ms,omitempty"`
+	Method     string    `json:"method,omitempty" yaml:"method,omitempty"`
+	Core       string    `json:"core,omitempty" yaml:"core,omitempty"`
+	Target     string    `json:"target,omitempty" yaml:"target,omitempty"`
+	CacheHit   bool      `json:"cache_hit,omitzero" yaml:"cache_hit,omitempty"`
+	CheckedAt  time.Time `json:"checked_at,omitzero" yaml:"checked_at,omitempty"`
+	ErrorCode  string    `json:"error_code,omitempty" yaml:"error_code,omitempty"`
+}
+
 type SubscriptionPreviewResult struct {
-	SubscriptionName    string                        `json:"subscription_name" yaml:"subscription_name"`
-	Type                SubscriptionType              `json:"type,omitempty" yaml:"type,omitempty"`
-	Format              string                        `json:"format,omitempty" yaml:"format,omitempty"`
-	BeforeCount         int                           `json:"before_count" yaml:"before_count"`
-	AfterCount          int                           `json:"after_count" yaml:"after_count"`
-	StatusCounts        map[string]int                `json:"status_counts" yaml:"status_counts"`
-	Nodes               []SubscriptionPreviewNodeDiff `json:"nodes" yaml:"nodes"`
-	Report              Report                        `json:"report,omitempty" yaml:"report,omitempty"`
-	SnapshotCacheStatus string                        `json:"-" yaml:"-"`
+	SubscriptionName    string                           `json:"subscription_name" yaml:"subscription_name"`
+	Type                SubscriptionType                 `json:"type,omitempty" yaml:"type,omitempty"`
+	Format              string                           `json:"format,omitempty" yaml:"format,omitempty"`
+	BeforeCount         int                              `json:"before_count" yaml:"before_count"`
+	AfterCount          int                              `json:"after_count" yaml:"after_count"`
+	StatusCounts        map[string]int                   `json:"status_counts" yaml:"status_counts"`
+	Inputs              []SubscriptionPreviewInput       `json:"inputs,omitempty" yaml:"inputs,omitempty"`
+	Probe               *SubscriptionPreviewProbeSummary `json:"probe,omitzero" yaml:"probe,omitempty"`
+	Nodes               []SubscriptionPreviewNodeDiff    `json:"nodes" yaml:"nodes"`
+	Report              Report                           `json:"report,omitempty" yaml:"report,omitempty"`
+	SnapshotCacheStatus string                           `json:"-" yaml:"-"`
 }
 
 type SubscriptionPreviewRequest struct {
@@ -51,11 +108,13 @@ type SubscriptionPreviewRequest struct {
 }
 
 type SubscriptionPreviewNodeDiff struct {
-	RuntimeID   string            `json:"runtime_id" yaml:"runtime_id"`
-	Status      string            `json:"status" yaml:"status"`
-	Before      *NodeIR           `json:"before,omitzero" yaml:"before,omitempty"`
-	After       *NodeIR           `json:"after,omitzero" yaml:"after,omitempty"`
-	TargetNames map[string]string `json:"target_names,omitempty" yaml:"target_names,omitempty"`
+	RuntimeID   string                        `json:"runtime_id" yaml:"runtime_id"`
+	Status      string                        `json:"status" yaml:"status"`
+	InputIndex  *int                          `json:"input_index,omitempty" yaml:"input_index,omitempty"`
+	Probe       *SubscriptionPreviewNodeProbe `json:"probe,omitzero" yaml:"probe,omitempty"`
+	Before      *NodeIR                       `json:"before,omitzero" yaml:"before,omitempty"`
+	After       *NodeIR                       `json:"after,omitzero" yaml:"after,omitempty"`
+	TargetNames map[string]string             `json:"target_names,omitempty" yaml:"target_names,omitempty"`
 }
 
 type SubscriptionTrafficRequest struct {
