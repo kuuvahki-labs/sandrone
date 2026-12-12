@@ -110,22 +110,3 @@ func (stubTagProcessor) ApplyNodes(_ context.Context, in domain.NodeProcessInput
 	}
 	return domain.NodeProcessOutput{Nodes: out}, nil
 }
-
-func setParam(values domain.Parameters[jsontext.Value], key string, value jsontext.Value) domain.Parameters[jsontext.Value] {
-	for i := range values {
-		if values[i].Key == key {
-			values[i].Value = value
-			return values
-		}
-	}
-	return append(values, domain.Parameter[jsontext.Value]{Key: key, Value: value, Enabled: true})
-}
-func withoutParam(values domain.Parameters[jsontext.Value], key string) domain.Parameters[jsontext.Value] {
-	out := domain.Parameters[jsontext.Value]{}
-	for _, entry := range values {
-		if entry.Key != key {
-			out = append(out, entry)
-		}
-	}
-	return out
-}

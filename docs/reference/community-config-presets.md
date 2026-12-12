@@ -49,7 +49,7 @@
 | OpenClash Fake-IP 规则（跟随上游） | 使用 OpenClash 维护的完整兼容列表；Mihomo。 | 关 | 添加唯一 `domain`/`text` HTTP rule-provider，并通过 `fake-ip-filter+` 引用；每 86400 秒检查 jsDelivr 上的 OpenClash `master`。 | 初次下载失败时扩展列表不生效；列表包含 `+.qq.com` 等较宽规则，真实 IP 范围更大。 | 与稳定、ShellCrash Fake-IP 规则互斥。 | [OpenClash 列表](https://github.com/vernesong/OpenClash/blob/master/luci-app-openclash/root/etc/openclash/custom/openclash_custom_fake_filter.list) |
 | ShellCrash Fake-IP 规则（跟随上游） | 使用 ShellCrash 维护的完整兼容列表；Mihomo。 | 关 | 添加唯一 `domain`/`text` HTTP rule-provider，并通过 `fake-ip-filter+` 引用；每 86400 秒检查 jsDelivr 上的 ShellCrash `dev`。 | 初次下载失败时扩展列表不生效；上游变更会在用户未修改 FileSpec 时改变实际命中集合。 | 与稳定、OpenClash Fake-IP 规则互斥。 | [ShellCrash 列表](https://github.com/juewuy/ShellCrash/blob/dev/public/fake_ip_filter.list) |
 | QUIC 强制回退 | 绕开质量差或受限的 UDP/443 路径；Mihomo。 | 关 | 在通用规则前拒绝 UDP 目标端口 443。 | 强制 TCP 回退、失去 HTTP/3 优势；依赖 UDP/443 的应用可能失败。 | 无。 | [RFC 9000](https://www.rfc-editor.org/rfc/rfc9000)、[社区配置索引](https://gui-for-cores.github.io/guide/gfs/community) |
-| Tailscale 共存 | 让系统中独立运行的 Tailscale 与 Mihomo TUN 共存；Mihomo。 | 关 | `tailscale.com` 在通用规则前使用 `DIRECT`；标准 Tailnet IPv4/IPv6 段也使用 `DIRECT` 兜底；`ts.net` 保持 MagicDNS，并把这些地址排除出 TUN。完整内容见[共存配置](../../web/app/features/files/drivers/mihomo/preset-content/tailscale-external.yaml)。 | `ts.net` 不添加域名级 `DIRECT`，以保留 `nameserver-policy` 对 MagicDNS 的选择；系统 Tailscale 和 base TUN 必须仍然存在并正确配置。 | 无内建依赖或冲突；原生示例需手动替换此处理器。 | [Tailscale MagicDNS](https://tailscale.com/docs/features/magicdns)、[Tailscale DNS](https://tailscale.com/docs/reference/dns-in-tailscale) |
+| Tailscale 共存 | 让系统中独立运行的 Tailscale 与 Mihomo TUN 共存；Mihomo。 | 关 | `tailscale.com` 在通用规则前使用 `DIRECT`；标准 Tailnet IPv4/IPv6 段也使用 `DIRECT` 兜底；`ts.net` 保持 MagicDNS，并把这些地址排除出 TUN。完整内容见[共存配置](../../web/app/features/files/drivers/mihomo/preset-content/tailscale-external.yaml)。 | `ts.net` 不添加域名级 `DIRECT`，以保留 `nameserver-policy` 对 MagicDNS 的选择；系统 Tailscale 和 base TUN 必须仍然存在并正确配置。 | 无内建依赖或冲突。 | [Tailscale MagicDNS](https://tailscale.com/docs/features/magicdns)、[Tailscale DNS](https://tailscale.com/docs/reference/dns-in-tailscale) |
 
 ## sing-box 预设
 
@@ -109,7 +109,7 @@ driver 先展开成功渲染的订阅节点名（包括 endpoint），JS 再筛�
 | QUIC 强制回退 | 迫使兼容流量回退至 TCP。 | 关 | 在通用规则前插入 `{protocol:"quic",action:"reject"}`；协议识别由 base 的 sniff 规则提供。 | 失去 HTTP/3 优势；若用户移除 base sniff，规则可能不再命中。 | 无。 | [RFC 9000](https://www.rfc-editor.org/rfc/rfc9000)、[sing-box Protocol](https://sing-box.sagernet.org/configuration/route/rule/#protocol) |
 | Fake-IP 兼容扩展（稳定） | 让额外的兼容域名返回真实 IP。 | 关 | 从 `domain`、`domain_suffix`、`domain_regex` 参数建立一个受管的纯域名 inline rule-set，并把真实 resolver 规则插在所有 FakeIP 规则之前；可显式指定 resolver。 | 例外只改变 DNS 答案，不自动改变路由策略；列表或 resolver 非法时生成失败。 | 需要现有 FakeIP server；与 DustinWin 上游规则互斥，并与 base 内置例外叠加。 | [sing-box DNS rule](https://sing-box.sagernet.org/configuration/dns/rule/)、[sing-box FakeIP](https://sing-box.sagernet.org/configuration/dns/server/fakeip/) |
 | DustinWin Fake-IP 规则 | 用 sing-box 原生远程 rule-set 跟随社区维护的真实 IP 例外。 | 关 | 建立固定来源的 binary remote rule-set，以显式 HTTP client 下载并每 `1d` 检查；真实 resolver 规则插在最早的 FakeIP 规则之前，可显式指定 resolver。不添加 `DIRECT` 路由，也不改 DNS 或路由最终策略。 | 内容和较宽的关键字匹配由第三方上游动态维护；CDN 缓存可能推迟新版本可见时间，`1d` 不是更新到达保证。例外只改变 DNS 答案。 | 需要现有 FakeIP server，以及 `route.default_http_client` 引用的 HTTP client；未指定默认时只接受唯一一个已配置 client。与稳定扩展互斥，切换时原位替换。 | [DustinWin ruleset_geodata](https://github.com/DustinWin/ruleset_geodata)、[sing-box Rule Set](https://sing-box.sagernet.org/configuration/rule-set/)、[sing-box DNS rule](https://sing-box.sagernet.org/configuration/dns/rule/) |
-| Tailscale 共存 | 让系统 Tailscale 与 sing-box TUN 共存。 | 关 | `tailscale.com` 和标准 Tailnet IPv4/IPv6 段在路由规则前使用 `direct`；`ts.net` 继续使用 MagicDNS，并绕开 TUN；FakeIP 下 `tailscale.com` 走原默认真实 DNS（条件见下文）。不创建 endpoint，不改最终策略；完整内容见[脚本](../../web/app/features/files/processors/scripts/sing-box-tailscale-external.js)。 | 系统 Tailscale 和 base TUN 必须仍然存在并正确配置；FakeIP 的默认 DNS 不符合复用条件时处理器报错。 | 无内建依赖或冲突；原生示例需手动替换此处理器。 | [Tailscale MagicDNS](https://tailscale.com/docs/features/magicdns)、[Tailscale DNS](https://tailscale.com/docs/reference/dns-in-tailscale) |
+| Tailscale 共存 | 让系统 Tailscale 与 sing-box TUN 共存。 | 关 | `tailscale.com` 和标准 Tailnet IPv4/IPv6 段在路由规则前使用 `direct`；`ts.net` 继续使用 MagicDNS，并绕开 TUN；FakeIP 下 `tailscale.com` 走原默认真实 DNS（条件见下文）。不创建 endpoint，不改最终策略；完整内容见[脚本](../../web/app/features/files/processors/scripts/sing-box-tailscale-external.js)。 | 系统 Tailscale 和 base TUN 必须仍然存在并正确配置；FakeIP 的默认 DNS 不符合复用条件时处理器报错。 | 无内建依赖或冲突。 | [Tailscale MagicDNS](https://tailscale.com/docs/features/magicdns)、[Tailscale DNS](https://tailscale.com/docs/reference/dns-in-tailscale) |
 
 Fake-IP 扩展的保存参数是 `preset_id:"fakeip-compat"`、三个字符串数组
 `domain`/`domain_suffix`/`domain_regex` 和可选 `server` tag；三个数组合计至少一项。
@@ -119,16 +119,6 @@ DustinWin 上游规则的保存参数仅是 `preset_id:"fakeip-ruleset-geodata"`
 未设置时仅在 `http_clients` 恰有一个带 tag 的项目时使用它，否则生成失败。上游当前
 转换内容包含 `ntp`、`stun`、`time` 等较宽的关键字规则，具体命中范围可随后续发布变化；
 sing-box 的 `1d` 只控制重新检查间隔，不能绕过 jsDelivr 缓存或保证一天内取得新产物。
-Mihomo 与 sing-box 的原生接管不再作为内建预设；需要客户端自身拥有 Tailscale
-endpoint 时，可登记并使用[原生接管示例脚本](../../examples/scripts/tailscale-native.js)。
-该示例只支持 Mihomo 与 sing-box，`auth_key` 为空时保留客户端的交互式登录行为。
-使用前移除同一文件的 Tailscale 共存预设；家庭网络自动分流脚本放在原生接管之后。它不参与
-内建预设的冲突规划。Mihomo、sing-box 都需要现有 TUN 与可安全插入的路由锚点。
-登记为 `kind:"script"` 的脚本资源后，文件处理器可用
-`source:{"type":"file","name":"tailscale-native.js"}` 引用，并在脚本参数 `auth_key` 中
-填写目标核心的 Auth Key；脚本参数不需要 `preset_id`。
-Shadowrocket 的原生 `TAILSCALE` policy 仍由 Shadowrocket 自己的预设和客户端 key
-配置负责，语义独立于这个示例。
 
 ## Shadowrocket 预设
 
@@ -146,35 +136,8 @@ Mihomo、sing-box 的内建 Tailscale 选项只有关闭和外部共存：没有
 Shadowrocket 共存会把 Tailnet 流量旁路到物理网络，不支持同机双 VPN 共存语义；
 离开有 Tailnet 路由的 LAN 后，需要切换模式或重新配置。
 
-原生接管示例只在 `args.tailscale` 为字符串 `"1"` 时运行。按需启用时，在文件或分享链接上
-加 `?arg.tailscale=1`（已有查询参数时加 `&arg.tailscale=1`）。若希望默认启用，可在
-处理器的 `args` 里保存 `"tailscale":"1"`，单次请求加 `arg.tailscale=0` 即可关闭。
-
-原生接管示例在 processor `args` 中使用可编辑 `auth_key`。非空值会随文件配置保存并
-写入目标核心；空值则省略该字段，由目标核心提供交互式登录。认证由目标客户端完成。
-要让本机应用通过 sing-box TUN 访问远端子网，在这个脚本处理器的 `args` 中填写
-`{"subnets":"192.0.2.0/24"}`，然后用 `?arg.tailscale=1` 获取配置。也可在单次请求中使用
-`?arg.tailscale=1&arg.subnets=192.0.2.0%2F24`。多个 IPv4 或 IPv6 网段可在处理器参数中填 CIDR 数组。远端子网路由器
-须发布相应网段，Tailnet 已批准路由并允许访问。访问 IPv6 子网前，在 sing-box 的
-TUN inbound `address`（默认模板为 `tun-in.address`）中配置 IPv6 前缀。省略 `subnets` 时按原设置访问 Tailnet 节点。
-
-从原始配置重新生成文件，在客户端加载并开启 TUN 后，应用可以直接访问子网 IP。
-脚本开启 `ts-ep.accept_routes`，把指定网段路由到 `ts-ep`，并从已有的
-`route_exclude_address` 中精确扣除它们。指定子网路由优先于 DNS 劫持和
-[默认私网直连](client-routing-dns.md#各客户端-dns-路径)。若启用了家庭分流且当前在家，
-匹配的家庭网段优先走本地直连。
-`subnets` 适用于 sing-box；Mihomo 子网及 Exit Node 等选项仍需按客户端语义编辑示例脚本。
-
-sing-box 的固定目标 v1.14.4 在 route 与 DNS rule 都使用 `preferred_by` 匹配
-endpoint 提供的 MagicDNS 域名和 allowed IP。原生示例的 `ts-dns` 开启
-`accept_search_domain`，使 Tailnet 中存在的无点短名也能匹配；DNS 规则位于
-`custom-hosts` 和 `preferred_by` 本地规则之后、单标签 `local` DNS（默认模板为 `dns-local`）规则之前，
-未找到单标签规则时放在 FakeIP 之前。路由中的节点名规则位于来源访问控制和 sniff
-之后、本地 DNS 的 resolve 之前，避免 mixed inbound 的短名先被本地解析接管。
-MagicDNS server 关闭 `accept_default_resolvers`，普通查询不会把 Tailscale resolver
-当作全局 fallback。共存预设将 `ts.net`、
-`tailscale.com` 的 DNS 规则放在 FakeIP 规则之前，并把后者及 Tailnet 地址段的
-`direct` 路由放在安全锚点之前。
+sing-box 共存预设将 `ts.net`、`tailscale.com` 的 DNS 规则放在 FakeIP 规则之前，
+并把 `tailscale.com` 和 Tailnet 地址段的直连规则插在通用规则之前。
 
 sing-box 共存预设按 v1.14 识别带 tag 的 `type:"fakeip"` server；仅在存在
 FakeIP server 时添加 `domain_suffix:["tailscale.com"]` 真实 DNS 规则。

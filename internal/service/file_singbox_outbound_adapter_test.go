@@ -3,6 +3,7 @@
 package service_test
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"maps"
 	"testing"
@@ -274,4 +275,14 @@ func assertSingBoxOutboundAdapterCoreAccepts(t *testing.T, content []byte) {
 	instance, err := box.New(box.Options{Context: ctx, Options: options})
 	require.NoError(t, err)
 	require.NoError(t, instance.Close())
+}
+
+func setParam(values domain.Parameters[jsontext.Value], key string, value jsontext.Value) domain.Parameters[jsontext.Value] {
+	for i := range values {
+		if values[i].Key == key {
+			values[i].Value = value
+			return values
+		}
+	}
+	return append(values, domain.Parameter[jsontext.Value]{Key: key, Value: value, Enabled: true})
 }

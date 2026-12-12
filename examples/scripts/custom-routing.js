@@ -55,8 +55,6 @@ function applyOperation(content, args, api, adapter) {
     return adapter.apply(content, args, api);
 }
 
-/* Mihomo */
-
 function applyMihomo(content, args, api) {
     var document = api.yaml.parse(content);
     if (!isObject(document) || !Array.isArray(document.rules)) {
@@ -107,8 +105,6 @@ function mihomoFinalPolicy(rules) {
     }
     throw new Error("custom-routing.js cannot find Mihomo MATCH policy for route=proxy");
 }
-
-/* sing-box */
 
 function applySingBox(content, args, api) {
     var document = api.json.parse(content);
@@ -200,8 +196,6 @@ function isSingBoxMatchAllRoute(rule) {
     });
 }
 
-/* Shadowrocket */
-
 function applyShadowrocket(content, args, api) {
     var document = api.ini.parse(content);
     if (!isObject(document) || !Array.isArray(document.sections)) {
@@ -267,8 +261,6 @@ function shadowrocketFinalPolicy(sections) {
     }
     throw new Error("custom-routing.js cannot find Shadowrocket FINAL policy for route=proxy");
 }
-
-/* 参数、路由映射与校验 */
 
 function resolveRoute(routeName, kind, routes, finalPolicy) {
     routeName = routeName.trim();

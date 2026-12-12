@@ -38,7 +38,5 @@ preview/render 只适用于已保存的 Subscription。FileSpec 的 `spec`、`so
 先读取对应 stage 的 processor schema；脚本还需读取 script API schema。脚本运行在
 注入 Sandrone API 的 ECMAScript 环境中，不是 Node.js；file-stage processor 按声明
 顺序执行。构造保存的参数数组或处理备注、启停时，查阅[参数集合](https://github.com/kuuvahki-labs/sandrone/blob/main/docs/reference/processors.md#参数集合)，区别于运行时 `input.args` 对象。
-写法与登记方式见[脚本指南](https://github.com/kuuvahki-labs/sandrone/blob/main/docs/how-to/write-processor-script.md)，
-可复用实现见 [examples/scripts](https://github.com/kuuvahki-labs/sandrone/tree/main/examples/scripts)
-和 [examples/script-templates](https://github.com/kuuvahki-labs/sandrone/tree/main/examples/script-templates)。
+写法与登记方式见[脚本指南](https://github.com/kuuvahki-labs/sandrone/blob/main/docs/how-to/write-processor-script.md)。
 草稿诊断可使用本地 CLI `sandrone diagnose`；HTTP 和 MCP 不直接提供 diagnose。

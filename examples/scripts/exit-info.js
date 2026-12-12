@@ -12,7 +12,7 @@ function main(input, api) {
   });
   var byIndex = [];
   results.forEach(function (result) { byIndex[result.index] = result; });
-  // Update observations only after the exact input nodes have been requested.
+  // 请求接口需要原始节点，完成查询后才能改写元数据。
   input.nodes.forEach(function (node, index) {
     node.meta = node.meta || {};
     delete node.meta["exit.ip"];

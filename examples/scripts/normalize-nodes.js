@@ -84,7 +84,6 @@ var PROTOCOL_NAMES = {
     anytls: "AnyTLS"
 };
 
-// 单一地区注册表：代码、中文名、英文名。常见城市和历史写法在别名表补充。
 var REGION_ROWS = [
     ["HK", "香港", "Hong Kong"],
     ["MO", "澳门", "Macao"],

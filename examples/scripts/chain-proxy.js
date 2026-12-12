@@ -107,8 +107,6 @@ function applyOperation(content, args, api, adapter) {
     return adapter.stringify(document, api);
 }
 
-/* Mihomo adapter */
-
 function parseMihomo(content, api) {
     var document = api.yaml.parse(content);
     return document || {};
@@ -158,8 +156,6 @@ function appendLandingExclusion(group, landing) {
     if (current.indexOf(pattern) === -1) group["exclude-filter"] = current ? current + "|" + pattern : pattern;
 }
 
-/* sing-box adapter */
-
 function parseSingBox(content, api) {
     var document = api.json.parse(content);
     return document || {};
@@ -207,8 +203,6 @@ function isProxyOutbound(outbound) {
         && typeof outbound.tag === "string"
         && outbound.tag.trim() !== "";
 }
-
-/* 参数与通用工具 */
 
 function upsert(values, key, name, replacement) {
     var found = false;

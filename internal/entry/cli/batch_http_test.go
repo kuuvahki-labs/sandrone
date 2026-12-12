@@ -20,7 +20,7 @@ import (
 	"github.com/kuuvahki-labs/sandrone/pkg/sandrone"
 )
 
-func TestBatchConvertThroughProxyWithExitPipeline(t *testing.T) {
+func TestBatchConvertThroughProxyWithScriptHTTP(t *testing.T) {
 	var requests atomic.Int32
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodConnect || r.Host != "exit.invalid:80" {
@@ -43,7 +43,7 @@ func TestBatchConvertThroughProxyWithExitPipeline(t *testing.T) {
 			return
 		}
 		requests.Add(1)
-		body := "ip=8.8.8.8\nloc=US\n"
+		body := "proxied"
 		_, _ = fmt.Fprintf(rw, "HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n%s", len(body), body)
 		_ = rw.Flush()
 	}))
@@ -62,14 +62,18 @@ func TestBatchConvertThroughProxyWithExitPipeline(t *testing.T) {
 	require.NoError(t, err)
 	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(nodeBody) }))
 	defer source.Close()
-	script, err := os.ReadFile("../../../examples/scripts/exit-info.js")
-	require.NoError(t, err)
+	const script = `function main(input, api) {
+		api.http.request(input.nodes, {url: input.args.url}).forEach(function (result) {
+			input.nodes[result.index].meta = {http: result.error ? "failed" : result.status_code + ":" + result.body};
+		});
+		return input;
+	}`
 	processors, err := json.Marshal([]map[string]any{
 		{"type": "dedup", "stage": "nodes", "params": []map[string]any{{"key": "strategy", "value": "connection", "enabled": true}}},
 		{"type": "script", "stage": "nodes", "params": []map[string]any{
 			{"key": "timeout_ms", "value": 10000, "enabled": true},
 			{"key": "args", "value": []map[string]any{{"key": "url", "value": "http://exit.invalid/trace", "enabled": true}}, "enabled": true},
-			{"key": "source", "value": map[string]any{"type": "inline", "content": string(script)}, "enabled": true},
+			{"key": "source", "value": map[string]any{"type": "inline", "content": script}, "enabled": true},
 		}},
 	})
 	require.NoError(t, err)
@@ -86,15 +90,13 @@ func TestBatchConvertThroughProxyWithExitPipeline(t *testing.T) {
 	require.NoError(t, err)
 	var result []sandrone.NodeIR
 	require.NoError(t, json.Unmarshal(body, &result))
-	require.Len(t, result, 3, "exit-info annotates failures without removing nodes")
+	require.Len(t, result, 3, "a failed HTTP request must not remove a node")
 	require.Equal(t, "original", result[0].Name)
-	require.Equal(t, "true", result[0].Meta["exit.valid"])
-	require.Equal(t, "US", result[0].Meta["exit.country"])
-	require.Equal(t, "8.8.8.8", result[0].Meta["exit.ip"])
+	require.Equal(t, "200:proxied", result[0].Meta["http"])
 	require.Equal(t, "unsupported-plugin", result[1].Name)
-	require.Equal(t, "false", result[1].Meta["exit.valid"])
+	require.Equal(t, "failed", result[1].Meta["http"])
 	require.Equal(t, "invalid-core-key", result[2].Name)
-	require.Equal(t, "false", result[2].Meta["exit.valid"])
+	require.Equal(t, "failed", result[2].Meta["http"])
 	require.EqualValues(t, 1, requests.Load(), "cross-source deduplication must precede the single GET")
 	body, err = os.ReadFile(reportPath)
 	require.NoError(t, err)

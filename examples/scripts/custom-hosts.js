@@ -56,8 +56,6 @@ function readArgs(args, api) {
     };
 }
 
-/* Mihomo adapter */
-
 function parseMihomo(content, api) {
     return api.yaml.parse(content);
 }
@@ -75,8 +73,6 @@ function applyMihomo(document, args) {
 function stringifyMihomo(document, api) {
     return api.yaml.stringify(document);
 }
-
-/* sing-box adapter */
 
 function parseSingBox(content, api) {
     return api.json.parse(content);
@@ -127,8 +123,6 @@ function isOwnedSingBoxRule(rule) {
     return rule.action === "route" && Array.isArray(rule.domain) &&
         Object.keys(rule).every(function(key) { return allowed[key] === true; });
 }
-
-/* Shadowrocket adapter */
 
 function parseShadowrocket(content) {
     return {content: content, patch: ""};

@@ -142,8 +142,7 @@ function configureSingBox(document, dns, args, suffixes, endpoint) {
         type: "https", tag: tag, server: endpoint.host,
         server_port: endpoint.port, path: endpoint.path
     };
-    // 新版 HTTPS DNS 默认使用自己的直连 dialer；不继承 route.final。
-    // 不设置 detour，避免依赖某个同名但实际为代理的 outbound。
+    // 不指定 detour，让 HTTPS DNS 使用自己的直连拨号器。
     if (!endpoint.ip) {
         server.domain_resolver = selectSingBoxBootstrap(document, servers, args.bootstrap, tag);
     }
@@ -242,7 +241,6 @@ function validIPv4(value) {
 }
 
 function validIPv6(value) {
-    // 支持压缩地址和 IPv4 尾部；不接受接口 zone ID。
     if (value.indexOf(".") !== -1) {
         var lastColon = value.lastIndexOf(":");
         if (!validIPv4(value.slice(lastColon + 1))) return false;

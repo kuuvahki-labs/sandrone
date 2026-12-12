@@ -67,8 +67,6 @@ function readArgs(args, api) {
     };
 }
 
-/* Mihomo adapter */
-
 function parseMihomo(content, api) {
     return api.yaml.parse(content);
 }
@@ -99,8 +97,6 @@ function applyMihomo(document, args) {
 function stringifyMihomo(document, api) {
     return api.yaml.stringify(document);
 }
-
-/* sing-box adapter */
 
 function parseSingBox(content, api) {
     return api.json.parse(content);
@@ -168,8 +164,6 @@ function isRealDNSServer(server) {
     return types.indexOf(server.type) >= 0 && typeof server.tag === "string" && server.tag.trim() !== "";
 }
 
-/* Shadowrocket adapter */
-
 function parseShadowrocket(content, api) {
     return {
         content: content,
@@ -215,8 +209,6 @@ function existingINIValues(document, sectionName, key) {
     });
     return out;
 }
-
-/* 参数与通用工具 */
 
 function readDomains(value, name, api) {
     if (value === undefined || value === null || value === "") return [];

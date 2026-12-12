@@ -32,7 +32,6 @@ function main(input, api) {
 }
 
 function readArgs(args, api) {
-    // TODO: 返回客户端无关的业务参数；需要 JSON 时使用 api.json.parse。
     return {};
 }
 
@@ -42,19 +41,16 @@ function applyOperation(content, args, api, adapter) {
 
 function applyMihomo(content, args, api) {
     var document = api.yaml.parse(content);
-    // TODO: 修改 document；无需修改时返回 undefined。
     return api.yaml.stringify(document);
 }
 
 function applySingBox(content, args, api) {
     var document = api.json.parse(content);
-    // TODO: 修改 document；无需修改时返回 undefined。
     return api.json.stringify(document);
 }
 
 function applyShadowrocket(content, args, api) {
     var document = api.ini.parse(content);
-    // TODO: 修改 document；需要保留原始正文时也可以使用 api.ini.override。
     return api.ini.stringify(document);
 }
 

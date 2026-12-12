@@ -317,26 +317,6 @@ const results = api.http.request(input.nodes, {
 总超时或取消使整个调用失败，不返回尚未完成的部分数组。同名节点使用独立临时标识，
 不会改变输入节点名称。
 
-出口查询示例 [exit-info.js](../../examples/scripts/exit-info.js) 对每个节点只做一次 GET，
-校验响应、IP、国家代码和耗时，写入 `meta["exit.valid"]`（字符串 `"true"` 或 `"false"`）。
-成功时记录 `exit.ip`、`exit.country`、`exit.duration_ms`；失败时清除这些旧观测值并发出
-warning。它保留全部节点、原名称和原顺序，不负责过滤、命名、排序或截断。
-耗时沿用 HTTP API 的 `duration_ms`，包含初始化和请求，不含并发排队时间；
-metadata 按 NodeIR 契约保存为毫秒数字字符串。结果只代表本次请求观测。
-
-过滤、命名和数量限制等调用方策略可放在后续 inline script 处理器中，读取已有
-metadata 完成，无需重复请求。查询脚本的内容填入 script 处理器的
-`source: { type: "inline", content: "…" }`，与其它处理器合成 `pipeline.json`。
-受控 `source.type=file` 不表示任意本地路径。
-
-```sh
-sandrone convert --input-urls urls.txt --processors pipeline.json --to json-nodes --output nodes.json
-```
-
-出口查询处理器应按节点数及并发设置足够的 script 总时限，如 `timeout_ms: 3600000`；
-出口查询的 `args.url` 可替换为返回同样 trace 格式的
-服务，`args.core` 可选择核心，`args.timeout_ms` 与 `args.concurrency` 可调整单节点时限与并发。
-
 ### `api.subscription.produce(name, options?)`
 
 解析已登记订阅。`options` 可含 `target` 与字符串 `args`；`args` 是该子调用的
