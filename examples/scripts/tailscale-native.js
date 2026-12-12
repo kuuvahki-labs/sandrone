@@ -11,7 +11,7 @@
  * 分别生成对应的 proxy/endpoint、MagicDNS 和路由规则。Shadowrocket 的原生
  * TAILSCALE policy 由对应预设负责。
  * sing-box 的 ts-dns 接受搜索域，优先于单标签本地域名规则匹配 Tailnet 短名。
- * 不能与同一文件的 Tailscale 共存 processor 同时启用；家庭自动分流脚本放在本脚本之后。
+ * 不能与同一文件的 Tailscale 共存 processor 同时启用；家庭分流脚本放在本脚本之后。
  */
 
 var SCRIPT_NAME = "tailscale-native.js";
@@ -56,8 +56,6 @@ function readArgs(args, kind) {
     });
     return {authKey: value, subnets: Array.from(new Set(networks))};
 }
-
-/* Mihomo adapter */
 
 function applyMihomo(content, args, api) {
     var document = api.yaml.parse(content);
@@ -222,8 +220,6 @@ function mihomoIsObject(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/* sing-box adapter */
-
 function applySingBox(content, args, api) {
     var document = api.json.parse(content);
     if (!singBoxIsObject(document)) {
@@ -307,8 +303,6 @@ function applySingBox(content, args, api) {
     var routeInsertionIndex = routeRules.slice(0, anchorIndex).filter(keepRouteRule).length;
     updatedRouteRules.splice(routeInsertionIndex, 0, nativeRule);
     if (args.subnets.length) {
-        // Keep leading access checks, sniff and resolve. Match the subnet before DNS hijack
-        // and all forwarding policies, including private/direct and Clash global mode.
         var firstRoute = updatedRouteRules.findIndex(function(rule) {
             return !singBoxExactEqual(rule, nativeRule)
                 && (rule.outbound !== undefined || rule.action === "hijack-dns" || rule.action === "bypass");
@@ -364,8 +358,7 @@ var SING_BOX_NATIVE_DNS_SERVER = {
 };
 var SING_BOX_NATIVE_DNS_RULE = {preferred_by: "ts-dns", action: "route", server: "ts-dns"};
 var SING_BOX_NATIVE_ROUTE_RULE = {preferred_by: ["ts-ep"], action: "route", outbound: "ts-ep"};
-// With accept_routes enabled, preferred_by also matches other advertised subnets.
-// Keep native peer addresses and name-only MagicDNS lookups on the original path.
+// 启用 accept_routes 后，preferred_by 还会匹配其他已发布的子网。
 var SING_BOX_NATIVE_PEERS_RULE = {
     type: "logical", mode: "and", action: "route", outbound: "ts-ep",
     rules: [
@@ -396,8 +389,7 @@ function singBoxNativeTun(tun, subnets) {
     if (!subnets.length) return {...tun, route_exclude_address: excluded};
 
     var included = singBoxTunPrefixes(tun.route_address, "route_address").slice();
-    // An absent include list means the default route for that address family.
-    // Keep it when adding a more specific route (as required by Apple clients).
+    // Apple 客户端添加具体子网时还需保留原地址族的默认路由。
     var splitFamilies = new Set(included.map(function(cidr) { return parseSubnet(cidr).width; }));
     subnets.forEach(function(cidr) {
         var width = parseSubnet(cidr).width;
@@ -541,8 +533,6 @@ function singBoxIsObject(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/* CIDR arithmetic for TUN routes */
-
 function ipv4Octets(address) {
     var octets = address.split(".");
     if (octets.length !== 4 || !octets.every(function(octet) {
@@ -566,7 +556,7 @@ function parseSubnet(cidr) {
         if (!octets) invalid();
         value = BigInt(octets.reduce(function(acc, octet) { return acc * 256 + octet; }, 0));
     } else {
-        // A dotted IPv4 tail occupies the last two IPv6 groups.
+        // IPv4 尾部占两个 IPv6 分组。
         if (address.includes(".")) {
             var tail = address.lastIndexOf(":") + 1;
             var embedded = ipv4Octets(address.slice(tail));

@@ -1,13 +1,14 @@
 /*
  * home-network.js
  *
- * 多客户端（Mihomo / sing-box v1.14.4 / Shadowrocket）家庭网络自动分流
+ * 多客户端（Mihomo / sing-box v1.14.4 / Shadowrocket）家庭网络分流
  * file-stage 脚本，放在 tailscale-native.js（或 Shadowrocket Tailscale 预设）之后：
  *
- * - sing-box：按 Wi-Fi SSID、默认网卡地址或 Wi-Fi/以太网地址动态判断是否在家。
- *   在家时本地域名及已存在的指定直连域名 rule-set（默认 private、cn）经家庭 DNS，
- *   家庭网段直连；其他域名保留原有 FakeIP / 远程 DNS 策略。原生 Tailscale 节点名优先，
- *   离家后子网仍走 ts-ep；没有 ts-ep 时经家庭路由器访问 Tailnet 并从 TUN 排除 Tailnet 段。
+ * - sing-box：生成时确定家庭模式，客户端切换网络后需手动切换配置。
+ *   家庭版用 home_network=1、tailscale=0，外出版用 home_network=0、tailscale=1。
+ *   家庭模式下，本地域名和指定直连域名规则集（默认 private、cn）使用家庭 DNS，
+ *   家庭网段直连，其他域名保留原有 FakeIP / 远程 DNS 策略。
+ *   同时启用原生 Tailscale 时，节点名仍由 MagicDNS 解析，家庭网段始终优先直连。
  * - Mihomo：静态家庭模式（无运行时 SSID / 网卡网段条件），不可与原生
  *   type=tailscale 代理同时启用（检测到时报错）。无原生 Tailscale 时将本地、
  *   ts.net 及可用的指定直连域名规则集解析指向家庭 DNS（#DIRECT），排除家庭及 Tailnet
@@ -21,7 +22,7 @@
  *   home_network                  字符串 "1" 启用，默认关闭；可在分享或 URL 加 ?arg.home_network=1 按请求启用
  *   home_cidrs=192.0.2.0/24       必填，家庭网段（单 CIDR、逗号分隔、数组或 JSON 数组）
  *   dns_server=192.0.2.1          必填，家庭 DNS 的 IPv4/IPv6
- *   wifi_ssids=Example-WiFi       可选，家庭 SSID（单字符串、数组或 JSON 数组，不按空格切分）
+ *   wifi_ssids=Example-WiFi       仅 Shadowrocket 使用，家庭 SSID（单字符串、数组或 JSON 数组，不按空格切分）
  *   rule_sets=private,cn          可选，经家庭 DNS 解析的域名规则集名（默认 private,cn；传 [] 禁用）
  */
 
@@ -53,6 +54,9 @@ function main(input, api) {
     if (!adapter) throw new Error(SCRIPT_NAME + " does not support file kind: " + input.file.kind);
 
     var args = readArgs(input.args, api);
+    if (input.file.kind === "shadowrocket") {
+        args.ssids = readStringList(input.args.wifi_ssids, "wifi_ssids", api, false);
+    }
     var content = adapter.apply(input.file.content, args, api);
     if (content !== undefined) input.file.content = content;
     return input;
@@ -79,7 +83,6 @@ function readArgs(args, api) {
 
     return {
         cidrs: cidrs,
-        ssids: readStringList(args.wifi_ssids, "wifi_ssids", api, false),
         server: server.trim(),
         ruleSets: readRuleSetCandidates(args.rule_sets, api)
     };
@@ -129,8 +132,6 @@ function readStringList(value, name, api, splitComma) {
     return out;
 }
 
-/* sing-box adapter */
-
 function applySingBox(content, args, api) {
     var document = api.json.parse(content);
     if (!isObject(document) || !isObject(document.dns) || !isObject(document.route)) {
@@ -157,10 +158,23 @@ function applySingBox(content, args, api) {
     dns.servers.push({type: "udp", tag: "dns-home", server: args.server});
     dns.rules = dnsRules.filter(function(rule) { return rule.server !== "dns-home"; });
 
-    // Rebuild both ordered blocks, including when SSIDs or home_cidrs change.
-    route.rules = routeRules.filter(function(rule) {
-        return !isManagedSingBoxRouteRule(rule);
-    });
+    // 重复执行 Tailscale 处理器可能把子网规则插到拦截规则和家庭直连规则之间。
+    if (servers.some(function(server) { return server.tag === "dns-home"; })) {
+        var guardIndex = routeRules.findIndex(isSingBoxBlockedRule);
+        var lanIndex = guardIndex + 1;
+        if (routeRules[lanIndex] && routeRules[lanIndex].outbound === "ts-ep") lanIndex++;
+        route.rules = routeRules.filter(function(rule, index) {
+            if (rule.server === "dns-home" || isSingBoxBlockedRule(rule)) return false;
+            if (rule.action !== "route" || rule.outbound !== "direct" || !Array.isArray(rule.ip_cidr)
+                || Object.keys(rule).length !== 3) return true;
+            if (guardIndex >= 0 && index === lanIndex) return false;
+            return rule.ip_cidr.length !== 2 || !TAILSCALE_ADDRESSES.every(function(value) {
+                return contains(rule.ip_cidr, value);
+            });
+        });
+    } else {
+        route.rules = routeRules;
+    }
 
     var directRuleSets = collectSingBoxDirectRuleSets(args.ruleSets, routeRuleSets, dns.rules, route.rules);
 
@@ -171,22 +185,18 @@ function applySingBox(content, args, api) {
     if (localIndex < 0) localIndex = dns.rules.findIndex(function(rule) { return fakeTags[rule.server] === true; });
     if (localIndex < 0) localIndex = dns.rules.length;
     dns.rules.splice(localIndex, 0, {
-        type: "logical", mode: "and", rules: [buildSingBoxHomeCondition(args), {
-            domain_regex: ["^[^.]+$"],
-            domain_suffix: SING_BOX_LOCAL_SUFFIXES.slice()
-        }], action: "route", server: "dns-home"
+        domain_regex: ["^[^.]+$"], domain_suffix: SING_BOX_LOCAL_SUFFIXES.slice(),
+        action: "route", server: "dns-home"
     });
 
     var fakeIndex = dns.rules.findIndex(function(rule) { return fakeTags[rule.server] === true; });
     if (fakeIndex < 0) fakeIndex = dns.rules.length;
     var homeDNSRules = [];
     if (!hasTailscaleDNS) homeDNSRules.push({
-        type: "logical", mode: "and", rules: [buildSingBoxHomeCondition(args), {domain_suffix: ["ts.net"]}],
-        action: "route", server: "dns-home"
+        domain_suffix: ["ts.net"], action: "route", server: "dns-home"
     });
     if (directRuleSets.length) homeDNSRules.push({
-        type: "logical", mode: "and", rules: [buildSingBoxHomeCondition(args), {rule_set: directRuleSets.slice()}],
-        action: "route", server: "dns-home"
+        rule_set: directRuleSets.slice(), action: "route", server: "dns-home"
     });
     if (homeDNSRules.length) {
         dns.rules.splice.apply(dns.rules, [fakeIndex, 0].concat(homeDNSRules));
@@ -199,19 +209,17 @@ function applySingBox(content, args, api) {
     if (forwardIndex < 0) forwardIndex = route.rules.length;
     route.rules.splice(forwardIndex, 0,
         {ip_cidr: BLOCKED_ADDRESSES.slice(), action: "reject"},
-        {type: "logical", mode: "and", rules: [buildSingBoxHomeCondition(args), {ip_cidr: args.cidrs.slice()}], action: "route", outbound: "direct"}
+        {ip_cidr: args.cidrs, action: "route", outbound: "direct"}
     );
 
     var hijackIndex = route.rules.findIndex(function(rule) { return rule.action === "hijack-dns"; });
     var resolveIndex = hijackIndex >= 0 ? hijackIndex + 1 : forwardIndex + 2;
     var homeRouteRules = [];
     if (!hasTailscaleEndpoint) homeRouteRules.push({
-        type: "logical", mode: "and", rules: [buildSingBoxHomeCondition(args), {domain_suffix: ["ts.net"]}],
-        action: "resolve", server: "dns-home", strategy: "ipv4_only"
+        domain_suffix: ["ts.net"], action: "resolve", server: "dns-home", strategy: "ipv4_only"
     });
     if (directRuleSets.length) homeRouteRules.push({
-        type: "logical", mode: "and", rules: [buildSingBoxHomeCondition(args), {rule_set: directRuleSets.slice()}],
-        action: "resolve", server: "dns-home", strategy: "ipv4_only"
+        rule_set: directRuleSets.slice(), action: "resolve", server: "dns-home", strategy: "ipv4_only"
     });
     homeRouteRules.push({ip_cidr: BLOCKED_ADDRESSES.slice(), action: "reject"});
     if (!hasTailscaleEndpoint) {
@@ -247,69 +255,9 @@ function selectSingBoxOptionalTun(inbounds) {
     return tun.length === 1 ? tun[0] : null;
 }
 
-function buildSingBoxHomeCondition(args) {
-    var conditions = [];
-    if (args.ssids.length) conditions.push({wifi_ssid: args.ssids.slice()});
-    args.cidrs.forEach(function(cidr) {
-        conditions.push({default_interface_address: [cidr]});
-    });
-    conditions.push(
-        {network_interface_address: {wifi: args.cidrs.slice()}},
-        {network_interface_address: {ethernet: args.cidrs.slice()}}
-    );
-    return {type: "logical", mode: "or", rules: conditions};
-}
-
-function isManagedSingBoxRouteRule(rule) {
-    var condition = rule.rules && rule.rules[0];
-    if (rule.type === "logical" && rule.mode === "and" && Array.isArray(rule.rules) && rule.rules.length === 2
-        && (rule.server === "dns-home" || rule.outbound === "direct")
-        && isSingBoxHomeCondition(condition)) {
-        return true;
-    }
-    if (rule.action === "reject" && Object.keys(rule).length === 2 && Array.isArray(rule.ip_cidr)
-        && rule.ip_cidr.length === 2 && BLOCKED_ADDRESSES.every(function(value) { return contains(rule.ip_cidr, value); })) {
-        return true;
-    }
-    if (rule.action === "route" && rule.outbound === "direct" && Object.keys(rule).length === 3 && Array.isArray(rule.ip_cidr)
-        && rule.ip_cidr.length === 2 && TAILSCALE_ADDRESSES.every(function(value) { return contains(rule.ip_cidr, value); })) {
-        return true;
-    }
-    return false;
-}
-
-function isSingBoxHomeCondition(condition) {
-    if (!isObject(condition) || condition.type !== "logical" || condition.mode !== "or" || !Array.isArray(condition.rules)) {
-        return false;
-    }
-    var items = condition.rules;
-    var index = 0;
-    if (index < items.length && isSingleKeyObject(items[index], "wifi_ssid") && Array.isArray(items[index].wifi_ssid)) {
-        index += 1;
-    }
-    var defaultCount = 0;
-    while (index < items.length && isSingleKeyObject(items[index], "default_interface_address")
-        && Array.isArray(items[index].default_interface_address)) {
-        defaultCount += 1;
-        index += 1;
-    }
-    if (defaultCount < 1) return false;
-    var remaining = items.length - index;
-    if (remaining === 2) {
-        return isSingleKeyObject(items[index], "network_interface_address")
-            && isSingleKeyObject(items[index].network_interface_address, "wifi")
-            && Array.isArray(items[index].network_interface_address.wifi)
-            && isSingleKeyObject(items[index + 1], "network_interface_address")
-            && isSingleKeyObject(items[index + 1].network_interface_address, "ethernet")
-            && Array.isArray(items[index + 1].network_interface_address.ethernet);
-    }
-    if (remaining === 1) {
-        var net = isSingleKeyObject(items[index], "network_interface_address") ? items[index].network_interface_address : null;
-        if (!isObject(net)) return false;
-        var netKeys = Object.keys(net);
-        return netKeys.length === 2 && Array.isArray(net.wifi) && Array.isArray(net.ethernet);
-    }
-    return false;
+function isSingBoxBlockedRule(rule) {
+    return rule.action === "reject" && Object.keys(rule).length === 2 && Array.isArray(rule.ip_cidr)
+        && rule.ip_cidr.length === 2 && BLOCKED_ADDRESSES.every(function(value) { return contains(rule.ip_cidr, value); });
 }
 
 function collectSingBoxDirectRuleSets(candidates, routeRuleSets, dnsRules, routeRules) {
@@ -338,8 +286,6 @@ function collectRuleSetNamesFromRules(rules, out) {
         if (Array.isArray(rule.rules)) collectRuleSetNamesFromRules(rule.rules, out);
     });
 }
-
-/* Mihomo adapter */
 
 function applyMihomo(content, args, api) {
     var document = api.yaml.parse(content);
@@ -464,8 +410,6 @@ function mihomoFirstAnchorIndex(rules, prefixes) {
     }
     return -1;
 }
-
-/* Shadowrocket adapter */
 
 function applyShadowrocket(content, args, api) {
     var document = api.ini.parse(content);
@@ -668,8 +612,6 @@ function iniSetSSIDServer(sections, primarySection, ssid, server) {
     }
 }
 
-/* Shared helpers */
-
 function objectArray(value, name) {
     if (!Array.isArray(value) || value.some(function(item) { return !isObject(item); })) {
         throw new Error(SCRIPT_NAME + " sing-box " + name + " must be an array of objects");
@@ -685,12 +627,6 @@ function isObject(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isSingleKeyObject(value, key) {
-    if (!isObject(value)) return false;
-    var keys = Object.keys(value);
-    return keys.length === 1 && keys[0] === key;
-}
-
 function contains(value, item) {
     return Array.isArray(value) ? value.indexOf(item) >= 0 : value === item;
 }
@@ -699,7 +635,7 @@ function appendUnique(values, value) {
     if (values.indexOf(value) < 0) values.push(value);
 }
 
-/* Pure ES5 IP & CIDR parsing/normalization; no host APIs are available in scripts. */
+// 沙箱没有宿主 IP 解析接口。
 
 function ipv4Octets(address) {
     var octets = address.split(".");
