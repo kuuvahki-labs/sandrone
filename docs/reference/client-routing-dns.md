@@ -130,9 +130,11 @@ Shadowrocket 使用 `GEOIP,CN`。三者都是域名规则之后的**解析型兜
   resolver；
 - 远程规则集通过显式的 `rule-set-direct` HTTP client 直连下载，不依赖
   `route.final` 或尚未完成选优的 `urltest`；
-- base 依次声明 LAN 来源守卫、sniff、本地域名解析、DNS 劫持与 `direct`、`global`
-  Clash mode 规则；typed driver 把 structured settings 规则追加在它们之后，因此
-  base 规则始终先于普通路由规则；
+- base 先检查 LAN 来源，执行 sniff 和本地域名解析，再按
+  [sing-box 客户端示例](https://sing-box.sagernet.org/manual/proxy/client/) 的顺序执行
+  `hijack-dns` 和 `ip_is_private` 直连。私网 IP 直连优先于 Clash 模式和后续模板规则。
+  TUN 不整段排除 RFC 1918 或 IPv6 ULA，避免将自身的 DNS 地址一起排除。
+  自定义 base 时，若要保持这一行为，需在 base 中保留这两条规则。
 - base TUN 启用 `strict_route`，base sniff/DNS 规则以逻辑规则劫持 protocol DNS 或目标
   端口 53；`224.0.0.251/32`、`ff02::fb/128` 则在进入该识别规则前绕开 TUN，
   让 mDNS 留在本地链路，同时保留对其他非标准端口明文 DNS 的协议识别。
@@ -191,7 +193,7 @@ resolver 最小暴露之间的折中，不应描述为严格的按域名双路 D
 
 使用这套默认路由目标时，检查最终渲染结果：
 
-- 所有域名规则位于 IP 规则之前；
+- 模板中的域名规则位于 IP 规则集之前，sing-box base 的 DNS 劫持优先于私网直连；
 - 中国 IP 兜底位于境外域名规则之后，且没有 `no-resolve`；
 - 没有明文公网 nameserver 或全局 system fallback；
 - 应用 DoH/DoT 规则位于普通服务规则之前；

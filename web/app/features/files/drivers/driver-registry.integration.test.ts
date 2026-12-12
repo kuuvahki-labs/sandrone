@@ -229,7 +229,9 @@ describe("file driver codecs", () => {
       rules: [{ domain_suffix: ["local"] }],
     });
     expect(JSON.stringify(privateRuleSet)).not.toContain("ip_cidr");
-    expect(defaults.rules).toContainEqual({ ip_is_private: true, outbound: "direct" });
+    const base = JSON.parse(FILE_DRIVER_REGISTRY.get("sing-box")!.source.defaultBase("en-US"));
+    const rules = [...base.route.rules, ...defaults.rules!];
+    expect(rules.filter((rule) => rule.ip_is_private)).toEqual([{ ip_is_private: true, outbound: "direct" }]);
   });
 
   it("round-trips omitted and explicit sing-box URLTest tuning fields", () => {

@@ -159,8 +159,10 @@ Shadowrocket 共存会把 Tailnet 流量旁路到物理网络，不支持同机�
 TUN inbound `address`（默认模板为 `tun-in.address`）中配置 IPv6 前缀。省略 `subnets` 时按原设置访问 Tailnet 节点。
 
 从原始配置重新生成文件，在客户端加载并开启 TUN 后，应用可以直接访问子网 IP。
-脚本开启 `ts-ep.accept_routes`，把指定网段路由到 `ts-ep`，并从 TUN 的
-`route_exclude_address` 中精确扣除它们。例如默认模板仍会绕过 `192.168.1.0/24`。
+脚本开启 `ts-ep.accept_routes`，把指定网段路由到 `ts-ep`，并从已有的
+`route_exclude_address` 中精确扣除它们。指定子网路由优先于 DNS 劫持和
+[默认私网直连](client-routing-dns.md#各客户端-dns-路径)。若启用了家庭分流且当前在家，
+匹配的家庭网段优先走本地直连。
 `subnets` 适用于 sing-box；Mihomo 子网及 Exit Node 等选项仍需按客户端语义编辑示例脚本。
 
 sing-box 的固定目标 v1.14.4 在 route 与 DNS rule 都使用 `preferred_by` 匹配

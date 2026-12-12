@@ -401,7 +401,6 @@ function defaultRules(locale: ConfigNamingLocale): unknown[] {
   return [
     { rule_set: ["private"], outbound: "direct" },
     { rule_set: ["reject"], outbound: "block" },
-    { ip_is_private: true, outbound: "direct" },
     { outbound: configAnchorName(locale) },
   ];
 }

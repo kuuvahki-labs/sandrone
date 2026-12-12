@@ -1,3 +1,5 @@
+import { BlockList } from "node:net";
+
 import { load } from "js-yaml";
 import { describe, expect, it } from "vitest";
 
@@ -207,9 +209,9 @@ describe("file driver default bases", () => {
           auto_route: true,
           strict_route: true,
           route_exclude_address: [
-            "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16",
+            "169.254.0.0/16",
             "17.249.0.0/16", "17.252.0.0/16", "17.57.144.0/22", "17.188.128.0/18",
-            "17.188.20.0/23", "fe80::/10", "fc00::/7", "2620:149:a44::/48",
+            "17.188.20.0/23", "fe80::/10", "2620:149:a44::/48",
             "2403:300:a42::/48", "2403:300:a51::/48", "2a01:b740:a42::/48",
             "224.0.0.251/32", "ff02::fb/128",
           ],
@@ -264,6 +266,7 @@ describe("file driver default bases", () => {
             rules: [{ protocol: "dns" }, { port: 53 }],
             action: "hijack-dns",
           },
+          { ip_is_private: true, outbound: "direct" },
           {
             domain_suffix: ["push.apple.com", "akadns.net"],
             outbound: "direct",
@@ -288,6 +291,27 @@ describe("file driver default bases", () => {
       JSON.parse(base).dns.rules.findIndex((rule: Record<string, unknown>) =>
         rule.server === "dns-cn"),
     );
+  });
+
+  it("keeps DNS and private destinations in the TUN until DNS interception", () => {
+    const { inbounds, route } = JSON.parse(driverBase("sing-box"));
+    const tun = recordList(inbounds).find((inbound) => inbound.type === "tun")!;
+    const excluded = new BlockList();
+    for (const cidr of stringList(tun.route_exclude_address)) {
+      const [ip, prefix] = cidr.split("/");
+      excluded.addSubnet(ip, Number(prefix), ip.includes(":") ? "ipv6" : "ipv4");
+    }
+    for (const ip of ["10.0.0.1", "172.19.0.2", "172.19.0.4", "192.168.1.1"]) {
+      expect(excluded.check(ip), ip).toBe(false);
+    }
+    expect(excluded.check("fd00::1", "ipv6")).toBe(false);
+
+    const rules = recordList(route.rules);
+    const dns = rules.findIndex((rule) => rule.action === "hijack-dns");
+    const direct = rules.findIndex((rule) => rule.ip_is_private && rule.outbound === "direct");
+    expect(dns).toBeGreaterThanOrEqual(0);
+    expect(direct).toBeGreaterThan(dns);
+    expect(direct).toBeLessThan(rules.findIndex((rule) => rule.clash_mode === "global"));
   });
 
   it("keeps localized base references on the registered sing-box driver", () => {
