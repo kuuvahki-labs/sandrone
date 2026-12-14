@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 type Option func(*Server)
 
 type Server struct {
+	backupKey  string
 	rt         *app.Runtime
 	mux        *http.ServeMux
 	mcpPath    string
@@ -40,6 +42,11 @@ func WithWebUI(handler http.Handler) Option {
 
 func New(rt *app.Runtime, opts ...Option) *Server {
 	s := &Server{rt: rt, mux: http.NewServeMux()}
+	// Replicas share the configured secret. Local tokenless servers need a private key too.
+	s.backupKey = rt.Config.HTTP.Token
+	if s.backupKey == "" {
+		s.backupKey = rand.Text()
+	}
 	for _, opt := range opts {
 		opt(s)
 	}
@@ -186,6 +193,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /v1/schemas/subscription", s.getSubscriptionSchema)
 	s.mux.HandleFunc("GET /v1/schemas/file-spec", s.getFileSpecSchema)
 	s.mux.HandleFunc("GET /v1/backup", s.getBackup)
+	s.mux.HandleFunc("POST /v1/backup/link", s.createBackupLink)
+	s.mux.HandleFunc("POST /v1/backup/redeem", s.redeemBackupLink)
 	s.mux.HandleFunc("POST /v1/backup/restore", s.restoreBackup)
 	s.mux.HandleFunc("DELETE /v1/cache", s.clearCache)
 	s.mux.HandleFunc("GET /v1/subscriptions", s.listSubscriptions)
@@ -237,7 +246,7 @@ func (s *Server) auth(next http.Handler) http.Handler {
 }
 
 func (s *Server) publicPath(path string) bool {
-	if path == "/healthz" || path == "/version" || path == "/convert" || strings.HasPrefix(path, "/s/") {
+	if path == "/v1/backup/redeem" || path == "/healthz" || path == "/version" || path == "/convert" || strings.HasPrefix(path, "/s/") {
 		return true
 	}
 	if s.webUI == nil {

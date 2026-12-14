@@ -12,8 +12,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/spf13/afero"
@@ -42,6 +44,7 @@ func TestBackupEndpointsRequireBearerAuthentication(t *testing.T) {
 		path   string
 		body   []byte
 	}{
+		{name: "link", method: http.MethodPost, path: "/v1/backup/link"},
 		{name: "download", method: http.MethodGet, path: "/v1/backup"},
 		{name: "restore", method: http.MethodPost, path: "/v1/backup/restore", body: archive},
 	}
@@ -322,4 +325,36 @@ type failHTTPBackupListStore struct {
 
 func (s *failHTTPBackupListStore) List(context.Context, string) ([]store.Entry, error) {
 	return nil, s.err
+}
+
+func TestBackupLinkScopeAndExpiry(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		resourceStore := store.NewFSStore(afero.NewMemMapFs())
+		writeHTTPBackupFile(t, resourceStore, "private/value", []byte("example"))
+		handler := httpapi.New(backupHTTPRuntime(t, app.Config{HTTP: app.HTTPConfig{Token: "secret"}}, resourceStore)).Handler()
+		request := func(path, token, body string) *httptest.ResponseRecorder {
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+			if token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
+			return w
+		}
+		link := request("/v1/backup/link", "secret", "")
+		require.Empty(t, link.Header().Get("Access-Control-Allow-Origin"))
+		var data struct {
+			Ticket string `json:"ticket"`
+		}
+		require.NoError(t, json.Unmarshal(link.Body.Bytes(), &data))
+		const path = "/v1/backup/redeem"
+		require.Equal(t, http.StatusUnauthorized, request("/v1/backup/restore", data.Ticket, "").Code)
+		require.Equal(t, http.StatusUnauthorized, request(path, "", data.Ticket+"x").Code)
+		download := request(path, "", data.Ticket)
+		require.Equal(t, http.StatusOK, download.Code)
+		require.Equal(t, "*", download.Header().Get("Access-Control-Allow-Origin"))
+		require.Equal(t, []byte("example"), readHTTPBackupZip(t, download.Body.Bytes())["data/private/value"])
+		time.Sleep(5 * time.Minute)
+		require.Equal(t, http.StatusUnauthorized, request(path, "", data.Ticket).Code)
+	})
 }

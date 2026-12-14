@@ -23,6 +23,7 @@ export default function SettingsDataRoute() {
       cacheClearing={cache.clearing}
       onBack={() => navigate("/settings")}
       onClearCache={cache.clearCache}
+      onCopyBackupLink={backup.copyBackupLink}
       onDownloadBackup={backup.downloadBackup}
       onRestoreBackup={backup.restoreBackup}
     />

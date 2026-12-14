@@ -63,7 +63,7 @@ describe("SettingsDataRoute", () => {
 
     expect(client.getVersion).not.toHaveBeenCalled();
     expect(client.clearCache).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "下载备份" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "下载 ZIP" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "清空缓存" })).toBeInTheDocument();
   });
 

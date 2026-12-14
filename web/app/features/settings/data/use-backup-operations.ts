@@ -2,6 +2,7 @@ import { useCallback } from "react";
 
 import type { ApiClient } from "~/shared/api/client";
 import type { Translator } from "~/shared/i18n/context";
+import { copyText } from "~/shared/ui/text-transfer";
 
 interface UseBackupOperationsOptions {
   client: ApiClient;
@@ -32,13 +33,29 @@ export function useBackupOperations({ client, reloadSettings, showNotice, t }: U
     }
   }, [client, showNotice, t]);
 
-  const restoreBackup = useCallback(async (file: Blob) => {
+  const copyBackupLink = useCallback(async () => {
     try {
-      await client.restoreBackup(file);
-    } catch (error) {
-      showNotice(error instanceof Error ? error.message : t("settings.data.restoreFailed"), "error");
-      throw error;
+      const { ticket } = await client.createBackupLink();
+      const link = window.location.origin + "/v1/backup/redeem#" + ticket;
+      if (!(await copyText(link))) return link;
+      showNotice(t("settings.data.linkCopied"));
+    } catch {
+      showNotice(t("settings.data.linkFailed"), "error");
     }
+  }, [client, showNotice, t]);
+
+  const restoreBackup = useCallback(async (source: Blob | URL) => {
+    let file: Blob;
+    if (source instanceof URL) {
+      try {
+        file = await client.redeemBackupLink(source);
+      } catch {
+        throw new Error(t("settings.data.linkUnavailable"));
+      }
+    } else {
+      file = source;
+    }
+    await client.restoreBackup(file);
 
     try {
       await reloadSettings(true);
@@ -48,5 +65,5 @@ export function useBackupOperations({ client, reloadSettings, showNotice, t }: U
     showNotice(t("settings.data.restoreSucceeded"));
   }, [client, reloadSettings, showNotice, t]);
 
-  return { downloadBackup, restoreBackup };
+  return { copyBackupLink, downloadBackup, restoreBackup };
 }

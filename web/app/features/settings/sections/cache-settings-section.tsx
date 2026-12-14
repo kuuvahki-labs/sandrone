@@ -1,8 +1,6 @@
 import { useState } from "react";
 import DeleteForeverOutlinedIcon from "@mui/icons-material/DeleteForeverOutlined";
 import Button from "@mui/material/Button";
-import Card from "@mui/material/Card";
-import CardContent from "@mui/material/CardContent";
 import CircularProgress from "@mui/material/CircularProgress";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
@@ -33,21 +31,20 @@ export function CacheSettingsSection({ clearing, onClear }: CacheSettingsSection
 
   return (
     <>
-      <Card component="article" variant="outlined">
-        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <Typography component="h2" variant="h6">{t("settings.cache.title")}</Typography>
-          <Button
-            color="error"
-            disabled={clearing}
-            startIcon={clearing ? <CircularProgress size={16} /> : <DeleteForeverOutlinedIcon aria-hidden />}
-            type="button"
-            variant="outlined"
-            onClick={() => setConfirming(true)}
-          >
-            {t(clearing ? "settings.cache.pending" : "settings.cache.clear")}
-          </Button>
-        </CardContent>
-      </Card>
+      <article className="grid items-center gap-3 p-5 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-6 sm:p-6">
+        <Typography component="h2" variant="h6">{t("settings.cache.title")}</Typography>
+        <Button
+          className="justify-self-start"
+          color="error"
+          disabled={clearing}
+          startIcon={clearing ? <CircularProgress size={16} /> : <DeleteForeverOutlinedIcon aria-hidden />}
+          type="button"
+          variant="outlined"
+          onClick={() => setConfirming(true)}
+        >
+          {t(clearing ? "settings.cache.pending" : "settings.cache.clear")}
+        </Button>
+      </article>
       <Dialog
         open={confirming}
         aria-labelledby="clear-cache-title"

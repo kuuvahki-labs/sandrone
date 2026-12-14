@@ -197,6 +197,19 @@ TTL、`refresh=true` 语义或各业务缓存 value。服务不会在启动或�
 
 ## 备份与恢复
 
+在来源端「设置 → 数据管理」复制备份链接，在目标端同一页面粘贴并确认恢复。
+浏览器需能访问两端，HTTPS 页面可能无法读取 HTTP 来源。只使用可信实例的链接。
+
+### `POST /v1/backup/link` 与 `POST /v1/backup/redeem`
+
+来源端管理接口 `link` 返回 `{"ticket":"..."}`。Web 将其拼为
+`https://source.example/v1/backup/redeem#<ticket>`。持有者在 5 分钟内可重复读取
+**拉取时**的完整备份，请勿公开链接。
+
+目标端浏览器向来源端 `redeem` 发送纯文本正文 `<ticket>`，无需 Bearer。
+该接口允许跨域读取，凭据无效或过期返回 `401`。成功响应与下方 ZIP 下载相同，
+浏览器再将其提交给目标端的恢复接口。
+
 ### `GET /v1/backup`
 
 下载全部非 cache Store 数据的 ZIP。响应使用 `application/zip`、

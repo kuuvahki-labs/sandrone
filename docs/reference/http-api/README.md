@@ -110,7 +110,7 @@ curl "$SANDRONE_URL/version"
 `sandrone serve` 在同一 HTTP server 上挂载五类入口：
 
 - `/convert` 是无需 bearer token 的一次性节点转换；
-- `/v1/*` 是受保护的管理 HTTP API；
+- `/v1/*` 使用管理鉴权，[备份链接兑换](settings.md#备份与恢复)单独校验短期凭据；
 - `/mcp` 及其子路径默认是受保护的 MCP streamable HTTP，路径可由
   `serve --path` 调整；
 - `/s/:id` 是无需 bearer token 的[公开只读分享输出](shares.md)；

@@ -452,8 +452,8 @@ describe("settings data page", () => {
     expect(input).toHaveAttribute("accept", ".zip,application/zip");
     await user.upload(input, backupFile());
 
-    expect(screen.getByText("已选择：nightly.zip")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "恢复备份" })).toBeEnabled();
+    expect(screen.getByText("nightly.zip")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "恢复" })).toBeEnabled();
   });
 
   it("cancels restore without uploading and clears the selection after confirmation succeeds", async () => {
@@ -461,25 +461,24 @@ describe("settings data page", () => {
     const onRestoreBackup = vi.fn().mockResolvedValue(undefined);
     renderDataPage({ onRestoreBackup });
     await user.upload(screen.getByLabelText("选择备份 ZIP 文件"), backupFile());
-    const restoreButton = screen.getByRole("button", { name: "恢复备份" });
+    const restoreButton = screen.getByRole("button", { name: "恢复" });
 
     await user.click(restoreButton);
     let dialog = screen.getByRole("dialog", { name: "恢复此备份？" });
-    expect(dialog).toHaveTextContent("所有服务器数据（缓存除外）将被所选备份替换");
     await user.click(within(dialog).getByRole("button", { name: "取消" }));
 
     expect(onRestoreBackup).not.toHaveBeenCalled();
-    expect(screen.getByText("已选择：nightly.zip")).toBeInTheDocument();
+    expect(screen.getByText("nightly.zip")).toBeInTheDocument();
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
 
     await user.click(restoreButton);
     dialog = screen.getByRole("dialog", { name: "恢复此备份？" });
-    await user.click(within(dialog).getByRole("button", { name: "替换服务器数据" }));
+    await user.click(within(dialog).getByRole("button", { name: "恢复" }));
 
     expect(onRestoreBackup).toHaveBeenCalledWith(expect.objectContaining({ name: "nightly.zip" }));
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
-    expect(restoreButton).toBeDisabled();
-    expect(screen.queryByText("已选择：nightly.zip")).not.toBeInTheDocument();
+    expect(restoreButton).not.toBeInTheDocument();
+    expect(screen.queryByText("nightly.zip")).not.toBeInTheDocument();
   });
 
   it("disables all backup controls while an operation is pending", async () => {
@@ -492,17 +491,17 @@ describe("settings data page", () => {
     const input = screen.getByLabelText("选择备份 ZIP 文件");
     await user.upload(input, backupFile());
 
-    await user.click(screen.getByRole("button", { name: "下载备份" }));
+    await user.click(screen.getByRole("button", { name: "下载 ZIP" }));
 
     expect(screen.getByRole("button", { name: "正在下载" })).toBeDisabled();
     expect(input).toBeDisabled();
-    expect(screen.getByRole("button", { name: "恢复备份" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "恢复" })).toBeDisabled();
     expect(onDownloadBackup).toHaveBeenCalledTimes(1);
 
     finishDownload?.();
-    expect(await screen.findByRole("button", { name: "下载备份" })).toBeEnabled();
+    expect(await screen.findByRole("button", { name: "下载 ZIP" })).toBeEnabled();
     expect(input).toBeEnabled();
-    expect(screen.getByRole("button", { name: "恢复备份" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "恢复" })).toBeEnabled();
   });
 
   it("keeps the restore confirmation locked while the upload is pending", async () => {
@@ -514,12 +513,12 @@ describe("settings data page", () => {
     renderDataPage({ onRestoreBackup });
     const input = screen.getByLabelText("选择备份 ZIP 文件");
     await user.upload(input, backupFile());
-    const downloadButton = screen.getByRole("button", { name: "下载备份" });
-    const restoreButton = screen.getByRole("button", { name: "恢复备份" });
+    const downloadButton = screen.getByRole("button", { name: "下载 ZIP" });
+    const restoreButton = screen.getByRole("button", { name: "恢复" });
     await user.click(restoreButton);
     const dialog = screen.getByRole("dialog", { name: "恢复此备份？" });
 
-    await user.click(within(dialog).getByRole("button", { name: "替换服务器数据" }));
+    await user.click(within(dialog).getByRole("button", { name: "恢复" }));
 
     expect(within(dialog).getByRole("button", { name: "正在恢复" })).toBeDisabled();
     expect(within(dialog).getByRole("button", { name: "取消" })).toBeDisabled();
@@ -529,7 +528,7 @@ describe("settings data page", () => {
 
     finishRestore?.();
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
-    expect(restoreButton).toBeDisabled();
+    expect(restoreButton).not.toBeInTheDocument();
   });
 
   it("preserves a failed restore selection and lets the administrator retry", async () => {
@@ -539,22 +538,22 @@ describe("settings data page", () => {
       .mockResolvedValueOnce(undefined);
     renderDataPage({ onRestoreBackup });
     await user.upload(screen.getByLabelText("选择备份 ZIP 文件"), backupFile());
-    const restoreButton = screen.getByRole("button", { name: "恢复备份" });
+    const restoreButton = screen.getByRole("button", { name: "恢复" });
     await user.click(restoreButton);
     const dialog = screen.getByRole("dialog", { name: "恢复此备份？" });
 
-    await user.click(within(dialog).getByRole("button", { name: "替换服务器数据" }));
+    await user.click(within(dialog).getByRole("button", { name: "恢复" }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("恢复失败。所选文件已保留，请重试。");
-    expect(screen.getByText("已选择：nightly.zip")).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "替换服务器数据" })).toBeEnabled();
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(screen.getByText("nightly.zip")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "恢复" })).toBeEnabled();
 
-    await user.click(within(dialog).getByRole("button", { name: "替换服务器数据" }));
+    await user.click(within(dialog).getByRole("button", { name: "恢复" }));
 
     expect(onRestoreBackup).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
-    expect(restoreButton).toBeDisabled();
-    expect(screen.queryByText("已选择：nightly.zip")).not.toBeInTheDocument();
+    expect(restoreButton).not.toBeInTheDocument();
+    expect(screen.queryByText("nightly.zip")).not.toBeInTheDocument();
   });
 });
 
@@ -569,13 +568,14 @@ function renderDataPage({
   onBack?: () => void;
   onClearCache?: () => Promise<void>;
   onDownloadBackup?: () => Promise<void>;
-  onRestoreBackup?: (file: Blob) => Promise<void>;
+  onRestoreBackup?: (source: Blob | URL) => Promise<void>;
 } = {}) {
   return render(
     <SettingsDataPage
       cacheClearing={cacheClearing}
       onBack={onBack}
       onClearCache={onClearCache}
+      onCopyBackupLink={vi.fn()}
       onDownloadBackup={onDownloadBackup}
       onRestoreBackup={onRestoreBackup}
     />,

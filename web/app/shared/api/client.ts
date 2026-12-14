@@ -423,6 +423,30 @@ export class ApiClient {
     return this.request("/v1/settings/scheduled-refresh/run", { method: "POST" });
   }
 
+  createBackupLink(): Promise<{ ticket: string }> {
+    return this.request("/v1/backup/link", { method: "POST" });
+  }
+
+  async redeemBackupLink(source: URL): Promise<Blob> {
+    const session = apiSession(getAdminToken());
+    // Keep the target's credentials out of the cross-origin request.
+    const response = await this.fetcher(source.origin + source.pathname, {
+      method: "POST",
+      credentials: "omit",
+      redirect: "error",
+      referrerPolicy: "no-referrer",
+      body: source.hash.slice(1),
+    });
+    if (!response.ok || response.headers.get("content-type") !== "application/zip") {
+      throw new ApiError(response.status, "backup_invalid", "Backup link unavailable");
+    }
+    const file = await response.blob();
+    if (session !== apiSession(getAdminToken())) {
+      throw new ApiError(409, "stale_session", "Session changed");
+    }
+    return file;
+  }
+
   async downloadBackup(): Promise<{ blob: Blob; filename: string }> {
     const response = await this.rawRequest("/v1/backup");
     return {

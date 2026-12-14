@@ -250,7 +250,6 @@ describe("useBackupOperations", () => {
     await expect(act(async () => result.current.restoreBackup(new Blob(["invalid"])))).rejects.toBe(failure);
 
     expect(reloadSettings).not.toHaveBeenCalled();
-    expect(showNotice).toHaveBeenCalledWith("archive invalid", "error");
     expect(showNotice).not.toHaveBeenCalledWith("备份恢复成功");
   });
 

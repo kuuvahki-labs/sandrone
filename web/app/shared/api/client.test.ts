@@ -291,6 +291,22 @@ describe("ApiClient", () => {
     expect(result.filename).toBe("sandrone-backup.zip");
   });
 
+  it("redeems a backup without disclosing target credentials or putting the ticket in the request URL", async () => {
+    saveAdminToken("target-secret");
+    const client = new ApiClient({
+      fetcher: async (input, init) => {
+        const request = new Request(input, init);
+        expect(request.url).toBe("https://source.example/v1/backup/redeem");
+        expect(request.headers.has("Authorization")).toBe(false);
+        expect(request.credentials).toBe("omit");
+        expect(request.redirect).toBe("error");
+        expect(await request.text()).toBe("ticket");
+        return new Response("archive", { headers: { "Content-Type": "application/zip" } });
+      },
+    });
+    await client.redeemBackupLink(new URL("https://source.example/v1/backup/redeem#ticket"));
+  });
+
   it("uploads an authenticated backup as the raw ZIP blob", async () => {
     saveAdminToken("secret");
     const calls: Array<{ input: FetchInput; init?: FetchOptions }> = [];
