@@ -551,7 +551,7 @@ func TestHTTPPatchShareDetails(t *testing.T) {
 	}))
 	original, err := rt.Service.CreateShare(ctx, domain.ShareCreateRequest{
 		ID: "client", Name: "original", TargetKind: "file", TargetName: "client",
-		Meta: map[string]string{"list_order": "2", "description": "preserved"},
+		Meta: map[string]string{"tag": "mobile", "description": "preserved"},
 	})
 	require.NoError(t, err)
 	identity, err := age.GenerateX25519Identity()

@@ -1,5 +1,5 @@
 import { decodeParameters, type Parameter } from "~/shared/parameters/model";
-import { arrayField, asRecord, optionalNumberField, stringField } from "~/shared/resources/model-fields";
+import { arrayField, asRecord, stringField } from "~/shared/resources/model-fields";
 
 import type { ShareItem } from "./types";
 
@@ -55,7 +55,6 @@ function shareItemFromRecord(item: Record<string, unknown>, publicBaseUrl: strin
     id,
     title: stringField(item.name) || id,
     name: stringField(item.name),
-    listOrder: optionalNumberField(asRecord(item.meta).list_order),
     targetKind,
     targetName,
     targetFormat,

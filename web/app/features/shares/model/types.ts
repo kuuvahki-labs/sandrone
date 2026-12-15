@@ -4,7 +4,6 @@ export interface ShareItem {
   id: string;
   title: string;
   name?: string;
-  listOrder?: number;
   targetKind?: "file" | "subscription";
   targetName: string;
   targetFormat?: string;
