@@ -106,12 +106,7 @@ export function SettingsPage({
               {t("settings.data.entry")}
             </Button>
             <div className="flex min-w-0 flex-col items-start gap-3 border-t border-divider pt-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-              <div className="min-w-0">
-                <Typography>{t("settings.adminToken.title")}</Typography>
-                <Typography className="break-words" color="text.secondary" variant="body2">
-                  {t("settings.adminToken.description")}
-                </Typography>
-              </div>
+              <Typography className="min-w-0 break-words">{t("settings.adminToken.title")}</Typography>
               <Button className="shrink-0" color="error" startIcon={<LogoutIcon aria-hidden />} onClick={() => setConfirmSignOut(true)}>
                 {t("settings.signOut.action")}
               </Button>

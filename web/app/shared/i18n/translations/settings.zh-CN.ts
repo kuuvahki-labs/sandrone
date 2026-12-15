@@ -25,7 +25,6 @@ export const settingsZhCN = {
 
   "settings.about.title": "关于 Sandrone",
   "settings.about.versionUnavailable": "暂不可用",
-  "settings.adminToken.description": "仅保存在当前浏览器。",
   "settings.adminToken.title": "管理员 token",
   "settings.automation.title": "资源与自动化",
   "settings.appearance.title": "外观与语言",

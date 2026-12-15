@@ -25,7 +25,6 @@ export const settingsEnUS = {
 
   "settings.about.title": "About Sandrone",
   "settings.about.versionUnavailable": "Unavailable",
-  "settings.adminToken.description": "Stored only in this browser.",
   "settings.adminToken.title": "Admin token",
   "settings.automation.title": "Resources and automation",
   "settings.appearance.title": "Appearance and language",
