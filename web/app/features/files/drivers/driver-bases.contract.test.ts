@@ -209,9 +209,29 @@ describe("file driver default bases", () => {
           auto_route: true,
           strict_route: true,
           route_exclude_address: [
+            "10.0.0.0/8",
+            "172.16.0.0/15",
+            "172.18.0.0/16",
+            "172.19.0.4/30",
+            "172.19.0.8/29",
+            "172.19.0.16/28",
+            "172.19.0.32/27",
+            "172.19.0.64/26",
+            "172.19.0.128/25",
+            "172.19.1.0/24",
+            "172.19.2.0/23",
+            "172.19.4.0/22",
+            "172.19.8.0/21",
+            "172.19.16.0/20",
+            "172.19.32.0/19",
+            "172.19.64.0/18",
+            "172.19.128.0/17",
+            "172.20.0.0/14",
+            "172.24.0.0/13",
+            "192.168.0.0/16",
             "169.254.0.0/16",
             "17.249.0.0/16", "17.252.0.0/16", "17.57.144.0/22", "17.188.128.0/18",
-            "17.188.20.0/23", "fe80::/10", "2620:149:a44::/48",
+            "17.188.20.0/23", "fe80::/10", "fc00::/7", "2620:149:a44::/48",
             "2403:300:a42::/48", "2403:300:a51::/48", "2a01:b740:a42::/48",
             "224.0.0.251/32", "ff02::fb/128",
           ],
@@ -293,18 +313,42 @@ describe("file driver default bases", () => {
     );
   });
 
-  it("keeps DNS and private destinations in the TUN until DNS interception", () => {
+  it("keeps TUN DNS and FakeIP inside TUN while excluding private LAN and mDNS return paths", () => {
     const { inbounds, route } = JSON.parse(driverBase("sing-box"));
     const tun = recordList(inbounds).find((inbound) => inbound.type === "tun")!;
     const excluded = new BlockList();
+    let excluded172Addresses = 0;
     for (const cidr of stringList(tun.route_exclude_address)) {
-      const [ip, prefix] = cidr.split("/");
-      excluded.addSubnet(ip, Number(prefix), ip.includes(":") ? "ipv6" : "ipv4");
+      const [ip, prefixText] = cidr.split("/");
+      const prefix = Number(prefixText);
+      excluded.addSubnet(ip, prefix, ip.includes(":") ? "ipv6" : "ipv4");
+      if (ip.startsWith("172.")) {
+        excluded172Addresses += 2 ** (32 - prefix);
+      }
     }
-    for (const ip of ["10.0.0.1", "172.19.0.2", "172.19.0.4", "192.168.1.1"]) {
+    expect(excluded172Addresses).toBe(2 ** 20 - 4);
+
+    for (const ip of ["172.19.0.0", "172.19.0.1", "172.19.0.2", "172.19.0.3", "198.18.0.2", "1.1.1.1", "223.5.5.5"]) {
       expect(excluded.check(ip), ip).toBe(false);
     }
-    expect(excluded.check("fd00::1", "ipv6")).toBe(false);
+    for (const ip of [
+      "10.0.0.1",
+      "10.37.129.2",
+      "10.37.129.3",
+      "172.16.0.1",
+      "172.18.255.255",
+      "172.19.0.4",
+      "172.19.1.1",
+      "172.31.255.254",
+      "192.168.1.1",
+      "169.254.1.1",
+      "224.0.0.251",
+    ]) {
+      expect(excluded.check(ip), ip).toBe(true);
+    }
+    expect(excluded.check("fd00::1", "ipv6")).toBe(true);
+    expect(excluded.check("fe80::1", "ipv6")).toBe(true);
+    expect(excluded.check("ff02::fb", "ipv6")).toBe(true);
 
     const rules = recordList(route.rules);
     const dns = rules.findIndex((rule) => rule.action === "hijack-dns");

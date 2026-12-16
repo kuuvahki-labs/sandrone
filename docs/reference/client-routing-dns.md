@@ -132,9 +132,19 @@ Shadowrocket 使用 `GEOIP,CN`。三者都是域名规则之后的**解析型兜
   `route.final` 或尚未完成选优的 `urltest`；
 - base 先检查 LAN 来源，执行 sniff 和本地域名解析，再按
   [sing-box 客户端示例](https://sing-box.sagernet.org/manual/proxy/client/) 的顺序执行
-  `hijack-dns` 和 `ip_is_private` 直连。私网 IP 直连优先于 Clash 模式和后续模板规则。
-  TUN 不整段排除 RFC 1918 或 IPv6 ULA，避免将自身的 DNS 地址一起排除。
-  自定义 base 时，若要保持这一行为，需在 base 中保留这两条规则。
+  `hijack-dns` 和 `ip_is_private` 直连。私网 IP 直连优先于 Clash 模式和后续模板规则，
+  覆盖 `mixed-in`、FakeIP 还原后的私网目标及 `tun-in` 自身网段。自定义 base 时，
+  若要保持这一行为，需在 base 中保留这两条规则。
+- `tun-in.route_exclude_address` 排除 `10.0.0.0/8`、`192.168.0.0/16`、扣除
+  `172.19.0.0/30` 后的 `172.16.0.0/12` 其余子网及 IPv6 ULA `fc00::/7`。这既保留
+  `tun-in` 接口地址（`172.19.0.1`）和自动派生的 TUN DNS 劫持地址（`172.19.0.2`）
+  进入 TUN，又让局域网与虚拟机 Host-only 通信及内核回程包（如入站 ICMP Echo Reply、
+  TCP `SYN-ACK` 和单播 mDNS 响应）留在原网卡；`outbound: "direct"` 只对经过
+  sing-box 发起的流量拨号，不转发主机内核回程包。非 `systemd-resolved` /
+  NetworkExtension / `VpnService` 环境下若系统或应用直接向私网 IP 的 53 端口发明文
+  DNS，对应请求也会随私网排除项绕过 TUN（包括 Linux `auto_redirect` 的前置排除集）；
+  此类环境需将系统 DNS 指向 TUN/非私网地址，或在仅 Linux 配置中启用 `auto_redirect`
+  并改由其内建的本地网段集合放行局域网。
 - base TUN 启用 `strict_route`，base sniff/DNS 规则以逻辑规则劫持 protocol DNS 或目标
   端口 53；`224.0.0.251/32`、`ff02::fb/128` 则在进入该识别规则前绕开 TUN，
   让 mDNS 留在本地链路，同时保留对其他非标准端口明文 DNS 的协议识别。
@@ -155,7 +165,9 @@ rule-set；默认 `private` inline rule-set 只包含域名，私网 IP 路由�
 该选项，不能把桌面端的 fail-closed 行为直接视为 Android 保证。
 
 需要双栈时，在基础配置中给 `tun-in.address` 加入 IPv6 前缀，设置 FakeIP 的
-`inet6_range`，并将 `dns.strategy` 改为允许 IPv6 的策略，例如 `prefer_ipv4`。
+`inet6_range`，并将 `dns.strategy` 改为允许 IPv6 的策略，例如 `prefer_ipv4`；若所选
+TUN IPv6 前缀位于 `fc00::/7`（如 `fdfe:dcba:9876::1/126`），需同步从
+`route_exclude_address` 中移出或拆分 `fc00::/7`，避免覆盖派生的 IPv6 TUN DNS 地址。
 
 sing-box 新版不依赖已弃用的 legacy GeoIP 数据库；中国 IP 兜底由远程 IP-CIDR
 SRS 规则集完成。
