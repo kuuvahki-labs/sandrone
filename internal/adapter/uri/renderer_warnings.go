@@ -91,6 +91,9 @@ func addTLSLossWarnings(node domain.NodeIR, target, mode string, warnings *[]dom
 		if tls.DisableSNI {
 			add("tls.disable_sni")
 		}
+		if node.Type != domain.NodeTypeVLESS && tls.Reality != nil && tls.Reality.SupportX25519MLKEM768 != nil {
+			add("tls.reality.support_x25519mlkem768")
+		}
 	case "hysteria":
 		if tls.ClientFingerprint != "" {
 			add("tls.client_fingerprint")
@@ -235,6 +238,12 @@ func addTransportLossWarnings(node domain.NodeIR, target string, emitsBasic bool
 	}
 	if transport.EarlyDataHeaderName != "" {
 		add("transport.early_data_header_name")
+	}
+	if transport.XHTTP != nil && transport.XHTTP.DownloadSettings != nil {
+		tls := transport.XHTTP.DownloadSettings.TLS
+		if tls != nil && tls.Reality != nil && tls.Reality.SupportX25519MLKEM768 != nil {
+			add("transport.xhttp.download_settings.tls.reality.support_x25519mlkem768")
+		}
 	}
 }
 

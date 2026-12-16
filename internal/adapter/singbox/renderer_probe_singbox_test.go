@@ -257,24 +257,36 @@ func TestRenderSingBoxHysteriaCanonicalBandwidthMatrixIsAcceptedByLockedCore(t *
 	}
 }
 
-func TestRenderSingBoxHysteriaUnrepresentableLowercaseBpsSkipsOnlyThatNode(t *testing.T) {
+func TestRenderSingBoxHysteriaSubByteLowercaseBpsRoundsWithLossyWarning(t *testing.T) {
 	out, report, err := singbox.NewRenderer().RenderWithReport(context.Background(), []domain.NodeIR{
 		{
-			Name: "unrepresentable", Type: domain.NodeTypeHysteria, Server: "invalid.example", Port: 8443,
+			Name: "subbyte", Type: domain.NodeTypeHysteria, Server: "subbyte.example", Port: 8443,
 			TLS:      &domain.TLSOptions{Enabled: true},
 			Hysteria: &domain.HysteriaOptions{Up: "55 bps", Down: "56 bps"},
 		},
-		{Name: "valid", Type: domain.NodeTypeHTTP, Server: "valid.example", Port: 8080},
+		{
+			Name: "tiny", Type: domain.NodeTypeHysteria, Server: "tiny.example", Port: 8443,
+			TLS:      &domain.TLSOptions{Enabled: true},
+			Hysteria: &domain.HysteriaOptions{Up: "4 bps", Down: "8 bps"},
+		},
 	}, domain.RenderOptions{Format: "sing-box-outbounds"})
 
 	require.NoError(t, err)
-	require.Equal(t, 1, report.SuccessCount)
-	require.Len(t, report.Warnings, 1)
-	require.Equal(t, "render_node_skipped", report.Warnings[0].Code)
-	require.Equal(t, "unrepresentable", report.Warnings[0].Node)
+	require.Equal(t, 2, report.SuccessCount)
+	require.Len(t, report.Warnings, 2)
+	for _, warning := range report.Warnings {
+		require.Equal(t, "render_lossy_field", warning.Code)
+		require.Equal(t, "hysteria.up", warning.Field)
+	}
 	requireLockedSingBoxOptions(t, out)
-	outbound := decodeSingBoxHysteriaOutbound(t, out)
-	require.Equal(t, "valid", outbound["tag"])
+	var doc struct {
+		Outbounds []map[string]any `json:"outbounds"`
+	}
+	require.NoError(t, json.Unmarshal(out, &doc))
+	require.Equal(t, "6 Bps", doc.Outbounds[0]["up"])
+	require.Equal(t, "7 Bps", doc.Outbounds[0]["down"])
+	require.Equal(t, "1 Bps", doc.Outbounds[1]["up"])
+	require.Equal(t, "1 Bps", doc.Outbounds[1]["down"])
 }
 
 func TestRenderSingBoxHysteriaInvalidBandwidthSkipsOnlyInvalidNode(t *testing.T) {

@@ -177,7 +177,7 @@ func TestServiceDefaultsRealityClientFingerprintAcrossEntryPointsAndTargets(t *t
 	require.Empty(t, rawNode.TLS.ClientFingerprint)
 }
 
-func TestServiceDropsUnsupportedTLSClientFingerprintAcrossInputs(t *testing.T) {
+func TestServiceDropsMalformedTLSClientFingerprintAcrossInputs(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -190,7 +190,7 @@ func TestServiceDropsUnsupportedTLSClientFingerprintAcrossInputs(t *testing.T) {
 			format: "uri-list",
 			content: strings.Join([]string{
 				"vless://11111111-1111-1111-1111-111111111111@example.com:443?encryption=none&security=tls&fp=chrome#valid",
-				"vless://22222222-2222-2222-2222-222222222222@example.com:443?encryption=none&security=tls&fp=unsafe#unsupported",
+				"vless://22222222-2222-2222-2222-222222222222@example.com:443?encryption=none&security=tls&fp=chrome/bad#malformed",
 			}, "\n"),
 		},
 		{
@@ -198,14 +198,14 @@ func TestServiceDropsUnsupportedTLSClientFingerprintAcrossInputs(t *testing.T) {
 			format: "mihomo",
 			content: `proxies:
   - {name: valid, type: vless, server: example.com, port: 443, uuid: 11111111-1111-1111-1111-111111111111, tls: true, client-fingerprint: chrome}
-  - {name: unsupported, type: vless, server: example.com, port: 443, uuid: 22222222-2222-2222-2222-222222222222, tls: true, client-fingerprint: unsafe}`,
+  - {name: malformed, type: vless, server: example.com, port: 443, uuid: 22222222-2222-2222-2222-222222222222, tls: true, client-fingerprint: chrome/bad}`,
 		},
 		{
 			name:   "sing-box",
 			format: "sing-box",
 			content: `{"outbounds":[
   {"tag":"valid","type":"vless","server":"example.com","server_port":443,"uuid":"11111111-1111-1111-1111-111111111111","tls":{"enabled":true,"utls":{"enabled":true,"fingerprint":"chrome"}}},
-  {"tag":"unsupported","type":"vless","server":"example.com","server_port":443,"uuid":"22222222-2222-2222-2222-222222222222","tls":{"enabled":true,"utls":{"enabled":true,"fingerprint":"unsafe"}}}
+  {"tag":"malformed","type":"vless","server":"example.com","server_port":443,"uuid":"22222222-2222-2222-2222-222222222222","tls":{"enabled":true,"utls":{"enabled":true,"fingerprint":"chrome/bad"}}}
 ]}`,
 		},
 		{
@@ -213,7 +213,7 @@ func TestServiceDropsUnsupportedTLSClientFingerprintAcrossInputs(t *testing.T) {
 			format: "json-nodes",
 			content: `[
   {"name":"valid","type":"vless","server":"example.com","port":443,"uuid":"11111111-1111-1111-1111-111111111111","tls":{"enabled":true,"client_fingerprint":"chrome"}},
-  {"name":"unsupported","type":"vless","server":"example.com","port":443,"uuid":"22222222-2222-2222-2222-222222222222","tls":{"enabled":true,"client_fingerprint":"unsafe"}}
+  {"name":"malformed","type":"vless","server":"example.com","port":443,"uuid":"22222222-2222-2222-2222-222222222222","tls":{"enabled":true,"client_fingerprint":"chrome/bad"}}
 ]`,
 		},
 	}
@@ -233,6 +233,38 @@ func TestServiceDropsUnsupportedTLSClientFingerprintAcrossInputs(t *testing.T) {
 			require.Equal(t, "tls.client_fingerprint", result.Report.Warnings[0].Field)
 		})
 	}
+}
+
+func TestServicePreservesClientSpecificTLSClientFingerprintsAcrossTargets(t *testing.T) {
+	t.Parallel()
+
+	content := []byte("vless://11111111-1111-1111-1111-111111111111@example.com:443?encryption=none&security=tls&fp=chrome120#v120\n" +
+		"vless://22222222-2222-2222-2222-222222222222@example.com:443?encryption=none&security=tls&fp=unsafe#unknown")
+	svc := service.New()
+
+	parsed, err := svc.Parse(context.Background(), domain.ParseRequest{Format: "uri-list", Content: content})
+	require.NoError(t, err)
+	require.Len(t, parsed.Nodes, 2)
+	require.Empty(t, parsed.Report.Warnings)
+
+	mihomoRes, err := svc.Render(context.Background(), domain.RenderRequest{
+		Format: "mihomo-proxies",
+		Nodes:  parsed.Nodes,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, mihomoRes.Report.Render.SuccessCount)
+	require.Contains(t, string(mihomoRes.Body), "chrome120")
+	require.NotContains(t, string(mihomoRes.Body), "unsafe")
+
+	singRes, err := svc.Render(context.Background(), domain.RenderRequest{
+		Format: "sing-box-outbounds",
+		Nodes:  parsed.Nodes,
+	})
+	require.NoError(t, err)
+	require.Equal(t, 2, singRes.Report.Render.SuccessCount)
+	require.Contains(t, string(singRes.Body), `"fingerprint": "chrome"`)
+	require.NotContains(t, string(singRes.Body), "chrome120")
+	require.NotContains(t, string(singRes.Body), "unsafe")
 }
 
 func TestServiceDropsInvalidRealityPublicKeysAcrossInputs(t *testing.T) {

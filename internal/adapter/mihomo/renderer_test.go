@@ -1016,16 +1016,23 @@ func TestRenderMihomoHysteria2Realm(t *testing.T) {
 				Token:       "tok",
 				RealmID:     "id",
 				STUNServers: []string{"stun.example.com"},
+				IPVersion:   4,
+				PortMapping: &domain.HysteriaRealmPortMapping{Enabled: true},
 			},
 		},
 	}}
-	out, _, err := r.RenderWithReport(context.Background(), nodes, domain.RenderOptions{Format: "mihomo-proxies"})
-	if err != nil {
-		t.Fatalf("render: %v", err)
+	out, report, err := r.RenderWithReport(context.Background(), nodes, domain.RenderOptions{Format: "mihomo-proxies"})
+	require.NoError(t, err)
+	require.Equal(t, 1, report.SuccessCount)
+	require.Contains(t, string(out), "realm-opts")
+	fields := make([]string, 0, len(report.Warnings))
+	for _, warning := range report.Warnings {
+		if warning.Code == "render_lossy_field" {
+			fields = append(fields, warning.Field)
+		}
 	}
-	if !strings.Contains(string(out), "realm-opts") {
-		t.Fatalf("missing realm-opts: %s", out)
-	}
+	require.Contains(t, fields, "hysteria.realm.ip_version")
+	require.Contains(t, fields, "hysteria.realm.port_mapping")
 }
 
 func TestRenderMihomoHysteria2AdvancedOptions(t *testing.T) {
@@ -1243,7 +1250,7 @@ func TestRenderMihomoTLSFullOptions(t *testing.T) {
 	}
 }
 
-func TestRenderMihomoSkipsCustomECHDNSTransports(t *testing.T) {
+func TestRenderMihomoReportsLossForCustomECHDNSTransports(t *testing.T) {
 	nodes := []domain.NodeIR{
 		{Name: "valid", Type: domain.NodeTypeHTTP, Server: "valid.example", Port: 8080},
 		{
@@ -1267,20 +1274,77 @@ func TestRenderMihomoSkipsCustomECHDNSTransports(t *testing.T) {
 	out, report, err := mihomo.NewRenderer().RenderWithReport(context.Background(), nodes, domain.RenderOptions{Format: "mihomo-proxies"})
 
 	require.NoError(t, err)
-	require.Equal(t, 1, report.SuccessCount)
+	require.Equal(t, 3, report.SuccessCount)
 	require.Len(t, report.Warnings, 2)
-	for index, warning := range report.Warnings {
-		require.Equal(t, "render_node_skipped", warning.Code)
-		require.NotNil(t, warning.NodeIndex)
-		require.Equal(t, index+1, *warning.NodeIndex)
-		require.Contains(t, warning.Message, "ECH DNS transport")
-	}
+	require.Equal(t, "render_lossy_field", report.Warnings[0].Code)
+	require.Equal(t, "tls.ech.dns", report.Warnings[0].Field)
+	require.Equal(t, "render_lossy_field", report.Warnings[1].Code)
+	require.Equal(t, "transport.xhttp.download_settings.tls.ech.dns", report.Warnings[1].Field)
 	var doc struct {
 		Proxies []map[string]any `yaml:"proxies"`
 	}
 	require.NoError(t, yaml.Unmarshal(out, &doc))
-	require.Len(t, doc.Proxies, 1)
+	require.Len(t, doc.Proxies, 3)
 	require.Equal(t, "valid", doc.Proxies[0]["name"])
+	topECH := doc.Proxies[1]["ech-opts"].(map[string]any)
+	require.Equal(t, true, topECH["enable"])
+	require.Equal(t, "ip.gs", topECH["query-server-name"])
+	downloadECH := doc.Proxies[2]["xhttp-opts"].(map[string]any)["download-settings"].(map[string]any)["ech-opts"].(map[string]any)
+	require.Equal(t, true, downloadECH["enable"])
+	require.Equal(t, "ip.gs", downloadECH["query-server-name"])
+}
+
+func TestRenderMihomoClientFingerprintCompatibility(t *testing.T) {
+	tests := []struct {
+		name            string
+		fingerprint     string
+		reality         bool
+		wantFingerprint string
+		wantLossy       bool
+	}{
+		{name: "mihomo preserves chrome120 natively", fingerprint: "chrome120", wantFingerprint: "chrome120", wantLossy: false},
+		{name: "mihomo preserves firefox120 natively", fingerprint: "firefox120", wantFingerprint: "firefox120", wantLossy: false},
+		{name: "mihomo preserves safari16 natively", fingerprint: "safari16", wantFingerprint: "safari16", wantLossy: false},
+		{name: "mihomo preserves none on standard tls", fingerprint: "none", wantFingerprint: "none", wantLossy: false},
+		{name: "mihomo none falls back to chrome on reality", fingerprint: "none", reality: true, wantFingerprint: "chrome", wantLossy: true},
+		{name: "unknown token omits client-fingerprint on standard tls", fingerprint: "unsafe", wantFingerprint: "", wantLossy: true},
+		{name: "unknown token falls back to chrome on reality", fingerprint: "unsafe", reality: true, wantFingerprint: "chrome", wantLossy: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tlsOpts := &domain.TLSOptions{Enabled: true, ClientFingerprint: tc.fingerprint}
+			if tc.reality {
+				tlsOpts.Reality = &domain.RealityOptions{PublicKey: "public"}
+			}
+			node := domain.NodeIR{
+				Name: "fp", Type: domain.NodeTypeVLESS, Server: "example.com", Port: 443,
+				UUID: "11111111-1111-1111-1111-111111111111", Encryption: "none",
+				TLS: tlsOpts,
+			}
+
+			out, report, err := mihomo.NewRenderer().RenderWithReport(context.Background(), []domain.NodeIR{node}, domain.RenderOptions{Format: "mihomo-proxies"})
+
+			require.NoError(t, err)
+			require.Equal(t, 1, report.SuccessCount)
+			if tc.wantLossy {
+				require.Len(t, report.Warnings, 1)
+				require.Equal(t, "render_lossy_field", report.Warnings[0].Code)
+				require.Equal(t, "tls.client_fingerprint", report.Warnings[0].Field)
+			} else {
+				require.Empty(t, report.Warnings)
+			}
+			var doc struct {
+				Proxies []map[string]any `yaml:"proxies"`
+			}
+			require.NoError(t, yaml.Unmarshal(out, &doc))
+			if tc.wantFingerprint == "" {
+				require.NotContains(t, doc.Proxies[0], "client-fingerprint")
+			} else {
+				require.Equal(t, tc.wantFingerprint, doc.Proxies[0]["client-fingerprint"])
+			}
+		})
+	}
 }
 
 func TestRenderMihomoRealityExtendedFieldsReportLoss(t *testing.T) {

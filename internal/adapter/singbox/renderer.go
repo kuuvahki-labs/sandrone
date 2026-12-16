@@ -65,12 +65,6 @@ func (r *Renderer) RenderWithReport(_ context.Context, nodes []domain.NodeIR, _ 
 }
 
 func nodeToSingBox(node domain.NodeIR) (map[string]any, bool, map[string]bool, []domain.Warning, error) {
-	if field := singBoxUnsupportedRealityMLKEMField(node); field != "" {
-		return nil, false, nil, nil, domain.NewError(domain.CodeRenderFailed, field+" requires X25519MLKEM768 key exchange that sing-box cannot express")
-	}
-	if field := singBoxUnsupportedECHDNSField(node); field != "" {
-		return nil, false, nil, nil, domain.NewError(domain.CodeRenderFailed, field+" requires a custom ECH DNS transport that sing-box cannot express")
-	}
 	var err error
 	node, err = shared.WithRenderedECHConfig(node, func(data []byte) string {
 		return string(pem.EncodeToMemory(&pem.Block{Type: "ECH CONFIGS", Bytes: data}))
@@ -107,32 +101,6 @@ func nodeToSingBox(node domain.NodeIR) (map[string]any, bool, map[string]bool, [
 	default:
 		return nil, false, nil, nil, domain.WrapError(domain.CodeRenderFailed, "unsupported node type", fmt.Errorf("%s", node.Type))
 	}
-}
-
-func singBoxUnsupportedRealityMLKEMField(node domain.NodeIR) string {
-	if tls := node.TLS; tls != nil && tls.Reality != nil && tls.Reality.SupportX25519MLKEM768 != nil && *tls.Reality.SupportX25519MLKEM768 {
-		return "tls.reality.support_x25519mlkem768"
-	}
-	if node.Transport != nil && node.Transport.XHTTP != nil && node.Transport.XHTTP.DownloadSettings != nil {
-		tls := node.Transport.XHTTP.DownloadSettings.TLS
-		if tls != nil && tls.Reality != nil && tls.Reality.SupportX25519MLKEM768 != nil && *tls.Reality.SupportX25519MLKEM768 {
-			return "transport.xhttp.download_settings.tls.reality.support_x25519mlkem768"
-		}
-	}
-	return ""
-}
-
-func singBoxUnsupportedECHDNSField(node domain.NodeIR) string {
-	if node.TLS != nil && node.TLS.ECH != nil && node.TLS.ECH.Enabled && node.TLS.ECH.DNS != "" {
-		return "tls.ech.dns"
-	}
-	if node.Transport != nil && node.Transport.XHTTP != nil && node.Transport.XHTTP.DownloadSettings != nil {
-		tls := node.Transport.XHTTP.DownloadSettings.TLS
-		if tls != nil && tls.ECH != nil && tls.ECH.Enabled && tls.ECH.DNS != "" {
-			return "transport.xhttp.download_settings.tls.ech.dns"
-		}
-	}
-	return ""
 }
 
 func renderSS(node domain.NodeIR) (map[string]any, bool, map[string]bool, []domain.Warning, error) {
@@ -276,15 +244,6 @@ func renderTUIC(node domain.NodeIR) (map[string]any, bool, map[string]bool, []do
 	if node.Server == "" || node.Port == 0 || node.TLS == nil || !node.TLS.Enabled {
 		return nil, false, nil, nil, domain.NewError(domain.CodeRenderFailed, "missing tuic fields")
 	}
-	if node.TUIC != nil {
-		// sing-quic validates these exact names when constructing its client.
-		// Keep this target-specific: Mihomo also implements bbr_meta_v1/v2.
-		switch node.TUIC.CongestionControl {
-		case "", "cubic", "new_reno", "bbr":
-		default:
-			return nil, false, nil, nil, domain.NewError(domain.CodeRenderFailed, "unsupported sing-box TUIC congestion control algorithm")
-		}
-	}
 	out := baseOutbound(node, "tuic")
 	if node.UUID != "" {
 		out["uuid"] = node.UUID
@@ -292,9 +251,14 @@ func renderTUIC(node domain.NodeIR) (map[string]any, bool, map[string]bool, []do
 	if node.Password != "" {
 		out["password"] = node.Password
 	}
+	warnings := []domain.Warning{}
 	if node.TUIC != nil {
-		if node.TUIC.CongestionControl != "" {
+		switch node.TUIC.CongestionControl {
+		case "":
+		case "cubic", "new_reno", "bbr":
 			out["congestion_control"] = node.TUIC.CongestionControl
+		default:
+			warnings = append(warnings, lossyWarning(node, "tuic.congestion_control", "unsupported sing-box TUIC congestion control; falling back to default"))
 		}
 		if node.TUIC.UDPRelayMode != "" {
 			out["udp_relay_mode"] = node.TUIC.UDPRelayMode
@@ -310,7 +274,6 @@ func renderTUIC(node domain.NodeIR) (map[string]any, bool, map[string]bool, []do
 		}
 	}
 	applyTLS(out, node)
-	warnings := []domain.Warning{}
 	if node.Token != "" {
 		warnings = append(warnings, lossyWarning(node, "token", "sing-box tuic outbound schema uses uuid/password, not token"))
 	}

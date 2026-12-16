@@ -310,7 +310,7 @@ func uriSupportedFieldNames(nodeType domain.NodeType) []string {
 
 func mihomoLossyFieldNames(nodeType domain.NodeType) []string {
 	common := []string{"network"}
-	tlsECHAdvanced := []string{"tls.ech.force_query"}
+	tlsECHAdvanced := []string{"tls.client_fingerprint", "tls.ech.dns", "tls.ech.force_query"}
 	switch nodeType {
 	case domain.NodeTypeShadowsocks:
 		return fields(common, "transport.type")
@@ -321,17 +321,17 @@ func mihomoLossyFieldNames(nodeType domain.NodeType) []string {
 	case domain.NodeTypeTrojan:
 		return fieldGroups(common, tlsECHAdvanced, []string{"multiplex"})
 	case domain.NodeTypeHysteria:
-		return fields(common, "dialer.udp_relay", "hysteria.quic", "transport.type")
+		return fields(common, "dialer.udp_relay", "tls.client_fingerprint", "tls.ech.dns", "tls.ech.force_query", "hysteria.quic", "transport.type")
 	case domain.NodeTypeHysteria2:
-		return fields(common, "dialer.udp_relay", "hysteria.brutal_debug", "hysteria.disable_chrome_parrot",
+		return fields(common, "dialer.udp_relay", "tls.client_fingerprint", "tls.ech.dns", "tls.ech.force_query", "hysteria.brutal_debug", "hysteria.disable_chrome_parrot",
 			"hysteria.realm.ip_version", "hysteria.realm.port_mapping", "hysteria.tls_identity.certificate_public_key_sha256",
 			"hysteria.quic", "transport.type")
 	case domain.NodeTypeTUIC:
-		return fields(common, "dialer.udp_relay", "tuic.zero_rtt_handshake", "tuic.heartbeat", "transport.type")
+		return fields(common, "dialer.udp_relay", "tls.client_fingerprint", "tls.ech.dns", "tls.ech.force_query", "tuic.zero_rtt_handshake", "tuic.heartbeat", "transport.type")
 	case domain.NodeTypeSOCKS:
 		return fields(common, "udp_over_tcp", "transport.type")
 	case domain.NodeTypeHTTP:
-		return fields(common, "dialer.udp_relay", "path", "transport.type")
+		return fields(common, "dialer.udp_relay", "tls.client_fingerprint", "tls.ech.dns", "tls.ech.force_query", "path", "transport.type")
 	case domain.NodeTypeWireGuard:
 		return fields(common, "wireguard.peers.persistent_keepalive", "transport.type")
 	case domain.NodeTypeAnyTLS:
@@ -342,20 +342,20 @@ func mihomoLossyFieldNames(nodeType domain.NodeType) []string {
 }
 
 func singBoxLossyFieldNames(nodeType domain.NodeType) []string {
-	common := []string{"dialer.udp_relay", "tls.ech.force_query"}
-	tlsFingerprint := fields(common, "tls.fingerprint")
+	common := []string{"dialer.udp_relay", "tls.ech.dns", "tls.ech.force_query"}
+	tlsFingerprint := fields(common, "tls.client_fingerprint", "tls.fingerprint")
 	switch nodeType {
 	case domain.NodeTypeVLESS:
-		return fields(tlsFingerprint, "tls.reality.mldsa65_verify", "tls.reality.spider_x")
+		return fields(tlsFingerprint, "tls.reality.support_x25519mlkem768", "tls.reality.mldsa65_verify", "tls.reality.spider_x")
 	case domain.NodeTypeVMess, domain.NodeTypeTrojan:
-		return tlsFingerprint
+		return fields(tlsFingerprint, "tls.reality.support_x25519mlkem768")
 	case domain.NodeTypeHysteria:
-		return fields(tlsFingerprint, "tls.client_fingerprint", "hysteria.protocol", "hysteria.quic")
+		return fields(tlsFingerprint, "hysteria.protocol", "hysteria.up", "hysteria.down", "hysteria.quic")
 	case domain.NodeTypeHysteria2:
-		return fields(tlsFingerprint, "tls.client_fingerprint", "hysteria.up", "hysteria.down", "hysteria.cwnd", "hysteria.udp_mtu",
+		return fields(tlsFingerprint, "hysteria.up", "hysteria.down", "hysteria.cwnd", "hysteria.udp_mtu",
 			"hysteria.handshake_timeout", "hysteria.tls_identity.mihomo_fingerprint", "hysteria.quic")
 	case domain.NodeTypeTUIC:
-		return fields(tlsFingerprint, "tls.client_fingerprint", "token", "tuic.reduce_rtt", "tuic.udp_over_stream_version")
+		return fields(tlsFingerprint, "token", "tuic.congestion_control", "tuic.reduce_rtt", "tuic.udp_over_stream_version")
 	case domain.NodeTypeSOCKS:
 		return fields(common, "tls")
 	case domain.NodeTypeHTTP:
@@ -375,9 +375,9 @@ func uriLossyFieldNames(nodeType domain.NodeType) []string {
 	case domain.NodeTypeVMess:
 		return fieldGroups(common, []string{"packet_encoding"}, uriTLSLossFields("vmess"), uriTransportLossFields(true))
 	case domain.NodeTypeVLESS:
-		return fieldGroups(common, uriTLSLossFields("query"), uriTransportLossFields(true))
+		return fieldGroups(common, []string{"transport.xhttp.download_settings.tls.reality.support_x25519mlkem768"}, uriTLSLossFields("query"), uriTransportLossFields(true))
 	case domain.NodeTypeTrojan:
-		return fieldGroups(common, []string{"packet_encoding"}, uriTLSLossFields("query"), uriTransportLossFields(true))
+		return fieldGroups(common, []string{"packet_encoding", "tls.reality.support_x25519mlkem768"}, uriTLSLossFields("query"), uriTransportLossFields(true))
 	case domain.NodeTypeHysteria:
 		return fieldGroups(common,
 			[]string{"hysteria.server_ports", "hysteria.hop_interval", "hysteria.up", "hysteria.down", "hysteria.realm", "hysteria.bbr_profile", "hysteria.cwnd", "hysteria.udp_mtu", "hysteria.quic"},

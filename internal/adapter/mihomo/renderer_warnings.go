@@ -21,9 +21,17 @@ func mihomoStructuredLossWarnings(node domain.NodeIR, target string) []domain.Wa
 	} else if node.Transport != nil && node.Transport.Type != "" && !mihomoSupportsTransport(node.Type, node.Transport.Type) && !isDefaultTCPTransport(node.Transport) && !mihomoSupportsHTTPHeaderTransport(node.Type, node.Transport) {
 		add("transport.type", "mihomo proxy schema for "+string(node.Type)+" does not support "+node.Transport.Type+" transport")
 	}
-	if node.TLS != nil && node.TLS.ECH != nil {
-		if node.TLS.ECH.ForceQuery != "" {
-			add("tls.ech.force_query", "mihomo ECH options do not expose a force-query mode")
+	if node.TLS != nil {
+		if _, lossy := resolveMihomoClientFingerprint(node.Type, node.TLS); lossy {
+			add("tls.client_fingerprint", "mihomo does not recognize this uTLS client fingerprint")
+		}
+		if node.TLS.ECH != nil && node.TLS.ECH.Enabled {
+			if node.TLS.ECH.DNS != "" {
+				add("tls.ech.dns", "mihomo ECH discovery uses the configured DNS instead of a per-node ECH resolver")
+			}
+			if node.TLS.ECH.ForceQuery != "" {
+				add("tls.ech.force_query", "mihomo ECH options do not expose a force-query mode")
+			}
 		}
 	}
 	if node.TLS != nil && node.TLS.Reality != nil {
@@ -36,12 +44,25 @@ func mihomoStructuredLossWarnings(node domain.NodeIR, target string) []domain.Wa
 	}
 	if node.Transport != nil && node.Transport.XHTTP != nil && node.Transport.XHTTP.DownloadSettings != nil {
 		tls := node.Transport.XHTTP.DownloadSettings.TLS
-		if tls != nil && tls.Reality != nil {
-			if tls.Reality.MLDSA65Verify != "" {
-				add("transport.xhttp.download_settings.tls.reality.mldsa65_verify", "mihomo Reality options do not expose ML-DSA-65 certificate verification")
+		if tls != nil {
+			if _, lossy := resolveMihomoClientFingerprint(domain.NodeTypeVLESS, tls); lossy {
+				add("transport.xhttp.download_settings.tls.client_fingerprint", "mihomo does not recognize this uTLS client fingerprint")
 			}
-			if tls.Reality.SpiderX != "" {
-				add("transport.xhttp.download_settings.tls.reality.spider_x", "mihomo Reality options do not expose the SpiderX fallback path")
+			if tls.ECH != nil && tls.ECH.Enabled {
+				if tls.ECH.DNS != "" {
+					add("transport.xhttp.download_settings.tls.ech.dns", "mihomo ECH discovery uses the configured DNS instead of a per-node ECH resolver")
+				}
+				if tls.ECH.ForceQuery != "" {
+					add("transport.xhttp.download_settings.tls.ech.force_query", "mihomo ECH options do not expose a force-query mode")
+				}
+			}
+			if tls.Reality != nil {
+				if tls.Reality.MLDSA65Verify != "" {
+					add("transport.xhttp.download_settings.tls.reality.mldsa65_verify", "mihomo Reality options do not expose ML-DSA-65 certificate verification")
+				}
+				if tls.Reality.SpiderX != "" {
+					add("transport.xhttp.download_settings.tls.reality.spider_x", "mihomo Reality options do not expose the SpiderX fallback path")
+				}
 			}
 		}
 	}
@@ -61,6 +82,14 @@ func mihomoStructuredLossWarnings(node domain.NodeIR, target string) []domain.Wa
 			}
 			if node.Hysteria.DisableChromeParrot {
 				add("hysteria.disable_chrome_parrot", "mihomo hysteria2 proxy schema has no disable_chrome_parrot field")
+			}
+			if realm := node.Hysteria.Realm; realm != nil && realm.Enabled {
+				if realm.IPVersion != 0 {
+					add("hysteria.realm.ip_version", "mihomo Realm options do not expose an IP version preference")
+				}
+				if mapping := realm.PortMapping; mapping != nil && (mapping.Enabled || mapping.Timeout != "" || mapping.Lifetime != "") {
+					add("hysteria.realm.port_mapping", "mihomo Realm options do not expose local port mapping")
+				}
 			}
 			quic := node.Hysteria.QUIC
 			if quic != nil && (quic.IdleTimeout != "" || quic.KeepAlivePeriod != "" || quic.MaxConcurrentStreams != 0 || quic.InitialPacketSize != 0 || quic.DisablePathMTUDiscovery || len(quic.Unknown) > 0) {

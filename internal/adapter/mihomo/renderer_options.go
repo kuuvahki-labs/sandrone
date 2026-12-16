@@ -60,8 +60,8 @@ func applyMihomoTLS(out map[string]any, node domain.NodeIR, sniKey string) {
 	if len(node.TLS.ALPN) > 0 {
 		out["alpn"] = node.TLS.ALPN
 	}
-	if node.TLS.ClientFingerprint != "" {
-		out["client-fingerprint"] = node.TLS.ClientFingerprint
+	if fingerprint, _ := resolveMihomoClientFingerprint(node.Type, node.TLS); fingerprint != "" {
+		out["client-fingerprint"] = fingerprint
 	}
 	if node.TLS.Fingerprint != "" {
 		out["fingerprint"] = node.TLS.Fingerprint
@@ -359,8 +359,8 @@ func applyMihomoDownloadTLS(out map[string]any, tls *domain.TLSOptions) {
 	if len(tls.ALPN) > 0 {
 		out["alpn"] = tls.ALPN
 	}
-	if tls.ClientFingerprint != "" {
-		out["client-fingerprint"] = tls.ClientFingerprint
+	if fingerprint, _ := resolveMihomoClientFingerprint(domain.NodeTypeVLESS, tls); fingerprint != "" {
+		out["client-fingerprint"] = fingerprint
 	}
 	if tls.Fingerprint != "" {
 		out["fingerprint"] = tls.Fingerprint
@@ -409,4 +409,40 @@ func mapStringToStringList(in map[string]string) map[string][]string {
 		out[key] = []string{value}
 	}
 	return out
+}
+
+func resolveMihomoClientFingerprint(nodeType domain.NodeType, tls *domain.TLSOptions) (string, bool) {
+	if tls == nil || tls.ClientFingerprint == "" {
+		return "", false
+	}
+	switch tls.ClientFingerprint {
+	case "chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized",
+		"chrome120", "firefox120", "safari16",
+		"chrome_psk", "chrome_psk_shuffle", "chrome_padding_psk_shuffle", "chrome_pq", "chrome_pq_psk":
+		return tls.ClientFingerprint, false
+	case "none":
+		if tls.Reality != nil {
+			return "chrome", true
+		}
+		return "none", false
+	default:
+		if tls.Reality != nil {
+			return "chrome", true
+		}
+		if !mihomoSupportsClientFingerprint(nodeType) {
+			return "", true
+		}
+		return "", true
+	}
+}
+
+func mihomoSupportsClientFingerprint(nodeType domain.NodeType) bool {
+	switch nodeType {
+	case domain.NodeTypeVMess, domain.NodeTypeVLESS, domain.NodeTypeTrojan, domain.NodeTypeShadowsocks,
+		domain.NodeTypeAnyTLS, domain.NodeTypeHysteria, domain.NodeTypeHysteria2, domain.NodeTypeTUIC,
+		domain.NodeTypeSOCKS, domain.NodeTypeHTTP:
+		return true
+	default:
+		return false
+	}
 }

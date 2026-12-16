@@ -81,23 +81,27 @@ func TestVLESSRealityPQInvalidQueryRemainsRaw(t *testing.T) {
 	}
 }
 
-func TestURISkipsUnrepresentableRealityPQScopes(t *testing.T) {
+func TestURIReportsLossForUnrepresentableRealityPQScopes(t *testing.T) {
 	for _, value := range []*bool{new(false), new(true)} {
 		for _, nested := range []bool{false, true} {
 			node := domain.NodeIR{Name: "pq", Type: domain.NodeTypeTrojan, Server: "example.com", Port: 443, Password: "secret"}
 			tls := &domain.TLSOptions{Enabled: true, Reality: &domain.RealityOptions{Enabled: true, PublicKey: "public", SupportX25519MLKEM768: value}}
+			wantField := "tls.reality.support_x25519mlkem768"
 			if nested {
 				node.Type = domain.NodeTypeVLESS
 				node.UUID = "11111111-1111-1111-1111-111111111111"
 				node.Transport = &domain.TransportOptions{Type: "xhttp", XHTTP: &domain.XHTTPTransportOptions{DownloadSettings: &domain.XHTTPDownloadSettings{TLS: tls}}}
+				wantField = "transport.xhttp.download_settings.tls.reality.support_x25519mlkem768"
 			} else {
 				node.TLS = tls
 			}
-			_, report, err := uri.NewRenderer().RenderWithReport(context.Background(), []domain.NodeIR{node}, domain.RenderOptions{})
-			require.Error(t, err)
-			require.Zero(t, report.SuccessCount)
+			body, report, err := uri.NewRenderer().RenderWithReport(context.Background(), []domain.NodeIR{node}, domain.RenderOptions{})
+			require.NoError(t, err)
+			require.Equal(t, 1, report.SuccessCount)
+			require.NotEmpty(t, body)
 			require.Len(t, report.Warnings, 1)
-			require.Equal(t, "render_node_skipped", report.Warnings[0].Code)
+			require.Equal(t, "render_lossy_field", report.Warnings[0].Code)
+			require.Equal(t, wantField, report.Warnings[0].Field)
 		}
 	}
 }

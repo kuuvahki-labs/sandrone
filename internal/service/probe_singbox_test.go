@@ -68,7 +68,7 @@ func TestServiceSingBoxURLTestWithLocalProxy(t *testing.T) {
 	}
 }
 
-func TestServiceSingBoxURLTestIsolatesUnsupportedTLSClientFingerprint(t *testing.T) {
+func TestServiceSingBoxURLTestIsolatesMalformedAndFallsBackUnknownTLSClientFingerprint(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -81,9 +81,14 @@ func TestServiceSingBoxURLTestIsolatesUnsupportedTLSClientFingerprint(t *testing
 		Input: domain.NodeInput{Type: "inline_nodes", Nodes: []domain.NodeIR{
 			{Name: "valid", Type: domain.NodeTypeHTTP, Server: host, Port: port},
 			{
-				Name: "unsupported", Type: domain.NodeTypeVLESS, Server: "example.com", Port: 443,
+				Name: "malformed", Type: domain.NodeTypeVLESS, Server: "127.0.0.1", Port: 1,
 				UUID: "11111111-1111-1111-1111-111111111111",
-				TLS:  &domain.TLSOptions{Enabled: true, ClientFingerprint: "unsafe"},
+				TLS:  &domain.TLSOptions{Enabled: true, ClientFingerprint: "chrome/bad"},
+			},
+			{
+				Name: "unknown-fp", Type: domain.NodeTypeVLESS, Server: "127.0.0.1", Port: 1,
+				UUID: "22222222-2222-2222-2222-222222222222", Encryption: "none",
+				TLS: &domain.TLSOptions{Enabled: true, ClientFingerprint: "unsafe"},
 			},
 		}},
 		Method: domain.ProbeURLTest, Core: "sing-box", URL: target.URL,
@@ -91,10 +96,13 @@ func TestServiceSingBoxURLTestIsolatesUnsupportedTLSClientFingerprint(t *testing
 	})
 
 	require.NoError(t, err)
-	require.Len(t, result.Results, 1)
+	require.Len(t, result.Results, 2)
 	require.True(t, result.Results[0].Alive)
-	require.NotEqual(t, string(domain.CodeProbeCoreStartFailed), result.Results[0].ErrorCode)
+	require.False(t, result.Results[1].Alive)
+	require.NotEqual(t, string(domain.CodeProbeCoreStartFailed), result.Results[1].ErrorCode)
+	require.NotEqual(t, string(domain.CodeProbeNodeUnsupported), result.Results[1].ErrorCode)
 	require.True(t, containsWarning(result.Report.Warnings, "node_validation_dropped", "tls.client_fingerprint"))
+	require.True(t, containsWarning(result.Report.Warnings, "render_lossy_field", "tls.client_fingerprint"))
 }
 
 func TestServiceSingBoxURLTestIsolatesInvalidRealityPublicKey(t *testing.T) {
@@ -422,13 +430,6 @@ func TestServiceSingBoxProbeDoesNotStartSemanticallyDowngradedOutbounds(t *testi
 					Name: "vless-missing-transport-type", Type: domain.NodeTypeVLESS, Server: "invalid.example", Port: 443,
 					UUID: "33333333-3333-3333-3333-333333333333", Encryption: "none", Transport: &domain.TransportOptions{Path: "/must-not-drop"},
 				},
-				{
-					Name: "vless-ech-dns", Type: domain.NodeTypeVLESS, Server: "invalid.example", Port: 443,
-					UUID: "44444444-4444-4444-4444-444444444444", Encryption: "none",
-					TLS: &domain.TLSOptions{Enabled: true, ECH: &domain.ECHOptions{
-						Enabled: true, QueryServerName: "ip.gs", DNS: "udp://8.8.8.8",
-					}},
-				},
 				{Name: "valid-http", Type: domain.NodeTypeHTTP, Server: proxyHost, Port: proxyPort},
 			},
 		},
@@ -443,16 +444,16 @@ func TestServiceSingBoxProbeDoesNotStartSemanticallyDowngradedOutbounds(t *testi
 	// Hysteria2 hop intervals are canonicalized and rejected before rendering;
 	// the remaining target-specific incompatibilities are isolated by the
 	// sing-box renderer.
-	require.Len(t, result.Results, 6)
-	for i, name := range []string{"vless-xhttp", "vless-encryption", "hysteria-range", "vless-missing-transport-type", "vless-ech-dns"} {
+	require.Len(t, result.Results, 5)
+	for i, name := range []string{"vless-xhttp", "vless-encryption", "hysteria-range", "vless-missing-transport-type"} {
 		require.Equal(t, name, result.Results[i].NodeName)
 		require.False(t, result.Results[i].Alive)
 		require.Equal(t, string(domain.CodeProbeNodeUnsupported), result.Results[i].ErrorCode)
 	}
-	require.Equal(t, "valid-http", result.Results[5].NodeName)
-	require.True(t, result.Results[5].Alive)
+	require.Equal(t, "valid-http", result.Results[4].NodeName)
+	require.True(t, result.Results[4].Alive)
 	require.Equal(t, 1, result.Report.Probe.SuccessCount)
-	require.Equal(t, 5, result.Report.Probe.UnsupportedCount)
+	require.Equal(t, 4, result.Report.Probe.UnsupportedCount)
 	require.Zero(t, result.Report.Probe.FailureCount)
 	renderSkips := 0
 	validationDrops := 0
@@ -466,13 +467,49 @@ func TestServiceSingBoxProbeDoesNotStartSemanticallyDowngradedOutbounds(t *testi
 			require.Equal(t, "hysteria.hop_interval", warning.Field)
 		}
 	}
-	require.Equal(t, 5, renderSkips)
+	require.Equal(t, 4, renderSkips)
 	require.Equal(t, 1, validationDrops)
 	select {
 	case <-targetHit:
 	case <-time.After(time.Second):
 		t.Fatal("sing-box did not probe the remaining valid HTTP node")
 	}
+}
+
+func TestServiceSingBoxURLTestAllowsCustomECHDNSWithLossyWarning(t *testing.T) {
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer target.Close()
+	proxyAddr, closeProxy := startSingBoxConnectProxy(t, target.Listener.Addr().String())
+	defer closeProxy()
+	host, port := splitSingBoxHostPort(t, proxyAddr)
+
+	result, err := service.New().Probe(context.Background(), domain.ProbeRequest{
+		Input: domain.NodeInput{Type: "inline_nodes", Nodes: []domain.NodeIR{
+			{Name: "valid-http", Type: domain.NodeTypeHTTP, Server: host, Port: port},
+			{
+				Name: "vless-ech-dns", Type: domain.NodeTypeVLESS, Server: "127.0.0.1", Port: 1,
+				UUID: "44444444-4444-4444-4444-444444444444", Encryption: "none",
+				TLS: &domain.TLSOptions{Enabled: true, ECH: &domain.ECHOptions{
+					Enabled: true, QueryServerName: "ip.gs", DNS: "udp://8.8.8.8",
+				}},
+			},
+		}},
+		Method: domain.ProbeURLTest, Core: "sing-box", URL: target.URL,
+		ExpectedStatus: "200-299", TimeoutMS: 2000,
+	})
+
+	require.NoError(t, err)
+	require.Len(t, result.Results, 2)
+	require.True(t, result.Results[0].Alive)
+	require.False(t, result.Results[1].Alive)
+	require.NotEqual(t, string(domain.CodeProbeNodeUnsupported), result.Results[1].ErrorCode)
+	require.NotEqual(t, string(domain.CodeProbeCoreStartFailed), result.Results[1].ErrorCode)
+	require.Equal(t, 1, result.Report.Probe.SuccessCount)
+	require.Zero(t, result.Report.Probe.UnsupportedCount)
+	require.Equal(t, 1, result.Report.Probe.FailureCount)
+	require.True(t, containsWarning(result.Report.Warnings, "render_lossy_field", "tls.ech.dns"))
 }
 
 func TestServiceSingBoxURLTestRejectsInvalidExpectedStatus(t *testing.T) {

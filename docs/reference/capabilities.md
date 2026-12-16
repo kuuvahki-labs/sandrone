@@ -127,14 +127,21 @@ flow，产生 `node_normalized_incompatible_flow`；缺省、`tcp`、`raw` trans
 
 Reality TLS 的有效 client fingerprint 也在共享 service 边界规范化：顶层
 `tls.reality` 或 xHTTP download TLS 包含 Reality、但
-`tls.client_fingerprint` 为空时，Sandrone 静默补为 `chrome`。显式 fingerprint
-必须属于共同 uTLS 值域，否则节点在 shared validation 阶段隔离，不会交给任一
-renderer 或 probe core。当前值域为 `chrome`、`firefox`、`edge`、`safari`、
-`360`、`qq`、`ios`、`android`、`random`、`randomized`；另为现有订阅兼容保留
-`chrome_psk`、`chrome_psk_shuffle`、`chrome_padding_psk_shuffle`、`chrome_pq`、
-`chrome_pq_psk`。来源私有值、未知值和仅单一目标接受的值不会清空、猜测或按前缀
-映射。规范化后的值写入 `NodeIR`，因此 URI、Mihomo、sing-box 和 JSON Nodes 输出
-使用同一有效语义，而不是由单个目标 renderer 私自选择默认值。
+`tls.client_fingerprint` 为空时，Sandrone 静默补为 `chrome`。共享 validation 仅拦截
+包含空白、控制字符或斜杠的非法标识符，不会按单一核心白名单提前丢弃其它客户端合法
+的值：
+
+- Mihomo 原生接受共同 uTLS 值域（`chrome`、`firefox`、`edge`、`safari`、`360`、
+  `qq`、`ios`、`android`、`random`、`randomized`、`chrome_psk`、
+  `chrome_psk_shuffle`、`chrome_padding_psk_shuffle`、`chrome_pq`、
+  `chrome_pq_psk`）以及 `chrome120`、`firefox120`、`safari16` 和普通 TLS 下的
+  `none`；
+- sing-box 原生接受上述 15 个共同 uTLS 值，并将 `chrome120`、`firefox120`、
+  `safari16` 映射为对应基类指纹并产生 `render_lossy_field`，普通 TLS 下的 `none`
+  省略 `utls`；
+- 目标核心不识别的单 token 指纹（或 Reality 下的 `none`）在 Reality 连接上回退为
+  `chrome`，在普通 TLS 上省略客户端指纹配置，并产生 `render_lossy_field`，既不因
+  非法枚举阻断核心启动，也不丢弃仍可连接的节点。
 
 sing-box 的 Hysteria、Hysteria2 和 TUIC outbound 基于 QUIC，不支持 uTLS；这些协议
 携带的 `tls.client_fingerprint` 不会写入 sing-box 配置，并产生
@@ -150,10 +157,10 @@ Reality 的 `tls.reality.support_x25519mlkem768` 是可选布尔值，控制客�
 自动开启。VLESS URI 的 `support-x25519mlkem768` 与 Mihomo
 `reality-opts.support-x25519mlkem768` 双向映射，包括 Mihomo xHTTP 下载连接的
 Reality 配置；JSON nodes 与脚本 envelope 保存该字段。当前 sing-box `v1.14.4`
-会移除该 key share，显式 `true` 因连接和安全语义不等价而跳过节点并产生
-`render_node_skipped`，显式 `false` 可按其既有行为省略。URI 不支持其它协议或
-xHTTP 下载连接中的该开关，遇到显式设置时跳过节点。新版本 Xray 服务端可能要求
-该 key share，不能将测活核心不支持误报为远端节点不可达。
+始终移除该 key share：显式 `false` 或未声明按既有行为无损输出，显式 `true`
+仍按传统 X25519 Reality 输出节点并产生 `render_lossy_field` 告警，由目标客户端或
+`url_test` 按远端服务端实际兼容性握手验证。URI 在非 VLESS 协议或 xHTTP 下载连接中
+无法表达该提示字段，同样输出节点并产生 `render_lossy_field` 告警。
 
 上述 Mihomo 开关语义见锁定的
 [v1.19.33 实现](https://github.com/MetaCubeX/mihomo/blob/v1.19.33/component/tls/reality.go)，
@@ -280,9 +287,9 @@ renderer 跳过整个节点并产生 `render_node_skipped`。
 
 - `name`、`type`、`server`、`port` 是普通代理的共同核心字段；认证字段按协议
   分别使用 `password`、`uuid`、`username`、`cipher` 等。
-- `tls.client_fingerprint` 表示上述共同值域内的 uTLS client fingerprint；
-  `tls.fingerprint`、URI `pinSHA256`/`pcs` 表示证书 fingerprint 或 pin，
-  两者不可互换。
+- `tls.client_fingerprint` 表示单 token uTLS client fingerprint，由各目标
+  renderer 按客户端原生指纹表输出或降级告警；`tls.fingerprint`、URI
+  `pinSHA256`/`pcs` 表示证书 fingerprint 或 pin，两者不可互换。
 - `dialer.udp_relay` 是 Sandrone 的显式 UDP 转发策略。sing-box 的
   `network` 是 TCP/UDP 协议选择器，不是等价字段。
 - canonical `NodeIR.network` 只接受 `tcp`/`udp`，与
@@ -342,9 +349,9 @@ provenance 的非空字符串优先；其它 provenance 的正整数 `*_mbps` �
 目标输出继续服从同一语义：Mihomo 用带显式单位的原生 `up` / `down`。canonical
 层支持 lowercase `bps`，但 locked sing-box rate decoder 不支持这个单位；sing-box
 renderer 会把能被 8 整除的值无损转换为 `Bps`（例如 `56 bps` 变成 `7 Bps`），
-不能整除时只跳过该节点并产生 `render_node_skipped`。其它可到达 renderer 的显式
-单位与整数 Mbps 按目标原生字段输出并保持互斥。Shadowrocket 复用 Mihomo 的
-带宽输出。URI 只表达整数 Mbps，因此只转换可精确换算的显式速率，其余方向省略并产生
+不能整除时向非零整数 `Bps` 截断并产生 `render_lossy_field` 告警。其它可到达
+renderer 的显式单位与整数 Mbps 按目标原生字段输出并保持互斥。Shadowrocket 复用
+Mihomo 的带宽输出。URI 只表达整数 Mbps，因此只转换可精确换算的显式速率，其余方向省略并产生
 `render_lossy_field`。Mihomo 和 sing-box renderer 遇到缺方向、双字段、超出安全
 Mbps 界限或其它无效 canonical 速率时只跳过该节点，不会使仍可渲染的同批节点
 失败。
@@ -370,9 +377,10 @@ Mihomo YAML 或 sing-box JSON 当作互相透传的配置：
   其余报告损失。
 - Realm 保存共同的 server URL、token、Realm ID、STUN servers，以及 sing-box 的
   IP version、port mapping 和 Realm HTTP TLS。sing-box Realm 可以不带普通 endpoint，
-  但不能与 `server_ports` 并用；Mihomo Realm 仍要求普通 server/port。Realm-only、
-  IP-version/port-mapping 或未建模且会影响连接的 HTTP client 选项不能跨目标降级，
-  renderer 会跳过节点。
+  但不能与 `server_ports` 并用；Mihomo Realm 仍要求普通 server/port。已具备普通
+  server/port 时，Mihomo 对 `ip_version` 和 `port_mapping` 偏好项输出基础
+  `realm-opts` 并报告 `render_lossy_field`；Realm-only 或未建模且会影响连接的
+  HTTP client 选项不能跨目标降级，renderer 会跳过节点。
 - 主连接和 Realm HTTP 连接各有 Hysteria2 专用 TLS identity：certificate verify
   name、Mihomo DER fingerprint、sing-box public-key pin、client certificate/key 不与
   通用 uTLS fingerprint 混用。分离的 SNI 与 verify name、或不可等价的两种 pin
@@ -390,11 +398,11 @@ Mihomo YAML 或 sing-box JSON 当作互相透传的配置：
   未建模的实现私有子字段留在 `raw`。
 - `ss`、`vmess`、`vless`、`trojan`、`mieru`、`socks` 和 WireGuard
   可表达 `dialer.udp_relay`；其它协议不能据此推断有等价开关。
-- 已声明的典型有损项包括 ECH force-query 扩展、multiplex、
-  Hysteria v1 QUIC 调优、Hysteria2 的 sing-box-only QUIC/调试字段和 Mbps 字段、
-  TUIC zero-RTT/heartbeat，以及 HTTP path。
-- ECH 自定义 DNS transport 是连接关键语义；Mihomo schema 无法表达时会跳过节点，
-  不删除 `tls.ech.dns` 后继续转换或 Probe。
+- 已声明的典型有损项包括 ECH 单节点 `tls.ech.dns` 与 force-query 扩展（Mihomo
+  复用自身配置的 DNS 查询 ECH HTTPS 记录）、未知 uTLS client fingerprint、
+  multiplex、Hysteria v1 QUIC 调优、Hysteria2 的 sing-box-only QUIC/调试字段、
+  Realm `ip_version`/`port_mapping` 与 Mbps 字段、TUIC zero-RTT/heartbeat，以及
+  HTTP path。
 - VMess、VLESS 和 Trojan 的非默认 transport 若无法由 Mihomo 等价表达，或
   transport 附加连接参数缺少 type，会跳过节点并产生 `render_node_skipped`。
 - SS `v2ray-plugin` 只在 SIP002 options 能完整解析为 Mihomo 的
@@ -408,13 +416,13 @@ Mihomo YAML 或 sing-box JSON 当作互相透传的配置：
 - 支持 AnyTLS，以及 sing-box 的 TLS、transport、multiplex、network、
   UDP-over-TCP 等协议适用字段。
 - 没有通用 `dialer.udp_relay` 等价项；该字段不能用 `network` 代替。
-- 已声明的典型有损项包括证书 fingerprint、ECH force-query 扩展、
-  Hysteria `protocol` 与 QUIC 调优、Hysteria2 字符串速率及 Mihomo-only
-  `cwnd`/`udp_mtu`/`handshake_timeout`、TUIC token/reduce-RTT/UDP-over-stream
-  version、SOCKS TLS。Hysteria2 Realm、BBR、Gecko 与相容的 receive window 已按
-  上一节逐字段处理，不再作为笼统 raw 字段丢弃。
-- ECH 自定义 DNS transport 是连接关键语义；sing-box schema 无法表达时会跳过节点，
-  不删除 `tls.ech.dns` 后继续转换或 Probe。
+- 已声明的典型有损项包括证书 fingerprint、非原生 uTLS client fingerprint、Reality
+  `support_x25519mlkem768: true`、ECH 单节点 `tls.ech.dns` 与 force-query 扩展
+  （sing-box 复用自身配置的 DNS 路由查询 ECH HTTPS 记录）、Hysteria `protocol`、
+  非整字节 `bps` 速率与 QUIC 调优、Hysteria2 字符串速率及 Mihomo-only
+  `cwnd`/`udp_mtu`/`handshake_timeout`、TUIC 非原生拥塞控制算法及
+  token/reduce-RTT/UDP-over-stream version、SOCKS TLS。Hysteria2 Realm、BBR、
+  Gecko 与相容的 receive window 已按上一节逐字段处理，不再作为笼统 raw 字段丢弃。
 - VMess、VLESS 和 Trojan 的非默认 transport 若无法由 sing-box 等价表达（包括
   xHTTP 与 TCP HTTP header obfs），以及非 `none` 的 VLESS `encryption`，会跳过
   节点并产生 `render_node_skipped`，不会删除连接关键字段后输出或进入 probe。
@@ -424,8 +432,9 @@ Mihomo YAML 或 sing-box JSON 当作互相透传的配置：
   其它插件跳过节点并报告 `render_node_skipped`，不移除插件后降级连接。
 - SS 加密方式按目标核心能力检查；例如 Mihomo 支持的 `chacha20` 在 sing-box
   输出中跳过，不改写为线级语义不同的 `chacha20-ietf`。
-- TUIC 拥塞控制仅接受 sing-box 支持的 `cubic`、`new_reno`、`bbr` 或空值，
-  其它值在该目标中跳过；Mihomo 的专有算法和默认行为不受影响。
+- TUIC 拥塞控制仅原生输出 sing-box 支持的 `cubic`、`new_reno`、`bbr`；遇到
+  Mihomo 专有算法等其它值时省略 `congestion_control` 交由 sing-box 使用自身默认拥塞
+  控制，并产生 `render_lossy_field`。Mihomo 的专有算法和默认行为不受影响。
 - HTTPUpgrade、WebSocket 和 HTTP 路径中的非法百分号转义在 sing-box 输出前
   跳过，合法路径保持原样，不猜测或补齐损坏的转义。
 - Hysteria v1 `hop_interval` 只有在目标 sing-box duration schema 能接受时才输出；

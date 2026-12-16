@@ -430,14 +430,15 @@ func validateTLS(options *domain.TLSOptions, prefix string, add func(string, str
 }
 
 func validTLSClientFingerprint(value string) bool {
-	switch value {
-	case "",
-		"chrome", "firefox", "edge", "safari", "360", "qq", "ios", "android", "random", "randomized",
-		"chrome_psk", "chrome_psk_shuffle", "chrome_padding_psk_shuffle", "chrome_pq", "chrome_pq_psk":
+	if value == "" {
 		return true
-	default:
-		return false
 	}
+	for _, r := range value {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-' || r == '.') {
+			return false
+		}
+	}
+	return true
 }
 
 func validateTransport(transport *domain.TransportOptions, add func(string, string, string)) {

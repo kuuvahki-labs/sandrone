@@ -165,7 +165,7 @@ func TestServiceProbeRejectsInvalidTypedNodesBeforeBackend(t *testing.T) {
 	require.False(t, called)
 }
 
-func TestServiceURLTestIsolatesUnsupportedTLSClientFingerprintForEveryCore(t *testing.T) {
+func TestServiceURLTestIsolatesMalformedAndSanitizesUnknownTLSClientFingerprintForEveryCore(t *testing.T) {
 	t.Parallel()
 
 	for _, core := range []string{"sing-box", "mihomo"} {
@@ -174,28 +174,39 @@ func TestServiceURLTestIsolatesUnsupportedTLSClientFingerprintForEveryCore(t *te
 			t.Parallel()
 			svc := service.New(service.WithProbeEngine(fakeProbeEngine{probe: func(_ context.Context, req domain.ProbeRequest, nodes []domain.NodeIR, payloads ...probe.Payload) (*domain.ProbeResult, error) {
 				require.Equal(t, core, req.Core)
-				require.Len(t, nodes, 1)
+				require.Len(t, nodes, 2)
 				require.Equal(t, "valid", nodes[0].Name)
+				require.Equal(t, "unknown-fp", nodes[1].Name)
 				require.Len(t, payloads, 1)
+				require.NotContains(t, string(payloads[0].Body), "chrome/bad")
 				require.NotContains(t, string(payloads[0].Body), "unsafe")
-				return &domain.ProbeResult{Results: []domain.NodeProbeResult{{NodeName: "valid", Core: core}}}, nil
+				return &domain.ProbeResult{Results: []domain.NodeProbeResult{
+					{NodeName: "valid", Core: core},
+					{NodeName: "unknown-fp", Core: core},
+				}}, nil
 			}}))
 
 			result, err := svc.Probe(context.Background(), domain.ProbeRequest{
 				Input: domain.NodeInput{Type: "inline_nodes", Nodes: []domain.NodeIR{
 					{Name: "valid", Type: domain.NodeTypeHTTP, Server: "127.0.0.1", Port: 8080},
 					{
-						Name: "unsupported", Type: domain.NodeTypeVLESS, Server: "example.com", Port: 443,
+						Name: "malformed", Type: domain.NodeTypeVLESS, Server: "example.com", Port: 443,
 						UUID: "11111111-1111-1111-1111-111111111111",
-						TLS:  &domain.TLSOptions{Enabled: true, ClientFingerprint: "unsafe"},
+						TLS:  &domain.TLSOptions{Enabled: true, ClientFingerprint: "chrome/bad"},
+					},
+					{
+						Name: "unknown-fp", Type: domain.NodeTypeVLESS, Server: "example.com", Port: 443,
+						UUID: "22222222-2222-2222-2222-222222222222", Encryption: "none",
+						TLS: &domain.TLSOptions{Enabled: true, ClientFingerprint: "unsafe"},
 					},
 				}},
 				Method: domain.ProbeURLTest, Core: core, URL: "https://example.com/generate_204",
 			})
 
 			require.NoError(t, err)
-			require.Len(t, result.Results, 1)
+			require.Len(t, result.Results, 2)
 			require.True(t, containsWarning(result.Report.Warnings, "node_validation_dropped", "tls.client_fingerprint"))
+			require.True(t, containsWarning(result.Report.Warnings, "render_lossy_field", "tls.client_fingerprint"))
 		})
 	}
 }

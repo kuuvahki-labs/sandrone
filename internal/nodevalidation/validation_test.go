@@ -198,6 +198,7 @@ func TestValidateTLSClientFingerprint(t *testing.T) {
 	}
 	valid := []string{
 		"", "chrome", "firefox", "edge", "safari", "360", "qq", "ios", "android", "random", "randomized",
+		"chrome120", "firefox120", "safari16", "none", "custom_fp",
 		"chrome_psk", "chrome_psk_shuffle", "chrome_padding_psk_shuffle", "chrome_pq", "chrome_pq_psk",
 	}
 	for _, fingerprint := range valid {
@@ -210,7 +211,7 @@ func TestValidateTLSClientFingerprint(t *testing.T) {
 		})
 	}
 
-	for _, fingerprint := range []string{"unsafe", "chrome120", "none", " Chrome"} {
+	for _, fingerprint := range []string{" Chrome", "chrome bad", "chrome/1", "chrome\n"} {
 		fingerprint := fingerprint
 		t.Run("invalid_"+fingerprint, func(t *testing.T) {
 			t.Parallel()
@@ -310,7 +311,7 @@ func TestValidateXHTTPDownloadTLSClientFingerprint(t *testing.T) {
 		UUID: "11111111-1111-1111-1111-111111111111", Encryption: "none",
 		Transport: &domain.TransportOptions{Type: "xhttp", XHTTP: &domain.XHTTPTransportOptions{
 			DownloadSettings: &domain.XHTTPDownloadSettings{
-				TLS: &domain.TLSOptions{Enabled: true, ClientFingerprint: "unsafe"},
+				TLS: &domain.TLSOptions{Enabled: true, ClientFingerprint: " Chrome"},
 			},
 		}},
 	}

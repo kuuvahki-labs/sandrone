@@ -890,7 +890,7 @@ func TestRenderSingBoxTLSFullOptions(t *testing.T) {
 	}
 }
 
-func TestRenderSingBoxSkipsCustomECHDNSTransport(t *testing.T) {
+func TestRenderSingBoxReportsLossForCustomECHDNSTransport(t *testing.T) {
 	nodes := []domain.NodeIR{
 		{Name: "valid", Type: domain.NodeTypeHTTP, Server: "valid.example", Port: 8080},
 		{
@@ -905,16 +905,77 @@ func TestRenderSingBoxSkipsCustomECHDNSTransport(t *testing.T) {
 	out, report, err := singbox.NewRenderer().RenderWithReport(context.Background(), nodes, domain.RenderOptions{Format: "sing-box-outbounds"})
 
 	require.NoError(t, err)
-	require.Equal(t, 1, report.SuccessCount)
+	require.Equal(t, 2, report.SuccessCount)
 	require.Len(t, report.Warnings, 1)
-	require.Equal(t, "render_node_skipped", report.Warnings[0].Code)
-	require.Contains(t, report.Warnings[0].Message, "ECH DNS transport")
+	require.Equal(t, "render_lossy_field", report.Warnings[0].Code)
+	require.Equal(t, "tls.ech.dns", report.Warnings[0].Field)
 	var doc struct {
 		Outbounds []map[string]any `json:"outbounds"`
 	}
 	require.NoError(t, json.Unmarshal(out, &doc))
-	require.Len(t, doc.Outbounds, 1)
+	require.Len(t, doc.Outbounds, 2)
 	require.Equal(t, "valid", doc.Outbounds[0]["tag"])
+	require.Equal(t, "ech", doc.Outbounds[1]["tag"])
+	ech := doc.Outbounds[1]["tls"].(map[string]any)["ech"].(map[string]any)
+	require.Equal(t, true, ech["enabled"])
+	require.Equal(t, "ip.gs", ech["query_server_name"])
+	require.NotContains(t, ech, "dns")
+}
+
+func TestRenderSingBoxClientFingerprintCompatibility(t *testing.T) {
+	tests := []struct {
+		name            string
+		fingerprint     string
+		reality         bool
+		wantFingerprint string
+		wantLossy       bool
+	}{
+		{name: "mihomo chrome120 maps to chrome", fingerprint: "chrome120", wantFingerprint: "chrome", wantLossy: true},
+		{name: "mihomo firefox120 maps to firefox", fingerprint: "firefox120", wantFingerprint: "firefox", wantLossy: true},
+		{name: "mihomo safari16 maps to safari", fingerprint: "safari16", wantFingerprint: "safari", wantLossy: true},
+		{name: "mihomo none omits utls on standard tls", fingerprint: "none", wantFingerprint: "", wantLossy: false},
+		{name: "mihomo none falls back to chrome on reality", fingerprint: "none", reality: true, wantFingerprint: "chrome", wantLossy: true},
+		{name: "unknown token omits utls on standard tls", fingerprint: "unsafe", wantFingerprint: "", wantLossy: true},
+		{name: "unknown token falls back to chrome on reality", fingerprint: "unsafe", reality: true, wantFingerprint: "chrome", wantLossy: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tlsOpts := &domain.TLSOptions{Enabled: true, ClientFingerprint: tc.fingerprint}
+			if tc.reality {
+				tlsOpts.Reality = &domain.RealityOptions{PublicKey: "public"}
+			}
+			node := domain.NodeIR{
+				Name: "fp", Type: domain.NodeTypeVLESS, Server: "example.com", Port: 443,
+				UUID: "11111111-1111-1111-1111-111111111111", Encryption: "none",
+				TLS: tlsOpts,
+			}
+
+			out, report, err := singbox.NewRenderer().RenderWithReport(context.Background(), []domain.NodeIR{node}, domain.RenderOptions{Format: "sing-box-outbounds"})
+
+			require.NoError(t, err)
+			require.Equal(t, 1, report.SuccessCount)
+			if tc.wantLossy {
+				require.Len(t, report.Warnings, 1)
+				require.Equal(t, "render_lossy_field", report.Warnings[0].Code)
+				require.Equal(t, "tls.client_fingerprint", report.Warnings[0].Field)
+			} else {
+				require.Empty(t, report.Warnings)
+			}
+			var doc struct {
+				Outbounds []map[string]any `json:"outbounds"`
+			}
+			require.NoError(t, json.Unmarshal(out, &doc))
+			tlsMap := doc.Outbounds[0]["tls"].(map[string]any)
+			if tc.wantFingerprint == "" {
+				require.NotContains(t, tlsMap, "utls")
+			} else {
+				utlsMap := tlsMap["utls"].(map[string]any)
+				require.Equal(t, true, utlsMap["enabled"])
+				require.Equal(t, tc.wantFingerprint, utlsMap["fingerprint"])
+			}
+		})
+	}
 }
 
 func TestRenderSingBoxRealityExtendedFieldsReportLoss(t *testing.T) {

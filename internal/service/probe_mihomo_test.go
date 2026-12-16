@@ -57,7 +57,7 @@ func TestServiceMihomoURLTestWithLocalProxy(t *testing.T) {
 	require.Equal(t, "mihomo_url_test", result.Report.Probe.Backend)
 }
 
-func TestServiceMihomoURLTestIsolatesUnsupportedTLSClientFingerprint(t *testing.T) {
+func TestServiceMihomoURLTestIsolatesMalformedAndFallsBackUnknownTLSClientFingerprint(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -70,9 +70,14 @@ func TestServiceMihomoURLTestIsolatesUnsupportedTLSClientFingerprint(t *testing.
 		Input: domain.NodeInput{Type: "inline_nodes", Nodes: []domain.NodeIR{
 			{Name: "valid", Type: domain.NodeTypeHTTP, Server: host, Port: port},
 			{
-				Name: "unsupported", Type: domain.NodeTypeVLESS, Server: "example.com", Port: 443,
+				Name: "malformed", Type: domain.NodeTypeVLESS, Server: "127.0.0.1", Port: 1,
 				UUID: "11111111-1111-1111-1111-111111111111",
-				TLS:  &domain.TLSOptions{Enabled: true, ClientFingerprint: "unsafe"},
+				TLS:  &domain.TLSOptions{Enabled: true, ClientFingerprint: "chrome/bad"},
+			},
+			{
+				Name: "unknown-fp", Type: domain.NodeTypeVLESS, Server: "127.0.0.1", Port: 1,
+				UUID: "22222222-2222-2222-2222-222222222222", Encryption: "none",
+				TLS: &domain.TLSOptions{Enabled: true, ClientFingerprint: "unsafe"},
 			},
 		}},
 		Method: domain.ProbeURLTest, Core: "mihomo", URL: target.URL,
@@ -80,10 +85,13 @@ func TestServiceMihomoURLTestIsolatesUnsupportedTLSClientFingerprint(t *testing.
 	})
 
 	require.NoError(t, err)
-	require.Len(t, result.Results, 1)
+	require.Len(t, result.Results, 2)
 	require.True(t, result.Results[0].Alive)
-	require.NotEqual(t, string(domain.CodeProbeCoreStartFailed), result.Results[0].ErrorCode)
+	require.False(t, result.Results[1].Alive)
+	require.NotEqual(t, string(domain.CodeProbeCoreStartFailed), result.Results[1].ErrorCode)
+	require.NotEqual(t, string(domain.CodeProbeNodeUnsupported), result.Results[1].ErrorCode)
 	require.True(t, containsWarning(result.Report.Warnings, "node_validation_dropped", "tls.client_fingerprint"))
+	require.True(t, containsWarning(result.Report.Warnings, "render_lossy_field", "tls.client_fingerprint"))
 }
 
 func TestServiceMihomoURLTestIsolatesInvalidRealityPublicKey(t *testing.T) {
@@ -115,7 +123,7 @@ func TestServiceMihomoURLTestIsolatesInvalidRealityPublicKey(t *testing.T) {
 	require.True(t, containsWarning(result.Report.Warnings, "node_validation_dropped", "tls.reality.public_key"))
 }
 
-func TestServiceMihomoURLTestIsolatesCustomECHDNSTransport(t *testing.T) {
+func TestServiceMihomoURLTestAllowsCustomECHDNSWithLossyWarning(t *testing.T) {
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -128,7 +136,7 @@ func TestServiceMihomoURLTestIsolatesCustomECHDNSTransport(t *testing.T) {
 		Input: domain.NodeInput{Type: "inline_nodes", Nodes: []domain.NodeIR{
 			{Name: "valid", Type: domain.NodeTypeHTTP, Server: host, Port: port},
 			{
-				Name: "ech", Type: domain.NodeTypeVLESS, Server: "ech.example", Port: 443,
+				Name: "ech", Type: domain.NodeTypeVLESS, Server: "127.0.0.1", Port: 1,
 				UUID: "11111111-1111-1111-1111-111111111111", Encryption: "none",
 				TLS: &domain.TLSOptions{Enabled: true, ECH: &domain.ECHOptions{
 					Enabled: true, QueryServerName: "ip.gs", DNS: "udp://8.8.8.8",
@@ -143,11 +151,12 @@ func TestServiceMihomoURLTestIsolatesCustomECHDNSTransport(t *testing.T) {
 	require.Len(t, result.Results, 2)
 	require.True(t, result.Results[0].Alive)
 	require.False(t, result.Results[1].Alive)
-	require.Equal(t, string(domain.CodeProbeNodeUnsupported), result.Results[1].ErrorCode)
+	require.NotEqual(t, string(domain.CodeProbeNodeUnsupported), result.Results[1].ErrorCode)
+	require.NotEqual(t, string(domain.CodeProbeCoreStartFailed), result.Results[1].ErrorCode)
 	require.Equal(t, 1, result.Report.Probe.SuccessCount)
-	require.Equal(t, 1, result.Report.Probe.UnsupportedCount)
-	require.Zero(t, result.Report.Probe.FailureCount)
-	require.True(t, containsWarning(result.Report.Warnings, "render_node_skipped", "vless"))
+	require.Zero(t, result.Report.Probe.UnsupportedCount)
+	require.Equal(t, 1, result.Report.Probe.FailureCount)
+	require.True(t, containsWarning(result.Report.Warnings, "render_lossy_field", "tls.ech.dns"))
 }
 
 func TestServiceMihomoURLTestVMessDefaultsEmptyCipherBeforeCoreParse(t *testing.T) {

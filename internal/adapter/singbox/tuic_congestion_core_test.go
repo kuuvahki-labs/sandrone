@@ -28,16 +28,22 @@ func TestLockedSingBoxTUICCongestionControl(t *testing.T) {
 			var options option.Options
 			require.NoError(t, options.UnmarshalJSONContext(ctx, body))
 			instance, coreErr := box.New(box.Options{Context: ctx, Options: options})
-			_, report, renderErr := singbox.NewRenderer().RenderWithReport(t.Context(), []domain.NodeIR{tuicCongestionNode(algorithm)}, domain.RenderOptions{})
+			renderedBody, report, renderErr := singbox.NewRenderer().RenderWithReport(t.Context(), []domain.NodeIR{tuicCongestionNode(algorithm)}, domain.RenderOptions{})
+			require.NoError(t, renderErr)
+			require.Equal(t, 1, report.SuccessCount)
+			var renderedOptions option.Options
+			require.NoError(t, renderedOptions.UnmarshalJSONContext(ctx, renderedBody))
+			renderedInstance, renderedCoreErr := box.New(box.Options{Context: ctx, Options: renderedOptions})
+			require.NoError(t, renderedCoreErr)
+			require.NoError(t, renderedInstance.Close())
 			if coreErr != nil {
 				require.ErrorContains(t, coreErr, "unknown congestion control algorithm")
-				require.True(t, domain.IsCode(renderErr, domain.CodeRenderFailed))
-				require.Zero(t, report.SuccessCount)
+				require.Len(t, report.Warnings, 1)
+				require.Equal(t, "render_lossy_field", report.Warnings[0].Code)
+				require.Equal(t, "tuic.congestion_control", report.Warnings[0].Field)
 				return
 			}
 			require.NoError(t, instance.Close())
-			require.NoError(t, renderErr)
-			require.Equal(t, 1, report.SuccessCount)
 			require.Empty(t, report.Warnings)
 		})
 	}

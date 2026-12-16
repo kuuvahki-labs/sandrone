@@ -84,9 +84,6 @@ func (r *Renderer) RenderWithReport(ctx context.Context, nodes []domain.NodeIR, 
 }
 
 func nodeToMihomo(node domain.NodeIR) (map[string]any, map[string]bool, []domain.Warning, error) {
-	if field := mihomoUnsupportedECHDNSField(node); field != "" {
-		return nil, nil, nil, domain.NewError(domain.CodeRenderFailed, field+" requires a custom ECH DNS transport that mihomo cannot express")
-	}
 	var err error
 	node, err = shared.WithRenderedECHConfig(node, base64.StdEncoding.EncodeToString)
 	if err != nil {
@@ -124,19 +121,6 @@ func nodeToMihomo(node domain.NodeIR) (map[string]any, map[string]bool, []domain
 	default:
 		return nil, nil, nil, domain.WrapError(domain.CodeRenderFailed, "unsupported node type", fmt.Errorf("%s", node.Type))
 	}
-}
-
-func mihomoUnsupportedECHDNSField(node domain.NodeIR) string {
-	if node.TLS != nil && node.TLS.ECH != nil && node.TLS.ECH.Enabled && node.TLS.ECH.DNS != "" {
-		return "tls.ech.dns"
-	}
-	if node.Transport != nil && node.Transport.XHTTP != nil && node.Transport.XHTTP.DownloadSettings != nil {
-		tls := node.Transport.XHTTP.DownloadSettings.TLS
-		if tls != nil && tls.ECH != nil && tls.ECH.Enabled && tls.ECH.DNS != "" {
-			return "transport.xhttp.download_settings.tls.ech.dns"
-		}
-	}
-	return ""
 }
 
 func renderSS(node domain.NodeIR) (map[string]any, map[string]bool, []domain.Warning, error) {

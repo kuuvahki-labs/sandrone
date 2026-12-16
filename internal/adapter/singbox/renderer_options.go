@@ -62,10 +62,12 @@ func applyTLS(out map[string]any, node domain.NodeIR) {
 	if len(node.TLS.ALPN) > 0 {
 		tls["alpn"] = node.TLS.ALPN
 	}
-	if node.TLS.ClientFingerprint != "" && singBoxSupportsUTLS(node.Type) {
-		tls["utls"] = map[string]any{
-			"enabled":     true,
-			"fingerprint": node.TLS.ClientFingerprint,
+	if singBoxSupportsUTLS(node.Type) {
+		if fingerprint, _ := resolveSingBoxUTLSFingerprint(node.TLS); fingerprint != "" {
+			tls["utls"] = map[string]any{
+				"enabled":     true,
+				"fingerprint": fingerprint,
+			}
 		}
 	}
 	if node.TLS.ECH != nil {
@@ -97,6 +99,33 @@ func singBoxSupportsUTLS(nodeType domain.NodeType) bool {
 		return false
 	default:
 		return true
+	}
+}
+
+func resolveSingBoxUTLSFingerprint(tls *domain.TLSOptions) (string, bool) {
+	if tls == nil || tls.ClientFingerprint == "" {
+		return "", false
+	}
+	switch tls.ClientFingerprint {
+	case "chrome", "firefox", "edge", "safari", "360", "qq", "ios", "android", "random", "randomized",
+		"chrome_psk", "chrome_psk_shuffle", "chrome_padding_psk_shuffle", "chrome_pq", "chrome_pq_psk":
+		return tls.ClientFingerprint, false
+	case "chrome120":
+		return "chrome", true
+	case "firefox120":
+		return "firefox", true
+	case "safari16":
+		return "safari", true
+	case "none":
+		if tls.Reality != nil {
+			return "chrome", true
+		}
+		return "", false
+	default:
+		if tls.Reality != nil {
+			return "chrome", true
+		}
+		return "", true
 	}
 }
 

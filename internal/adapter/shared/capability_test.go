@@ -142,12 +142,12 @@ func TestMihomoCapabilityDoesNotDeclareConnectionCriticalTransportLossy(t *testi
 	}
 }
 
-func TestClientCapabilitiesDoNotDeclareConnectionCriticalECHDNSLossy(t *testing.T) {
+func TestClientCapabilitiesDeclareECHDNSAndForceQueryLossy(t *testing.T) {
 	t.Parallel()
 
 	for _, format := range []string{"mihomo-proxies", "sing-box-outbounds"} {
 		capability := shared.CapabilityFor(format, shared.DirectionRender, []domain.NodeType{domain.NodeTypeVLESS}, false)
-		require.NotContains(t, irFields(capability.Lossy), "tls.ech.dns")
+		require.Contains(t, irFields(capability.Lossy), "tls.ech.dns")
 		require.Contains(t, irFields(capability.Lossy), "tls.ech.force_query")
 	}
 }
@@ -175,9 +175,15 @@ func TestRealityPQCapabilitiesMatchTargetSemantics(t *testing.T) {
 			require.NotContains(t, irFields(capability.Lossy), field)
 		}
 	}
-	capability := shared.CapabilityFor("sing-box-outbounds", shared.DirectionRender, []domain.NodeType{domain.NodeTypeVLESS}, false)
-	require.NotContains(t, irFields(capability.Fields), field)
-	require.NotContains(t, irFields(capability.Lossy), field, "connection-critical true must skip the node")
+	for _, nodeType := range []domain.NodeType{domain.NodeTypeVMess, domain.NodeTypeVLESS, domain.NodeTypeTrojan} {
+		capability := shared.CapabilityFor("sing-box-outbounds", shared.DirectionRender, []domain.NodeType{nodeType}, false)
+		require.NotContains(t, irFields(capability.Fields), field, "%s", nodeType)
+		require.Contains(t, irFields(capability.Lossy), field, "%s", nodeType)
+	}
+	uriVLESS := shared.CapabilityFor("uri-list", shared.DirectionRender, []domain.NodeType{domain.NodeTypeVLESS}, false)
+	require.Contains(t, irFields(uriVLESS.Lossy), "transport.xhttp.download_settings.tls.reality.support_x25519mlkem768")
+	uriTrojan := shared.CapabilityFor("uri-list", shared.DirectionRender, []domain.NodeType{domain.NodeTypeTrojan}, false)
+	require.Contains(t, irFields(uriTrojan.Lossy), field)
 }
 
 func TestFieldRefsCoverTargetSpecificFieldsAndRawOnlyCatalog(t *testing.T) {

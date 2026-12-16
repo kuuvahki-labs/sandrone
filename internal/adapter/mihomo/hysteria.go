@@ -146,9 +146,6 @@ func renderHysteria2(node domain.NodeIR) (map[string]any, map[string]bool, []dom
 		if _, ok := node.Raw["sing-box.realm.http_client"]; ok {
 			return nil, nil, nil, domain.NewError(domain.CodeRenderFailed, "sing-box Realm HTTP client contains connection-critical options not represented by Mihomo")
 		}
-		if hy.Realm.IPVersion != 0 || hy.Realm.PortMapping != nil && hy.Realm.PortMapping.Enabled {
-			return nil, nil, nil, domain.NewError(domain.CodeRenderFailed, "Mihomo Realm cannot represent IP version or port mapping")
-		}
 		realm := map[string]any{
 			"enable":       hy.Realm.Enabled,
 			"server-url":   hy.Realm.ServerURL,

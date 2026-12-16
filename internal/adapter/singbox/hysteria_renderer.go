@@ -2,7 +2,6 @@ package singbox
 
 import (
 	"encoding/json/v2"
-	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -27,11 +26,11 @@ func renderHysteria(node domain.NodeIR) (map[string]any, bool, map[string]bool, 
 	if err := validateSingBoxHopInterval(hy.HopInterval); err != nil {
 		return nil, false, nil, nil, domain.WrapError(domain.CodeRenderFailed, "invalid sing-box hysteria hop_interval", err)
 	}
-	up, err := singBoxRepresentableHysteriaRate(hy.Up)
+	up, upLossy, err := singBoxRepresentableHysteriaRate(hy.Up)
 	if err != nil {
 		return nil, false, nil, nil, domain.WrapError(domain.CodeRenderFailed, "hysteria upload bandwidth is not representable by sing-box", err)
 	}
-	down, err := singBoxRepresentableHysteriaRate(hy.Down)
+	down, downLossy, err := singBoxRepresentableHysteriaRate(hy.Down)
 	if err != nil {
 		return nil, false, nil, nil, domain.WrapError(domain.CodeRenderFailed, "hysteria download bandwidth is not representable by sing-box", err)
 	}
@@ -80,25 +79,32 @@ func renderHysteria(node domain.NodeIR) (map[string]any, bool, map[string]bool, 
 	}
 	applyTLS(out, node)
 	warnings := []domain.Warning{}
+	if upLossy {
+		warnings = append(warnings, lossyWarning(node, "hysteria.up", "sing-box hysteria bandwidth uses whole bytes per second"))
+	}
+	if downLossy {
+		warnings = append(warnings, lossyWarning(node, "hysteria.down", "sing-box hysteria bandwidth uses whole bytes per second"))
+	}
 	if hy.QUIC != nil && !hy.QUIC.IsZero() {
 		warnings = append(warnings, lossyWarning(node, "hysteria.quic", "this adapter does not map Hysteria v1 QUIC tuning fields to sing-box"))
 	}
 	return out, false, nil, warnings, nil
 }
 
-func singBoxRepresentableHysteriaRate(rate string) (string, error) {
+func singBoxRepresentableHysteriaRate(rate string) (string, bool, error) {
 	valueText, isBitsPerSecond := strings.CutSuffix(rate, " bps")
 	if !isBitsPerSecond {
-		return rate, nil
+		return rate, false, nil
 	}
 	value, err := strconv.ParseUint(valueText, 10, 64)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	if value%8 != 0 {
-		return "", fmt.Errorf("%q cannot be converted losslessly to bytes per second", rate)
+	bytesPerSecond := value / 8
+	if bytesPerSecond == 0 && value > 0 {
+		bytesPerSecond = 1
 	}
-	return strconv.FormatUint(value/8, 10) + " Bps", nil
+	return strconv.FormatUint(bytesPerSecond, 10) + " Bps", value%8 != 0, nil
 }
 
 func validateSingBoxHopInterval(value string) error {
