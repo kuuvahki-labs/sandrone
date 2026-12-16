@@ -47,6 +47,9 @@ func errorCodeForURLTest(err error) string {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return "probe_timeout"
 	}
+	if netErr, ok := errors.AsType[net.Error](err); ok && netErr.Timeout() {
+		return "probe_timeout"
+	}
 	if errors.Is(err, context.Canceled) {
 		return "probe_context_canceled"
 	}

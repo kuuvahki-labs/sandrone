@@ -85,7 +85,7 @@ func TestSingBoxNTPRoundTripUsesAttemptDeadline(t *testing.T) {
 		return attemptDeadline.Add(-time.Millisecond)
 	}}
 
-	_, err := backend.ntpRoundTrip(ctx, outbound, metadata.Socksaddr{})
+	_, err := backend.ntpRoundTrip(ctx, outbound, metadata.Socksaddr{}, 0)
 
 	require.Error(t, err)
 	require.False(t, conn.deadline.IsZero())

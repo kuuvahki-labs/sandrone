@@ -177,14 +177,16 @@ processors:
 `probe` 把当前节点批次交给 service probe runner。探测参数为：
 
 `method`、`core`、`url`、`ntp_server`、`expected_status`、
-`timeout_ms`、`attempts`、`concurrency`、`cache_ttl_seconds`。
+`timeout_ms`、`connect_timeout_ms`、`attempts`、`concurrency`、
+`auto_detect_interface`、`cache_ttl_seconds`。
 `expected_status` 对 sing-box 和 Mihomo 使用相同语义：`*` 接受任意状态；
 `204` 表示精确值；`200-299` 表示闭区间；`/` 或 `,` 可连接多个候选，例如
 `200/204/301-303`。首尾空白和空候选会被忽略；每个值必须是 `0..65535` 的
 无符号整数，最多 28 个候选。非法配置产生 `probe_invalid_target`，响应状态不匹配
 则该节点探测失败。
+`connect_timeout_ms` 大于 `0` 时将初段代理建连与后续测活请求拆为两段独立计时：不可达节点在 `connect_timeout_ms` 内快速释放并发槽，已建连节点在后续请求阶段享有完整的 `timeout_ms`；`auto_detect_interface` 控制是否绑定默认物理网卡绕过宿主机 TUN。
 省略值由 probe service 使用当前项目运行默认值处理；
-`timeout_ms`、`attempts`、`concurrency` 和 `cache_ttl_seconds` 的 `0` 与省略等价，
+`timeout_ms`、`connect_timeout_ms`、`attempts`、`concurrency` 和 `cache_ttl_seconds` 的 `0` 与省略等价，
 其中缓存默认值来自 `cache_defaults.probe_ttl_seconds`。
 该 TTL 只在 processor 属于已保存 Subscription 的执行作用域时形成持久缓存；临时
 diagnose、inline convert 和未保存草稿仍会执行探测，但不会读写持久缓存。

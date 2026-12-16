@@ -1,5 +1,7 @@
 import { type ReactNode, useId } from "react";
+import Checkbox from "@mui/material/Checkbox";
 import FormControl from "@mui/material/FormControl";
+import FormControlLabel from "@mui/material/FormControlLabel";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Paper from "@mui/material/Paper";
@@ -156,6 +158,14 @@ export function RuntimeSettingsSection({
             ) : null}
             <TextField
               fullWidth
+              label={t("settings.runtime.probeConnectTimeoutMs")}
+              slotProps={{ htmlInput: durationInputProps }}
+              type="number"
+              value={millisecondsToSecondsInput(value.probe_defaults.connect_timeout_ms ?? 0)}
+              onChange={(event) => updateProbeDefaults({ connect_timeout_ms: secondsInputToMillisecondsOrZero(event.target.value) })}
+            />
+            <TextField
+              fullWidth
               label={t("settings.runtime.probeTimeoutMs")}
               slotProps={{ htmlInput: durationInputProps }}
               type="number"
@@ -182,6 +192,16 @@ export function RuntimeSettingsSection({
               type="number"
               value={numberInputValue(value.cache_defaults.probe_ttl_seconds)}
               onChange={(event) => updateCacheDefaults({ probe_ttl_seconds: numberOrZero(event.target.value) })}
+            />
+            <FormControlLabel
+              className="md:col-span-2 lg:col-span-3"
+              control={
+                <Checkbox
+                  checked={value.probe_defaults.auto_detect_interface === true}
+                  onChange={(event) => updateProbeDefaults({ auto_detect_interface: event.target.checked })}
+                />
+              }
+              label={t("settings.runtime.probeAutoDetectInterface")}
             />
           </RuntimeSettingsGroup>
         ) : null}

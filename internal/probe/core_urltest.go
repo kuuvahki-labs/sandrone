@@ -20,6 +20,8 @@ type urlTestTarget struct {
 
 type urlTestOptions struct {
 	dialer              Dialer
+	timeout             time.Duration
+	connectTimeout      time.Duration
 	expectedStatus      expectedStatusMatcher
 	tlsClientConfig     *tls.Config
 	resetStartAfterDial func(net.Conn) bool
@@ -34,14 +36,32 @@ func runURLTest(ctx context.Context, target urlTestTarget, options urlTestOption
 	if now == nil {
 		now = time.Now
 	}
+	reqCtx := ctx
+	var cancelReq context.CancelFunc
+	if options.connectTimeout <= 0 && options.timeout > 0 {
+		reqCtx, cancelReq = context.WithTimeout(ctx, options.timeout)
+		defer cancelReq()
+	}
 	start := now()
-	conn, err := options.dialer.DialContext(ctx, "tcp", target.address)
+	dialCtx := reqCtx
+	var cancelDial context.CancelFunc
+	if options.connectTimeout > 0 {
+		dialCtx, cancelDial = context.WithTimeout(ctx, options.connectTimeout)
+	}
+	conn, err := options.dialer.DialContext(dialCtx, "tcp", target.address)
+	if cancelDial != nil {
+		cancelDial()
+	}
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = conn.Close() }()
 	if options.resetStartAfterDial != nil && options.resetStartAfterDial(conn) {
 		start = now()
+	}
+	if options.connectTimeout > 0 && options.timeout > 0 {
+		reqCtx, cancelReq = context.WithTimeout(ctx, options.timeout)
+		defer cancelReq()
 	}
 
 	tlsConfig := options.tlsClientConfig
@@ -65,7 +85,7 @@ func runURLTest(ctx context.Context, target urlTestTarget, options urlTestOption
 			return http.ErrUseLastResponse
 		},
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodHead, target.raw, nil)
+	request, err := http.NewRequestWithContext(reqCtx, http.MethodHead, target.raw, nil)
 	if err != nil {
 		return 0, err
 	}

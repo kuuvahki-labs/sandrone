@@ -31,8 +31,10 @@ export const defaultProjectSettings: SettingsView = {
     ntp_server: "time.apple.com",
     expected_status: "200-299",
     timeout_ms: 5000,
+    connect_timeout_ms: 0,
     attempts: 1,
     concurrency: 10,
+    auto_detect_interface: false,
   },
   script_defaults: {
     timeout_ms: 2000,

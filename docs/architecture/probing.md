@@ -57,7 +57,7 @@ method 选择以下探测行为：
 
 ## 执行与并发
 
-probe engine 按规范化 method 执行整个节点批次。backend 负责单节点 timeout、attempts 和 concurrency 限制；context 取消会停止等待中的工作。
+probe engine 按规范化 method 执行整个节点批次。backend 负责单节点 timeout（配置 `connect_timeout_ms` 时将初段代理建连与后续请求阶段分开独立计时）、attempts、concurrency 限制以及可选的默认物理网卡绑定（`auto_detect_interface`，用于在宿主机开启本地 TUN 时直连物理出口）；context 取消会停止等待中的工作。
 
 结果保持输入节点顺序。backend 返回致命错误时整次调用失败，不发布不完整结果。
 
@@ -72,7 +72,7 @@ cache。它不是写入 `NodeIR` 的状态，也不是长期历史数据库。
 缓存按“资源 key → 探测参数 selector → `ConnectionKey` → 观测”组织。
 资源 owner 可以是已保存 subscription 或 file；[key 布局与 TTL](storage.md#key-布局)
 由存储层统一管理。selector 包含 method、core、backend 名称与版本、有效目标参数、
-timeout、attempts 和结果语义版本；连接字段决定 `ConnectionKey`。
+timeout、`connect_timeout_ms`、attempts、`auto_detect_interface` 和结果语义版本；连接字段决定 `ConnectionKey`。
 
 名称、标签、metadata、来源格式、数组顺序和 concurrency 不改变观测身份。
 连接或探测参数变化会使相应观测 miss，不会为同一资源另建持久 key。

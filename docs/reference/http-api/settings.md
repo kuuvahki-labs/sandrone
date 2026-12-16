@@ -101,7 +101,9 @@ curl -fsS -X PUT "$SANDRONE_URL/v1/settings" \
 远程 proxy 只接受带 host 的 `http`、`https` 或 `socks5` URL。probe method
 只接受 `tcp_connect`、`udp_ntp`、`url_test`，core 只接受 `mihomo` 或
 `sing-box`。`expected_status` 使用 probe processor 的相同表达式语义，默认
-`200-299`；显式 `*` 接受任意状态。TTL 必须非负；远程、probe 与 script 默认 timeout 以及 attempts 和
+`200-299`；显式 `*` 接受任意状态。`probe_defaults` 另支持可选非负整数
+`connect_timeout_ms`（初段连接超时；大于 `0` 时与后续请求阶段 `timeout_ms` 分段独立计时，`0` 或省略表示两阶段共用 `timeout_ms`）及布尔值
+`auto_detect_interface`（默认 `false`；开启后将探测及节点 HTTP 请求 socket 绑定至默认物理网卡以绕过本机 TUN）。TTL 必须非负；远程、probe 与 script 默认 timeout 以及 attempts 和
 concurrency 归一化后必须为正数。`script_defaults.timeout_ms` 省略或为 `0` 时使用
 2000 ms；正数作为没有显式 `params.timeout_ms` 的 script processor 的执行时限。
 `snapshot_ttl_seconds` 独立控制订阅执行快照；它可以大于 fetch

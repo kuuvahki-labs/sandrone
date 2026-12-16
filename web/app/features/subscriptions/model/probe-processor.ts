@@ -54,6 +54,9 @@ export function sanitizeProbeParams(params: Record<string, unknown>): Record<str
   if (out.cache_ttl_seconds === 0) {
     delete out.cache_ttl_seconds;
   }
+  if (out.connect_timeout_ms === 0) {
+    delete out.connect_timeout_ms;
+  }
 
   switch (stringValue(out.method)) {
     case "tcp_connect":

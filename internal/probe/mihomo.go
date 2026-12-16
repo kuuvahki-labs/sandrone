@@ -6,13 +6,16 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"maps"
 	"net"
+	"net/netip"
 	"sync"
 	"time"
 
 	mihomoadapter "github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/component/ca"
 	mihomoconstant "github.com/metacubex/mihomo/constant"
+	"github.com/sagernet/sing/common/control"
 	"gopkg.in/yaml.v3"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -79,7 +82,14 @@ func (b *MihomoBackend) Probe(ctx context.Context, backendReq BackendRequest, no
 
 	attempts := attemptsFromRequest(req)
 	timeout := timeoutFromRequest(req)
+	connectTimeout := connectTimeoutFromRequest(req)
 	concurrency := concurrencyFromRequest(req)
+	var physicalInterfaceName string
+	if autoDetectInterfaceFromRequest(req) {
+		if iface, ok := detectPhysicalInterface(); ok && iface != nil {
+			physicalInterfaceName = iface.Name
+		}
+	}
 	results := make([]domain.NodeProbeResult, len(nodes))
 	sem := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
@@ -101,7 +111,12 @@ func (b *MihomoBackend) Probe(ctx context.Context, backendReq BackendRequest, no
 				results[i] = resultForError(req, node, "probe_context_canceled", ctx.Err(), b.now())
 				return
 			}
-			results[i] = b.probeNode(ctx, req, node, proxyByNode[i], target, expectedStatus, timeout, attempts)
+			mapping := proxyByNode[i]
+			if physicalInterfaceName != "" && shouldBindHostToPhysicalInterface(node.Server) {
+				mapping = maps.Clone(mapping)
+				mapping["interface-name"] = physicalInterfaceName
+			}
+			results[i] = b.probeNode(ctx, req, node, mapping, target, expectedStatus, timeout, connectTimeout, attempts)
 		})
 	}
 	wg.Wait()
@@ -113,14 +128,13 @@ func (b *MihomoBackend) Probe(ctx context.Context, backendReq BackendRequest, no
 	return &domain.ProbeResult{Results: results, Report: report}, nil
 }
 
-func (b *MihomoBackend) probeNode(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, mapping map[string]any, target urlTestTarget, expectedStatus expectedStatusMatcher, timeout time.Duration, attempts int) domain.NodeProbeResult {
+func (b *MihomoBackend) probeNode(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, mapping map[string]any, target urlTestTarget, expectedStatus expectedStatusMatcher, timeout, connectTimeout time.Duration, attempts int) domain.NodeProbeResult {
 	proxy, err := mihomoadapter.ParseProxy(mapping)
 	if err != nil {
 		return resultForError(req, node, string(domain.CodeProbeInvalidTarget), err, b.now())
 	}
 	var lastErr error
 	for attempt := 0; attempt < attempts; attempt++ {
-		attemptCtx, cancel := context.WithTimeout(ctx, timeout)
 		mihomoTLSClientConfig, err := ca.GetTLSConfig(ca.Option{})
 		if err == nil {
 			// Mihomo's TLS fork is not assignable to crypto/tls. An empty
@@ -130,17 +144,17 @@ func (b *MihomoBackend) probeNode(ctx context.Context, req domain.ProbeRequest, 
 				RootCAs: mihomoTLSClientConfig.RootCAs,
 			}
 			var delay time.Duration
-			delay, err = runURLTest(attemptCtx, target, urlTestOptions{
+			delay, err = runURLTest(ctx, target, urlTestOptions{
 				dialer:          mihomoURLTestDialer{proxy: proxy},
+				timeout:         timeout,
+				connectTimeout:  connectTimeout,
 				expectedStatus:  expectedStatus,
 				tlsClientConfig: tlsClientConfig,
 			})
 			if err == nil {
-				cancel()
 				return successResult(req, node, int(delay/time.Millisecond), b.now())
 			}
 		}
-		cancel()
 		lastErr = err
 		if ctx.Err() != nil {
 			break
@@ -163,4 +177,25 @@ func mihomoProxyMaps(payload *Payload) ([]map[string]any, error) {
 		return nil, domain.NewError(domain.CodeProbeInvalidTarget, "mihomo probe payload has no proxies")
 	}
 	return doc.Proxies, nil
+}
+
+func shouldBindHostToPhysicalInterface(host string) bool {
+	if host == "" {
+		return false
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return true
+	}
+	addr = addr.Unmap()
+	if addr.IsLoopback() || addr.IsUnspecified() {
+		return false
+	}
+	finder := control.NewDefaultInterfaceFinder()
+	if err := finder.Update(); err == nil {
+		if _, findErr := finder.ByAddr(addr); findErr == nil {
+			return false
+		}
+	}
+	return true
 }

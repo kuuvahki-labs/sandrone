@@ -317,11 +317,13 @@ func TestProbeProcessorAnnotatesAndSorts(t *testing.T) {
 	}}
 	r := makeProbeRegistry(runner)
 	proc := buildNode(t, r, "probe", map[string]any{
-		"method":      "tcp_connect",
-		"timeout_ms":  123,
-		"concurrency": 2,
-		"annotate":    true,
-		"sort":        "duration",
+		"method":                "tcp_connect",
+		"timeout_ms":            123,
+		"connect_timeout_ms":    45,
+		"auto_detect_interface": true,
+		"concurrency":           2,
+		"annotate":              true,
+		"sort":                  "duration",
 	})
 
 	out, err := proc.ApplyNodes(context.Background(), domain.NodeProcessInput{
@@ -337,6 +339,9 @@ func TestProbeProcessorAnnotatesAndSorts(t *testing.T) {
 	require.Len(t, runner.requests, 1)
 	require.Equal(t, domain.ProbeMethod("tcp_connect"), runner.requests[0].Method)
 	require.Equal(t, 123, runner.requests[0].TimeoutMS)
+	require.Equal(t, 45, runner.requests[0].ConnectTimeoutMS)
+	require.NotNil(t, runner.requests[0].AutoDetectInterface)
+	require.True(t, *runner.requests[0].AutoDetectInterface)
 	require.Equal(t, 2, runner.requests[0].Concurrency)
 	require.Len(t, out.Nodes, 3)
 	require.Equal(t, []string{"fast", "slow", "dead"}, []string{out.Nodes[0].Name, out.Nodes[1].Name, out.Nodes[2].Name})

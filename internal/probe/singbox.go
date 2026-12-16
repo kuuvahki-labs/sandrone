@@ -17,6 +17,7 @@ import (
 	"github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/include"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/common/json/badoption"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
 	"github.com/sagernet/sing/common/ntp"
@@ -73,7 +74,14 @@ func (b *SingBoxBackend) Probe(ctx context.Context, backendReq BackendRequest, n
 		Time:    ntp.TimeFuncFromContext(boxCtx),
 		RootCAs: boxadapter.RootPoolFromContext(boxCtx),
 	}
-	options, err := singBoxOptions(boxCtx, backendReq.Payload)
+	timeout := timeoutFromRequest(req)
+	connectTimeout := connectTimeoutFromRequest(req)
+	attempts := attemptsFromRequest(req)
+	concurrency := concurrencyFromRequest(req)
+	options, err := singBoxOptions(boxCtx, backendReq.Payload, singBoxRuntimeOptions{
+		autoDetectInterface: autoDetectInterfaceFromRequest(req),
+		connectTimeout:      connectTimeout,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -84,9 +92,6 @@ func (b *SingBoxBackend) Probe(ctx context.Context, backendReq BackendRequest, n
 	}
 	defer func() { _ = instance.Close() }()
 
-	timeout := timeoutFromRequest(req)
-	attempts := attemptsFromRequest(req)
-	concurrency := concurrencyFromRequest(req)
 	results := make([]domain.NodeProbeResult, len(nodes))
 	sem := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
@@ -107,7 +112,7 @@ func (b *SingBoxBackend) Probe(ctx context.Context, backendReq BackendRequest, n
 				results[i] = resultForError(req, node, "probe_context_canceled", ctx.Err(), b.now())
 				return
 			}
-			results[i] = b.probeNode(ctx, req, node, instance, target, expectedStatus, tlsClientConfig, timeout, attempts)
+			results[i] = b.probeNode(ctx, req, node, instance, target, expectedStatus, tlsClientConfig, timeout, connectTimeout, attempts)
 		})
 	}
 	wg.Wait()
@@ -119,7 +124,7 @@ func (b *SingBoxBackend) Probe(ctx context.Context, backendReq BackendRequest, n
 	return &domain.ProbeResult{Results: results, Report: report}, nil
 }
 
-func (b *SingBoxBackend) probeNode(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, instance *box.Box, target urlTestTarget, expectedStatus expectedStatusMatcher, tlsClientConfig *tls.Config, timeout time.Duration, attempts int) domain.NodeProbeResult {
+func (b *SingBoxBackend) probeNode(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, instance *box.Box, target urlTestTarget, expectedStatus expectedStatusMatcher, tlsClientConfig *tls.Config, timeout, connectTimeout time.Duration, attempts int) domain.NodeProbeResult {
 	if node.Name == "" {
 		return resultForError(req, node, string(domain.CodeProbeInvalidTarget), errors.New("node name is required for sing-box outbound lookup"), b.now())
 	}
@@ -129,16 +134,16 @@ func (b *SingBoxBackend) probeNode(ctx context.Context, req domain.ProbeRequest,
 	}
 	var lastErr error
 	for attempt := 0; attempt < attempts; attempt++ {
-		attemptCtx, cancel := context.WithTimeout(ctx, timeout)
-		delay, err := runURLTest(attemptCtx, target, urlTestOptions{
+		delay, err := runURLTest(ctx, target, urlTestOptions{
 			dialer:          singBoxURLTestDialer{outbound: outbound},
+			timeout:         timeout,
+			connectTimeout:  connectTimeout,
 			expectedStatus:  expectedStatus,
 			tlsClientConfig: tlsClientConfig,
 			resetStartAfterDial: func(conn net.Conn) bool {
 				return N.NeedHandshakeForWrite(conn)
 			},
 		})
-		cancel()
 		if err == nil {
 			return successResult(req, node, int(delay/time.Millisecond), b.now())
 		}
@@ -150,13 +155,22 @@ func (b *SingBoxBackend) probeNode(ctx context.Context, req domain.ProbeRequest,
 	return resultForError(req, node, errorCodeForURLTest(lastErr), lastErr, b.now())
 }
 
-func singBoxOptions(ctx context.Context, payload *Payload) (option.Options, error) {
+type singBoxRuntimeOptions struct {
+	autoDetectInterface bool
+	connectTimeout      time.Duration
+}
+
+func singBoxOptions(ctx context.Context, payload *Payload, runtimeOpts singBoxRuntimeOptions) (option.Options, error) {
 	var doc map[string]jsontext.Value
 	if err := json.Unmarshal(payload.Body, &doc); err != nil {
 		return option.Options{}, domain.WrapError(domain.CodeProbeInvalidTarget, "decode sing-box probe payload", err)
 	}
 	logConfig, _ := json.Marshal(map[string]any{"disabled": true})
 	doc["log"] = logConfig
+	if runtimeOpts.autoDetectInterface {
+		routeConfig, _ := json.Marshal(map[string]any{"auto_detect_interface": true})
+		doc["route"] = routeConfig
+	}
 	body, err := json.Marshal(doc)
 	if err != nil {
 		return option.Options{}, domain.WrapError(domain.CodeProbeInvalidTarget, "encode sing-box probe config", err)
@@ -164,6 +178,26 @@ func singBoxOptions(ctx context.Context, payload *Payload) (option.Options, erro
 	var options option.Options
 	if err := options.UnmarshalJSONContext(ctx, body); err != nil {
 		return option.Options{}, domain.WrapError(domain.CodeProbeInvalidTarget, "decode sing-box probe config", err)
+	}
+	if runtimeOpts.connectTimeout > 0 {
+		for i := range options.Outbounds {
+			if wrapper, ok := options.Outbounds[i].Options.(option.DialerOptionsWrapper); ok {
+				dialerOpts := wrapper.TakeDialerOptions()
+				if dialerOpts.ConnectTimeout == 0 {
+					dialerOpts.ConnectTimeout = badoption.Duration(runtimeOpts.connectTimeout)
+					wrapper.ReplaceDialerOptions(dialerOpts)
+				}
+			}
+		}
+		for i := range options.Endpoints {
+			if wrapper, ok := options.Endpoints[i].Options.(option.DialerOptionsWrapper); ok {
+				dialerOpts := wrapper.TakeDialerOptions()
+				if dialerOpts.ConnectTimeout == 0 {
+					dialerOpts.ConnectTimeout = badoption.Duration(runtimeOpts.connectTimeout)
+					wrapper.ReplaceDialerOptions(dialerOpts)
+				}
+			}
+		}
 	}
 	return options, nil
 }
@@ -187,7 +221,14 @@ func (b *SingBoxNTPBackend) Probe(ctx context.Context, backendReq BackendRequest
 	}
 	boxCtx, cancel := context.WithCancel(include.Context(ctx))
 	defer cancel()
-	options, err := singBoxNTPOptions(boxCtx, backendReq.Payload)
+	timeout := timeoutFromRequest(req)
+	connectTimeout := connectTimeoutFromRequest(req)
+	attempts := attemptsFromRequest(req)
+	concurrency := concurrencyFromRequest(req)
+	options, err := singBoxOptions(boxCtx, backendReq.Payload, singBoxRuntimeOptions{
+		autoDetectInterface: autoDetectInterfaceFromRequest(req),
+		connectTimeout:      connectTimeout,
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -198,9 +239,6 @@ func (b *SingBoxNTPBackend) Probe(ctx context.Context, backendReq BackendRequest
 	}
 	defer func() { _ = instance.Close() }()
 
-	timeout := timeoutFromRequest(req)
-	attempts := attemptsFromRequest(req)
-	concurrency := concurrencyFromRequest(req)
 	results := make([]domain.NodeProbeResult, len(nodes))
 	sem := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
@@ -221,7 +259,7 @@ func (b *SingBoxNTPBackend) Probe(ctx context.Context, backendReq BackendRequest
 				results[i] = resultForError(req, node, "probe_context_canceled", ctx.Err(), b.now())
 				return
 			}
-			results[i] = b.probeNode(ctx, req, node, instance, timeout, attempts)
+			results[i] = b.probeNode(ctx, req, node, instance, timeout, connectTimeout, attempts)
 		})
 	}
 	wg.Wait()
@@ -233,7 +271,7 @@ func (b *SingBoxNTPBackend) Probe(ctx context.Context, backendReq BackendRequest
 	return &domain.ProbeResult{Results: results, Report: report}, nil
 }
 
-func (b *SingBoxNTPBackend) probeNode(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, instance *box.Box, timeout time.Duration, attempts int) domain.NodeProbeResult {
+func (b *SingBoxNTPBackend) probeNode(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, instance *box.Box, timeout, connectTimeout time.Duration, attempts int) domain.NodeProbeResult {
 	if node.Name == "" {
 		return resultForError(req, node, string(domain.CodeProbeInvalidTarget), errors.New("node name is required for sing-box outbound lookup"), b.now())
 	}
@@ -244,9 +282,15 @@ func (b *SingBoxNTPBackend) probeNode(ctx context.Context, req domain.ProbeReque
 	destination := M.ParseSocksaddrHostPort(NTPServerFromRequest(req), 123)
 	var lastErr error
 	for attempt := 0; attempt < attempts; attempt++ {
-		attemptCtx, cancel := context.WithTimeout(ctx, timeout)
-		duration, err := b.ntpRoundTrip(attemptCtx, outbound, destination)
-		cancel()
+		reqCtx := ctx
+		var cancelReq context.CancelFunc
+		if connectTimeout <= 0 {
+			reqCtx, cancelReq = context.WithTimeout(ctx, timeout)
+		}
+		duration, err := b.ntpRoundTripStage(reqCtx, outbound, destination, timeout, connectTimeout)
+		if cancelReq != nil {
+			cancelReq()
+		}
 		if err == nil {
 			return successResult(req, node, int(duration/time.Millisecond), b.now())
 		}
@@ -260,14 +304,34 @@ func (b *SingBoxNTPBackend) probeNode(ctx context.Context, req domain.ProbeReque
 
 func (b *SingBoxNTPBackend) ntpRoundTrip(ctx context.Context, outbound interface {
 	ListenPacket(context.Context, M.Socksaddr) (net.PacketConn, error)
-}, destination M.Socksaddr) (time.Duration, error) {
+}, destination M.Socksaddr, connectTimeout time.Duration) (time.Duration, error) {
+	return b.ntpRoundTripStage(ctx, outbound, destination, 0, connectTimeout)
+}
+
+func (b *SingBoxNTPBackend) ntpRoundTripStage(ctx context.Context, outbound interface {
+	ListenPacket(context.Context, M.Socksaddr) (net.PacketConn, error)
+}, destination M.Socksaddr, timeout, connectTimeout time.Duration) (time.Duration, error) {
 	start := b.now()
-	conn, err := outbound.ListenPacket(ctx, destination)
+	listenCtx := ctx
+	var cancelListen context.CancelFunc
+	if connectTimeout > 0 {
+		listenCtx, cancelListen = context.WithTimeout(ctx, connectTimeout)
+	}
+	conn, err := outbound.ListenPacket(listenCtx, destination)
+	if cancelListen != nil {
+		cancelListen()
+	}
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = conn.Close() }()
-	if deadline, ok := ctx.Deadline(); ok {
+	ioCtx := ctx
+	var cancelIO context.CancelFunc
+	if connectTimeout > 0 && timeout > 0 {
+		ioCtx, cancelIO = context.WithTimeout(ctx, timeout)
+		defer cancelIO()
+	}
+	if deadline, ok := ioCtx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	}
 	packet := make([]byte, 48)
@@ -284,24 +348,6 @@ func (b *SingBoxNTPBackend) ntpRoundTrip(ctx context.Context, outbound interface
 		return 0, err
 	}
 	return b.now().Sub(start), nil
-}
-
-func singBoxNTPOptions(ctx context.Context, payload *Payload) (option.Options, error) {
-	var doc map[string]jsontext.Value
-	if err := json.Unmarshal(payload.Body, &doc); err != nil {
-		return option.Options{}, domain.WrapError(domain.CodeProbeInvalidTarget, "decode sing-box probe payload", err)
-	}
-	logConfig, _ := json.Marshal(map[string]any{"disabled": true})
-	doc["log"] = logConfig
-	body, err := json.Marshal(doc)
-	if err != nil {
-		return option.Options{}, domain.WrapError(domain.CodeProbeInvalidTarget, "encode sing-box probe config", err)
-	}
-	var options option.Options
-	if err := options.UnmarshalJSONContext(ctx, body); err != nil {
-		return option.Options{}, domain.WrapError(domain.CodeProbeInvalidTarget, "decode sing-box probe config", err)
-	}
-	return options, nil
 }
 
 func errorCodeForUDPNTP(err error) string {

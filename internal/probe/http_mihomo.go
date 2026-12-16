@@ -5,6 +5,7 @@ package probe
 import (
 	"context"
 	"crypto/tls"
+	"maps"
 
 	mihomoadapter "github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/component/ca"
@@ -32,6 +33,12 @@ func requestNodeHTTPMihomo(ctx context.Context, nodes []domain.NodeIR, opts doma
 		proxyByNode[i] = proxies[proxyIndex]
 		proxyIndex++
 	}
+	var physicalInterfaceName string
+	if opts.AutoDetectInterface != nil && *opts.AutoDetectInterface {
+		if iface, ok := detectPhysicalInterface(); ok && iface != nil {
+			physicalInterfaceName = iface.Name
+		}
+	}
 	mihomoTLS, err := ca.GetTLSConfig(ca.Option{})
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeProbeCoreStartFailed, "initialize Mihomo HTTP TLS", err)
@@ -39,8 +46,13 @@ func requestNodeHTTPMihomo(ctx context.Context, nodes []domain.NodeIR, opts doma
 	// Mihomo's TLS fork is not assignable to crypto/tls. Empty ca.Option sets
 	// only these fields, matching the existing URL-test implementation.
 	tlsConfig := &tls.Config{Time: mihomoTLS.Time, RootCAs: mihomoTLS.RootCAs}
-	return executeNodeHTTP(ctx, nodes, opts, skipped, func(_ context.Context, i int, _ domain.NodeIR) (nodeHTTPRoute, error) {
-		proxy, err := mihomoadapter.ParseProxy(proxyByNode[i])
+	return executeNodeHTTP(ctx, nodes, opts, skipped, func(_ context.Context, i int, node domain.NodeIR) (nodeHTTPRoute, error) {
+		mapping := proxyByNode[i]
+		if physicalInterfaceName != "" && shouldBindHostToPhysicalInterface(node.Server) {
+			mapping = maps.Clone(mapping)
+			mapping["interface-name"] = physicalInterfaceName
+		}
+		proxy, err := mihomoadapter.ParseProxy(mapping)
 		if err != nil {
 			return nodeHTTPRoute{}, err
 		}

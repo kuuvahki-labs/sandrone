@@ -48,7 +48,9 @@ func requestNodeHTTPSingBox(ctx context.Context, nodes []domain.NodeIR, opts dom
 				cancel()
 			}
 		}()
-		selected, err := singBoxOptions(boxCtx, &Payload{Body: byNode[index]})
+		selected, err := singBoxOptions(boxCtx, &Payload{Body: byNode[index]}, singBoxRuntimeOptions{
+			autoDetectInterface: opts.AutoDetectInterface != nil && *opts.AutoDetectInterface,
+		})
 		if err != nil {
 			return nodeHTTPRoute{}, err
 		}

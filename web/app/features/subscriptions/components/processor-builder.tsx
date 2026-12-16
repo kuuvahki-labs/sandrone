@@ -161,10 +161,17 @@ function ProcessorParamsEditor({ draft, onChange, probeCacheTTLSeconds, probeDef
               <TextField fullWidth label={t("processors.probe.expectedStatus")} placeholder={probeDefaults.expected_status} value={stringValue(params.expected_status)} onChange={(event) => onChange({ expected_status: event.target.value })} />
             </>
           ) : null}
+          <TextField fullWidth label={t("processors.probe.connectTimeoutMs")} placeholder={millisecondsToSecondsInput(probeDefaults.connect_timeout_ms || undefined)} slotProps={{ htmlInput: durationInputProps }} type="number" value={millisecondsToSecondsInput(params.connect_timeout_ms)} onChange={(event) => onChange({ connect_timeout_ms: secondsInputToMilliseconds(event.target.value) })} />
           <TextField fullWidth label={t("files.form.timeoutMs")} placeholder={millisecondsToSecondsInput(probeDefaults.timeout_ms)} slotProps={{ htmlInput: durationInputProps }} type="number" value={millisecondsToSecondsInput(params.timeout_ms)} onChange={(event) => onChange({ timeout_ms: secondsInputToMilliseconds(event.target.value) })} />
           <TextField fullWidth label={t("processors.probe.attempts")} placeholder={String(probeDefaults.attempts)} type="number" value={numberInputValue(params.attempts)} onChange={(event) => onChange({ attempts: event.target.value === "" ? undefined : numberOrEmpty(event.target.value) })} />
           <TextField fullWidth label={t("processors.probe.concurrency")} placeholder={String(probeDefaults.concurrency)} type="number" value={numberInputValue(params.concurrency)} onChange={(event) => onChange({ concurrency: event.target.value === "" ? undefined : numberOrEmpty(event.target.value) })} />
           <TextField fullWidth label={t("processors.probe.cacheTTLSeconds")} placeholder={String(probeCacheTTLSeconds)} type="number" value={numberInputValue(params.cache_ttl_seconds)} onChange={(event) => onChange({ cache_ttl_seconds: event.target.value === "" ? undefined : numberOrEmpty(event.target.value) })} />
+          <SelectField
+            label={t("processors.probe.autoDetectInterface")}
+            options={probeAutoDetectInterfaceOptions(t, probeDefaults.auto_detect_interface === true)}
+            value={params.auto_detect_interface === true ? "enabled" : params.auto_detect_interface === false ? "disabled" : ""}
+            onChange={(value) => onChange({ auto_detect_interface: value === "enabled" ? true : value === "disabled" ? false : undefined })}
+          />
           <SelectField label={t("processors.sort")} options={probeSortOptions(t)} value={stringValue(params.sort)} onChange={(value) => onChange({ sort: value })} />
           <SelectField
             label={t("processors.failMode")}
@@ -275,6 +282,15 @@ function probeMethodOptions(t: Translator, defaultMethod: string) {
     { value: "tcp_connect", label: "tcp_connect" },
     { value: "udp_ntp", label: "udp_ntp" },
     { value: "url_test", label: "url_test" },
+  ];
+}
+
+function probeAutoDetectInterfaceOptions(t: Translator, defaultEnabled: boolean) {
+  const defaultLabel = defaultEnabled ? t("processors.quick.enabled") : t("processors.quick.disabled");
+  return [
+    { value: "", label: t("processors.probe.inherit", { value: defaultLabel }) },
+    { value: "enabled", label: t("processors.quick.enabled") },
+    { value: "disabled", label: t("processors.quick.disabled") },
   ];
 }
 

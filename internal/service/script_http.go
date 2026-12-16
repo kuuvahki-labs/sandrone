@@ -23,6 +23,10 @@ func (s *Service) RequestNodeHTTP(ctx context.Context, nodes []domain.NodeIR, op
 	if err != nil {
 		return nil, err
 	}
+	if opts.AutoDetectInterface == nil && s.currentSettings().ProbeDefaults.AutoDetectInterface {
+		enabled := true
+		opts.AutoDetectInterface = &enabled
+	}
 	if !s.probeEnabled() || !probe.NodeHTTPAvailable(opts.Core) {
 		return nil, domain.NewError(domain.CodeProbeBackendUnavailable, fmt.Sprintf("node HTTP requests are not available for core %q", opts.Core))
 	}

@@ -337,6 +337,17 @@ func timeoutFromRequest(req domain.ProbeRequest) time.Duration {
 	return defaultTimeout
 }
 
+func connectTimeoutFromRequest(req domain.ProbeRequest) time.Duration {
+	if req.ConnectTimeoutMS <= 0 {
+		return 0
+	}
+	return time.Duration(req.ConnectTimeoutMS) * time.Millisecond
+}
+
+func autoDetectInterfaceFromRequest(req domain.ProbeRequest) bool {
+	return req.AutoDetectInterface != nil && *req.AutoDetectInterface
+}
+
 func attemptsFromRequest(req domain.ProbeRequest) int {
 	if req.Attempts > 0 {
 		return req.Attempts

@@ -51,11 +51,18 @@ func (s *Service) probeRequestWithDefaults(req domain.ProbeRequest) domain.Probe
 	if out.TimeoutMS <= 0 {
 		out.TimeoutMS = defaults.TimeoutMS
 	}
+	if out.ConnectTimeoutMS <= 0 {
+		out.ConnectTimeoutMS = defaults.ConnectTimeoutMS
+	}
 	if out.Attempts <= 0 {
 		out.Attempts = defaults.Attempts
 	}
 	if out.Concurrency <= 0 {
 		out.Concurrency = defaults.Concurrency
+	}
+	if out.AutoDetectInterface == nil && defaults.AutoDetectInterface {
+		enabled := true
+		out.AutoDetectInterface = &enabled
 	}
 	if out.CacheTTLSeconds <= 0 {
 		out.CacheTTLSeconds = settings.CacheDefaults.ProbeTTLSeconds

@@ -276,6 +276,49 @@ func TestRunURLTestAppliesTimingPolicy(t *testing.T) {
 	}
 }
 
+func TestRunURLTestConnectTimeoutBoundsDialWithoutShorteningHTTPPhase(t *testing.T) {
+	slowOrigin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(60 * time.Millisecond)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer slowOrigin.Close()
+	target := mustParseURLTestTarget(t, slowOrigin.URL)
+	matcher := mustParseExpectedStatus(t, "204")
+
+	// Stage 1 (60ms dial) + Stage 2 (60ms HTTP) = 120ms total succeeds when each stage gets 100ms independently.
+	baseDialer, _ := recordingDialer()
+	delayedDialer := dialerFunc(func(ctx context.Context, network, address string) (net.Conn, error) {
+		select {
+		case <-time.After(60 * time.Millisecond):
+			return baseDialer.DialContext(ctx, network, address)
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	})
+	_, err := runURLTest(t.Context(), target, urlTestOptions{
+		dialer:         delayedDialer,
+		connectTimeout: 100 * time.Millisecond,
+		timeout:        100 * time.Millisecond,
+		expectedStatus: matcher,
+	})
+	require.NoError(t, err)
+
+	// Hanging dial fails rapidly at connectTimeout instead of waiting for request timeout.
+	hangingDialer := dialerFunc(func(ctx context.Context, _, _ string) (net.Conn, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	})
+	start := time.Now()
+	_, err = runURLTest(t.Context(), target, urlTestOptions{
+		dialer:         hangingDialer,
+		connectTimeout: 40 * time.Millisecond,
+		timeout:        2 * time.Second,
+		expectedStatus: matcher,
+	})
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	require.Less(t, time.Since(start), 500*time.Millisecond)
+}
+
 type closeTrackingConn struct {
 	net.Conn
 	once   sync.Once

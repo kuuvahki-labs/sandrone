@@ -37,7 +37,13 @@ describe("probe processor params", () => {
   });
 
   it("normalizes the legacy zero cache sentinel to omission", () => {
-    expect(sanitizeProbeParams({ cache_ttl_seconds: 0, fail_mode: "keep" })).toEqual({
+    expect(
+      sanitizeProbeParams({
+        cache_ttl_seconds: 0,
+        connect_timeout_ms: 0,
+        fail_mode: "keep",
+      }),
+    ).toEqual({
       fail_mode: "keep",
     });
   });
@@ -49,8 +55,10 @@ describe("probe processor params", () => {
       url: "https://custom.example/generate_204",
       expected_status: "204",
       timeout_ms: 9000,
+      connect_timeout_ms: 1500,
       attempts: 3,
       concurrency: 5,
+      auto_detect_interface: true,
       cache_ttl_seconds: 120,
       fail_mode: "error",
     };

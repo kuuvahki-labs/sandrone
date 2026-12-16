@@ -144,8 +144,10 @@ export interface ProbeDefaultsInput {
   ntp_server: string;
   expected_status: string;
   timeout_ms: number;
+  connect_timeout_ms?: number;
   attempts: number;
   concurrency: number;
+  auto_detect_interface?: boolean;
 }
 
 export interface ScriptDefaultsInput {

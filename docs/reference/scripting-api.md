@@ -271,8 +271,10 @@ header；未知字段同样会使 `api.ini.stringify` 失败。输出统一使�
   ntp_server: "",
   expected_status: "",
   timeout_ms: 1000,
+  connect_timeout_ms: 500,
   attempts: 1,
   concurrency: 4,
+  auto_detect_interface: false,
   cache_ttl_seconds: 60,
   meta: { source: "script" }
 }
@@ -295,7 +297,8 @@ const results = api.http.request(input.nodes, {
   headers: { Accept: "text/plain" },
   timeout_ms: 5000,               // 单节点初始化和请求超时，不含排队
   concurrency: 4,
-  max_response_bytes: 65536       // 正文上限
+  max_response_bytes: 65536,      // 正文上限
+  auto_detect_interface: false    // 可选；省略时继承 probe_defaults.auto_detect_interface
 });
 ```
 

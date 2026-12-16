@@ -29,6 +29,24 @@ func TestNormalizeProbeExpectedStatus(t *testing.T) {
 	require.ErrorContains(t, err, "invalid probe expected_status")
 }
 
+func TestNormalizeProbeStagedTimeoutsAndAutoDetectInterface(t *testing.T) {
+	value := settings.Default()
+	require.Zero(t, value.ProbeDefaults.ConnectTimeoutMS)
+	require.False(t, value.ProbeDefaults.AutoDetectInterface)
+
+	value.ProbeDefaults.ConnectTimeoutMS = 1500
+	value.ProbeDefaults.AutoDetectInterface = true
+
+	got, err := settings.Normalize(value)
+	require.NoError(t, err)
+	require.Equal(t, 1500, got.ProbeDefaults.ConnectTimeoutMS)
+	require.True(t, got.ProbeDefaults.AutoDetectInterface)
+
+	value.ProbeDefaults.ConnectTimeoutMS = -1
+	_, err = settings.Normalize(value)
+	require.ErrorContains(t, err, "probe numeric defaults must be non-negative")
+}
+
 func TestDecodeIgnoresUnknownProjectFields(t *testing.T) {
 	body, err := json.Marshal(settings.Default())
 	require.NoError(t, err)

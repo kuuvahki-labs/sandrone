@@ -60,7 +60,9 @@ type probeCacheSelector struct {
 	NTPServer              string `json:"ntp_server,omitempty"`
 	ExpectedStatus         string `json:"expected_status,omitempty"`
 	TimeoutMS              int    `json:"timeout_ms,omitzero"`
+	ConnectTimeoutMS       int    `json:"connect_timeout_ms,omitzero"`
 	Attempts               int    `json:"attempts,omitzero"`
+	AutoDetectInterface    bool   `json:"auto_detect_interface,omitzero"`
 }
 
 type probeCacheGroup struct {
@@ -564,11 +566,13 @@ func newProbeCacheSelector(req domain.ProbeRequest, backend domain.ProbeBackendS
 		req.NTPServer = ""
 		req.ExpectedStatus = ""
 	}
+	autoDetect := req.AutoDetectInterface != nil && *req.AutoDetectInterface
 	return probeCacheSelector{
 		ResultSemanticsVersion: probeResultSemanticsVersion,
 		Method:                 string(req.Method), Core: req.Core, Backend: backend.Name, BackendVersion: backend.Version,
 		URL: req.URL, NTPServer: req.NTPServer, ExpectedStatus: req.ExpectedStatus,
-		TimeoutMS: req.TimeoutMS, Attempts: req.Attempts,
+		TimeoutMS: req.TimeoutMS, ConnectTimeoutMS: req.ConnectTimeoutMS,
+		Attempts: req.Attempts, AutoDetectInterface: autoDetect,
 	}
 }
 

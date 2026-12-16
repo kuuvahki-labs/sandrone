@@ -322,7 +322,7 @@ func normalizeRemoteDefaults(value, defaults domain.RemoteDefaults) (domain.Remo
 }
 
 func normalizeProbeDefaults(value, defaults domain.ProbeDefaults) (domain.ProbeDefaults, error) {
-	if value.TimeoutMS < 0 || value.Attempts < 0 || value.Concurrency < 0 {
+	if value.TimeoutMS < 0 || value.ConnectTimeoutMS < 0 || value.Attempts < 0 || value.Concurrency < 0 {
 		return domain.ProbeDefaults{}, invalid("probe numeric defaults must be non-negative")
 	}
 	out := defaults
@@ -353,6 +353,8 @@ func normalizeProbeDefaults(value, defaults domain.ProbeDefaults) (domain.ProbeD
 	if value.TimeoutMS > 0 {
 		out.TimeoutMS = value.TimeoutMS
 	}
+	out.ConnectTimeoutMS = value.ConnectTimeoutMS
+	out.AutoDetectInterface = value.AutoDetectInterface
 	if value.Attempts > 0 {
 		out.Attempts = value.Attempts
 	}

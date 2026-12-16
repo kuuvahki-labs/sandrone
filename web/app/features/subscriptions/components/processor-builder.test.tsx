@@ -175,7 +175,7 @@ describe("ProcessorBuilder", () => {
 
     const probeGroup = screen.getByRole("group", { name: "处理器 测活" });
     expect(within(probeGroup).getByRole("combobox", { name: "方式" })).toHaveTextContent("url_test");
-    expect(within(probeGroup).getAllByRole("combobox")).toHaveLength(4);
+    expect(within(probeGroup).getAllByRole("combobox")).toHaveLength(5);
     expect(within(probeGroup).queryByRole("combobox", { name: "核心" })).not.toBeInTheDocument();
     expect(within(probeGroup).getByRole("combobox", { name: "URL" })).toHaveValue("https://www.gstatic.com/generate_204");
     expect(within(probeGroup).getByRole("textbox", { name: "期望状态" })).toHaveValue("204");
@@ -183,6 +183,7 @@ describe("ProcessorBuilder", () => {
     expect(within(probeGroup).getByRole("spinbutton", { name: "尝试次数" })).toHaveValue(2);
     expect(within(probeGroup).getByRole("spinbutton", { name: "并发数" })).toHaveValue(3);
     expect(within(probeGroup).getByRole("spinbutton", { name: "测活结果缓存（秒）" })).toHaveValue(300);
+    expect(within(probeGroup).getByRole("combobox", { name: "绑定默认物理网卡" })).toHaveTextContent("继承全局设置（当前：禁用）");
     expect(within(probeGroup).getByRole("checkbox", { name: "写入测活元数据" })).toBeChecked();
     expect(within(probeGroup).getByRole("combobox", { name: "排序" })).toHaveTextContent("按耗时");
     expect(within(probeGroup).getByRole("combobox", { name: "失败处理" })).toHaveTextContent("丢弃");
@@ -252,7 +253,7 @@ describe("ProcessorBuilder", () => {
 
     const probeGroup = screen.getByRole("group", { name: "处理器 测活" });
     expect(within(probeGroup).getByRole("combobox", { name: "方式" })).toHaveTextContent("继承全局设置（当前：url_test）");
-    expect(within(probeGroup).getAllByRole("combobox")).toHaveLength(4);
+    expect(within(probeGroup).getAllByRole("combobox")).toHaveLength(5);
     expect(within(probeGroup).queryByRole("combobox", { name: "核心" })).not.toBeInTheDocument();
     expect(within(probeGroup).getByRole("checkbox", { name: "写入测活元数据" })).toBeChecked();
     expect(within(probeGroup).getByRole("combobox", { name: "失败处理" })).toHaveTextContent("丢弃");
@@ -262,8 +263,10 @@ describe("ProcessorBuilder", () => {
     expect(probeURL).toHaveAttribute("placeholder", "https://cp.cloudflare.com");
     expect(within(probeGroup).getByRole("textbox", { name: "期望状态" })).toHaveValue("");
     expect(within(probeGroup).getByRole("textbox", { name: "期望状态" })).toHaveAttribute("placeholder", "200-299");
+    expect(within(probeGroup).getByRole("spinbutton", { name: "连接超时（秒）" })).toHaveValue(null);
     expect(within(probeGroup).getByRole("spinbutton", { name: "超时（秒）" })).toHaveValue(null);
     expect(within(probeGroup).getByRole("spinbutton", { name: "超时（秒）" })).toHaveAttribute("placeholder", "5");
+    expect(within(probeGroup).getByRole("combobox", { name: "绑定默认物理网卡" })).toHaveTextContent("继承全局设置（当前：禁用）");
     expect(within(probeGroup).getByRole("spinbutton", { name: "尝试次数" })).toHaveValue(null);
     expect(within(probeGroup).getByRole("spinbutton", { name: "尝试次数" })).toHaveAttribute("placeholder", "1");
     expect(within(probeGroup).getByRole("spinbutton", { name: "并发数" })).toHaveValue(null);

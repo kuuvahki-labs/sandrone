@@ -23,17 +23,19 @@ const (
 )
 
 type ProbeRequest struct {
-	Input           NodeInput         `json:"input" yaml:"input"`
-	Method          ProbeMethod       `json:"method,omitempty" yaml:"method,omitempty"`
-	Core            string            `json:"core,omitempty" yaml:"core,omitempty"`
-	URL             string            `json:"url,omitempty" yaml:"url,omitempty"`
-	NTPServer       string            `json:"ntp_server,omitempty" yaml:"ntp_server,omitempty"`
-	ExpectedStatus  string            `json:"expected_status,omitempty" yaml:"expected_status,omitempty"`
-	TimeoutMS       int               `json:"timeout_ms,omitzero" yaml:"timeout_ms,omitempty"`
-	Attempts        int               `json:"attempts,omitzero" yaml:"attempts,omitempty"`
-	Concurrency     int               `json:"concurrency,omitzero" yaml:"concurrency,omitempty"`
-	CacheTTLSeconds int               `json:"cache_ttl_seconds,omitzero" yaml:"cache_ttl_seconds,omitempty"`
-	Meta            map[string]string `json:"meta,omitempty" yaml:"meta,omitempty"`
+	Input               NodeInput         `json:"input" yaml:"input"`
+	Method              ProbeMethod       `json:"method,omitempty" yaml:"method,omitempty"`
+	Core                string            `json:"core,omitempty" yaml:"core,omitempty"`
+	URL                 string            `json:"url,omitempty" yaml:"url,omitempty"`
+	NTPServer           string            `json:"ntp_server,omitempty" yaml:"ntp_server,omitempty"`
+	ExpectedStatus      string            `json:"expected_status,omitempty" yaml:"expected_status,omitempty"`
+	TimeoutMS           int               `json:"timeout_ms,omitzero" yaml:"timeout_ms,omitempty"`
+	ConnectTimeoutMS    int               `json:"connect_timeout_ms,omitzero" yaml:"connect_timeout_ms,omitempty"`
+	Attempts            int               `json:"attempts,omitzero" yaml:"attempts,omitempty"`
+	Concurrency         int               `json:"concurrency,omitzero" yaml:"concurrency,omitempty"`
+	AutoDetectInterface *bool             `json:"auto_detect_interface,omitempty" yaml:"auto_detect_interface,omitempty"`
+	CacheTTLSeconds     int               `json:"cache_ttl_seconds,omitzero" yaml:"cache_ttl_seconds,omitempty"`
+	Meta                map[string]string `json:"meta,omitempty" yaml:"meta,omitempty"`
 }
 
 type ProbeResult struct {

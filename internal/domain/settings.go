@@ -13,14 +13,16 @@ type RemoteDefaults struct {
 }
 
 type ProbeDefaults struct {
-	Method         string `json:"method,omitempty" yaml:"method,omitempty"`
-	Core           string `json:"core,omitempty" yaml:"core,omitempty"`
-	URL            string `json:"url,omitempty" yaml:"url,omitempty"`
-	NTPServer      string `json:"ntp_server,omitempty" yaml:"ntp_server,omitempty"`
-	ExpectedStatus string `json:"expected_status" yaml:"expected_status"`
-	TimeoutMS      int    `json:"timeout_ms,omitzero" yaml:"timeout_ms,omitempty"`
-	Attempts       int    `json:"attempts,omitzero" yaml:"attempts,omitempty"`
-	Concurrency    int    `json:"concurrency,omitzero" yaml:"concurrency,omitempty"`
+	Method              string `json:"method,omitempty" yaml:"method,omitempty"`
+	Core                string `json:"core,omitempty" yaml:"core,omitempty"`
+	URL                 string `json:"url,omitempty" yaml:"url,omitempty"`
+	NTPServer           string `json:"ntp_server,omitempty" yaml:"ntp_server,omitempty"`
+	ExpectedStatus      string `json:"expected_status" yaml:"expected_status"`
+	TimeoutMS           int    `json:"timeout_ms,omitzero" yaml:"timeout_ms,omitempty"`
+	ConnectTimeoutMS    int    `json:"connect_timeout_ms,omitzero" yaml:"connect_timeout_ms,omitempty"`
+	Attempts            int    `json:"attempts,omitzero" yaml:"attempts,omitempty"`
+	Concurrency         int    `json:"concurrency,omitzero" yaml:"concurrency,omitempty"`
+	AutoDetectInterface bool   `json:"auto_detect_interface,omitzero" yaml:"auto_detect_interface,omitempty"`
 }
 
 type ScriptDefaults struct {

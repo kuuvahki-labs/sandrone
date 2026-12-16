@@ -12,18 +12,20 @@ import (
 )
 
 type TCPBackend struct {
-	dialer Dialer
-	now    func() time.Time
+	dialer       Dialer
+	customDialer bool
+	now          func() time.Time
 }
 
 func NewTCPBackend(dialer Dialer, now func() time.Time) *TCPBackend {
+	customDialer := dialer != nil
 	if dialer == nil {
 		dialer = &net.Dialer{}
 	}
 	if now == nil {
 		now = time.Now
 	}
-	return &TCPBackend{dialer: dialer, now: now}
+	return &TCPBackend{dialer: dialer, customDialer: customDialer, now: now}
 }
 
 func (b *TCPBackend) Method() domain.ProbeMethod { return domain.ProbeTCPConnect }
@@ -35,8 +37,15 @@ func (b *TCPBackend) Version() string { return "" }
 func (b *TCPBackend) Probe(ctx context.Context, backendReq BackendRequest, nodes []domain.NodeIR) (*domain.ProbeResult, error) {
 	req := backendReq.Probe
 	timeout := timeoutFromRequest(req)
+	if connectTimeout := connectTimeoutFromRequest(req); connectTimeout > 0 {
+		timeout = connectTimeout
+	}
 	attempts := attemptsFromRequest(req)
 	concurrency := concurrencyFromRequest(req)
+	dialer := b.dialer
+	if !b.customDialer && autoDetectInterfaceFromRequest(req) {
+		dialer = physicalInterfaceDialer()
+	}
 
 	results := make([]domain.NodeProbeResult, len(nodes))
 	sem := make(chan struct{}, concurrency)
@@ -51,7 +60,7 @@ func (b *TCPBackend) Probe(ctx context.Context, backendReq BackendRequest, nodes
 				results[i] = resultForError(req, node, "probe_context_canceled", ctx.Err(), b.now())
 				return
 			}
-			results[i] = b.probeNode(ctx, req, node, timeout, attempts)
+			results[i] = b.probeNode(ctx, req, node, dialer, timeout, attempts)
 		})
 	}
 	wg.Wait()
@@ -69,7 +78,7 @@ func (b *TCPBackend) Probe(ctx context.Context, backendReq BackendRequest, nodes
 	return &domain.ProbeResult{Results: results, Report: report}, nil
 }
 
-func (b *TCPBackend) probeNode(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, timeout time.Duration, attempts int) domain.NodeProbeResult {
+func (b *TCPBackend) probeNode(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, dialer Dialer, timeout time.Duration, attempts int) domain.NodeProbeResult {
 	if node.Server == "" {
 		return resultForError(req, node, "probe_node_invalid", errors.New("node server is required"), b.now())
 	}
@@ -81,7 +90,7 @@ func (b *TCPBackend) probeNode(ctx context.Context, req domain.ProbeRequest, nod
 	for attempt := 0; attempt < attempts; attempt++ {
 		attemptCtx, cancel := context.WithTimeout(ctx, timeout)
 		start := b.now()
-		conn, err := b.dialer.DialContext(attemptCtx, "tcp", address)
+		conn, err := dialer.DialContext(attemptCtx, "tcp", address)
 		elapsed := b.now().Sub(start)
 		cancel()
 		if err == nil {

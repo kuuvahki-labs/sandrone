@@ -15,18 +15,20 @@ import (
 )
 
 type ProbeParams struct {
-	Method          string `json:"method,omitempty" jsonschema:"Probe method" enum:"tcp_connect,udp_ntp,url_test"`
-	Core            string `json:"core,omitempty" jsonschema:"Optional proxy core selector"`
-	URL             string `json:"url,omitempty" jsonschema:"URL used for URL tests"`
-	NTPServer       string `json:"ntp_server,omitempty" jsonschema:"NTP server used for UDP NTP probes"`
-	ExpectedStatus  string `json:"expected_status,omitempty" jsonschema:"Expected HTTP status expression"`
-	TimeoutMS       int    `json:"timeout_ms,omitzero" jsonschema:"Per-attempt timeout in milliseconds" minimum:"0"`
-	Attempts        int    `json:"attempts,omitzero" jsonschema:"Number of probe attempts" minimum:"0"`
-	Concurrency     int    `json:"concurrency,omitzero" jsonschema:"Maximum concurrent probes" minimum:"0"`
-	CacheTTLSeconds int    `json:"cache_ttl_seconds,omitzero" jsonschema:"Successful result cache lifetime in seconds" minimum:"0"`
-	FailMode        string `json:"fail_mode,omitempty" jsonschema:"Treatment of nodes that fail probing" enum:"keep,drop,error" default:"keep"`
-	Annotate        bool   `json:"annotate,omitzero" jsonschema:"Write probe result fields into node metadata"`
-	Sort            string `json:"sort,omitempty" jsonschema:"Optional result ordering" enum:"duration"`
+	Method              string `json:"method,omitempty" jsonschema:"Probe method" enum:"tcp_connect,udp_ntp,url_test"`
+	Core                string `json:"core,omitempty" jsonschema:"Optional proxy core selector"`
+	URL                 string `json:"url,omitempty" jsonschema:"URL used for URL tests"`
+	NTPServer           string `json:"ntp_server,omitempty" jsonschema:"NTP server used for UDP NTP probes"`
+	ExpectedStatus      string `json:"expected_status,omitempty" jsonschema:"Expected HTTP status expression"`
+	TimeoutMS           int    `json:"timeout_ms,omitzero" jsonschema:"Per-attempt timeout in milliseconds" minimum:"0"`
+	ConnectTimeoutMS    int    `json:"connect_timeout_ms,omitzero" jsonschema:"Initial connection handshake timeout in milliseconds" minimum:"0"`
+	Attempts            int    `json:"attempts,omitzero" jsonschema:"Number of probe attempts" minimum:"0"`
+	Concurrency         int    `json:"concurrency,omitzero" jsonschema:"Maximum concurrent probes" minimum:"0"`
+	AutoDetectInterface *bool  `json:"auto_detect_interface,omitempty" jsonschema:"Bind probe sockets to the detected default physical interface to bypass local TUN"`
+	CacheTTLSeconds     int    `json:"cache_ttl_seconds,omitzero" jsonschema:"Successful result cache lifetime in seconds" minimum:"0"`
+	FailMode            string `json:"fail_mode,omitempty" jsonschema:"Treatment of nodes that fail probing" enum:"keep,drop,error" default:"keep"`
+	Annotate            bool   `json:"annotate,omitzero" jsonschema:"Write probe result fields into node metadata"`
+	Sort                string `json:"sort,omitempty" jsonschema:"Optional result ordering" enum:"duration"`
 }
 
 type probeProc struct {
@@ -120,16 +122,18 @@ func (p *probeProc) ApplyNodes(ctx context.Context, in domain.NodeProcessInput) 
 			Nodes: nodes,
 			Meta:  maps.Clone(in.Context.Meta),
 		},
-		Method:          method,
-		Core:            core,
-		URL:             url,
-		NTPServer:       p.params.NTPServer,
-		ExpectedStatus:  p.params.ExpectedStatus,
-		TimeoutMS:       p.params.TimeoutMS,
-		Attempts:        p.params.Attempts,
-		Concurrency:     p.params.Concurrency,
-		CacheTTLSeconds: p.params.CacheTTLSeconds,
-		Meta:            maps.Clone(in.Request.Meta),
+		Method:              method,
+		Core:                core,
+		URL:                 url,
+		NTPServer:           p.params.NTPServer,
+		ExpectedStatus:      p.params.ExpectedStatus,
+		TimeoutMS:           p.params.TimeoutMS,
+		ConnectTimeoutMS:    p.params.ConnectTimeoutMS,
+		Attempts:            p.params.Attempts,
+		Concurrency:         p.params.Concurrency,
+		AutoDetectInterface: p.params.AutoDetectInterface,
+		CacheTTLSeconds:     p.params.CacheTTLSeconds,
+		Meta:                maps.Clone(in.Request.Meta),
 	}
 	result, err := p.prober.Probe(ctx, req)
 	if err != nil {

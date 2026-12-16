@@ -570,6 +570,55 @@ func TestServiceSingBoxURLTestRejectsInvalidURL(t *testing.T) {
 	require.True(t, domain.IsCode(err, domain.CodeProbeInvalidTarget))
 }
 
+func TestServiceSingBoxURLTestSupportsAutoDetectInterfaceAndStagedConnectTimeout(t *testing.T) {
+	slowTarget := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		time.Sleep(35 * time.Millisecond)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer slowTarget.Close()
+	proxyAddr, closeProxy := startSingBoxConnectProxy(t, slowTarget.Listener.Addr().String())
+	defer closeProxy()
+	host, port := splitSingBoxHostPort(t, proxyAddr)
+
+	autoDetect := true
+	svc := service.New()
+
+	okRes, err := svc.Probe(t.Context(), domain.ProbeRequest{
+		Input: domain.NodeInput{Type: "inline_nodes", Nodes: []domain.NodeIR{
+			{Name: "fast-enough", Type: domain.NodeTypeHTTP, Server: host, Port: port},
+		}},
+		Method:              domain.ProbeURLTest,
+		Core:                "sing-box",
+		URL:                 slowTarget.URL,
+		ExpectedStatus:      "200-299",
+		TimeoutMS:           1000,
+		ConnectTimeoutMS:    500,
+		AutoDetectInterface: &autoDetect,
+	})
+	require.NoError(t, err)
+	require.Len(t, okRes.Results, 1)
+	require.True(t, okRes.Results[0].Alive)
+	require.GreaterOrEqual(t, okRes.Results[0].DurationMS, 30)
+
+	// Stage 2 request timeout rejects responses slower than TimeoutMS even after connecting quickly.
+	slowRes, err := svc.Probe(t.Context(), domain.ProbeRequest{
+		Input: domain.NodeInput{Type: "inline_nodes", Nodes: []domain.NodeIR{
+			{Name: "too-slow", Type: domain.NodeTypeHTTP, Server: host, Port: port},
+		}},
+		Method:              domain.ProbeURLTest,
+		Core:                "sing-box",
+		URL:                 slowTarget.URL,
+		ExpectedStatus:      "200-299",
+		TimeoutMS:           10,
+		ConnectTimeoutMS:    500,
+		AutoDetectInterface: &autoDetect,
+	})
+	require.NoError(t, err)
+	require.Len(t, slowRes.Results, 1)
+	require.False(t, slowRes.Results[0].Alive)
+	require.Equal(t, string(domain.CodeProbeTimeout), slowRes.Results[0].ErrorCode)
+}
+
 func startSingBoxConnectProxy(t *testing.T, allowedTarget string) (string, func()) {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
