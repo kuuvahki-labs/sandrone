@@ -58,7 +58,7 @@ func (c *Client) Lookup(ctx context.Context, ip netip.Addr) (Attribution, error)
 	if !ip.IsValid() {
 		return Attribution{}, errors.New("IP address is invalid")
 	}
-	requestURL := c.endpoint.JoinPath(ip.Unmap().String())
+	requestURL := c.endpoint.JoinPath(url.PathEscape(ip.Unmap().String()))
 	query := requestURL.Query()
 	query.Set("fields", ipwhoisFields)
 	requestURL.RawQuery = query.Encode()

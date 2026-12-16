@@ -83,7 +83,7 @@ validate-build-identity:
 
 help: ## Show available targets.
 	@printf '%s\n' 'Common targets:'
-	@printf '  %-28s %s\n' 'check' 'Run fmt-check, vet, test, build, and lint.'
+	@printf '  %-28s %s\n' 'check' 'Run fmt-check, vet, lint, build-check, and test.'
 	@printf '  %-28s %s\n' 'fmt' 'Format Go files and sort imports with golangci-lint.'
 	@printf '  %-28s %s\n' 'fmt-check' 'Check Go formatting without changing files.'
 	@printf '  %-28s %s\n' 'vet' 'Run go vet.'
@@ -99,7 +99,7 @@ help: ## Show available targets.
 	@printf '  %-28s %s\n' 'image' 'Build a locally tagged container image.'
 	@printf '  %-28s %s\n' 'lint' 'Run golangci-lint with .golangci.yml.'
 
-check: fmt-check vet test build-check lint
+check: fmt-check vet lint build-check test
 
 fmt:
 	$(GOLANGCI_LINT) fmt $(PKGS)

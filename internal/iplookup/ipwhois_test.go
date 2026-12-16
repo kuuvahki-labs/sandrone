@@ -41,6 +41,28 @@ func TestIPWhoisClientLooksUpOnlyTheRequestedIP(t *testing.T) {
 	}, result)
 }
 
+func TestIPWhoisClientEscapesIPv6PathWithoutDoubleEncoding(t *testing.T) {
+	var requestPath string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestPath = r.URL.Path
+		_, _ = w.Write([]byte(`{
+			"ip":"2001:4860:4860::8888",
+			"success":true,
+			"country_code":"US",
+			"country":"United States",
+			"continent_code":"NA",
+			"continent":"North America",
+			"connection":{"asn":15169,"org":"Google LLC","domain":"google.com"}
+		}`))
+	}))
+	t.Cleanup(server.Close)
+
+	_, err := testClient(t, server).Lookup(t.Context(), netip.MustParseAddr("2001:4860:4860::8888"))
+
+	require.NoError(t, err)
+	require.Equal(t, "/2001:4860:4860::8888", requestPath)
+}
+
 func TestIPWhoisClientRejectsProviderFailures(t *testing.T) {
 	tests := []struct {
 		name   string
