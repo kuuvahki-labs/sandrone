@@ -2,15 +2,15 @@
  * tailscale-native.js
  *
  * 多客户端（Mihomo / sing-box）Tailscale 原生接管 file-stage 脚本。
- * 加入对应文件的 processor chain 后按需填写：
- *   tailscale       字符串 "1" 启用；按请求启用可在文件 URL 加 ?arg.tailscale=1
- *   auth_key        可选，留空时由目标客户端提供交互式登录
- *   subnets         sing-box 远端子网，可填 "192.0.2.0/24" 或 CIDR 数组
  *
- * Mihomo 和 sing-box 的 Tailscale 原生结构不同，本脚本通过客户端 adapter
- * 分别生成对应的 proxy/endpoint、MagicDNS 和路由规则。Shadowrocket 的原生
- * TAILSCALE policy 由对应预设负责。
- * sing-box 的 ts-dns 接受搜索域，优先于单标签本地域名规则匹配 Tailnet 短名。
+ * 参数：
+ *   tailscale         可选，启用开关；默认关闭，填 "1" 启用
+ *   auth_key          可选，认证密钥；默认 ""（由客户端交互式登录）
+ *   subnets           可选，仅 sing-box，接受的远端子网；默认 []，支持逗号分隔或 CIDR 数组（不含 /0）
+ *   advertise_routes  可选，仅 sing-box，暴露给 Tailnet 的本机子网；默认 []，格式同 subnets 且不可重叠
+ *
+ * 按客户端分别生成原生 proxy/endpoint、MagicDNS 和路由规则；sing-box 的 ts-dns
+ * 接受搜索域，优先于单标签本地域名规则匹配 Tailnet 短名。
  * 不能与同一文件的 Tailscale 共存 processor 同时启用；家庭分流脚本放在本脚本之后。
  */
 
@@ -27,7 +27,7 @@ function main(input, api) {
     var adapter = ADAPTERS[input.file.kind];
     if (!adapter) throw new Error(SCRIPT_NAME + " does not support file kind: " + input.file.kind);
 
-    var args = readArgs(input.args || {}, input.file.kind);
+    var args = readArgs(input.args || {}, input.file.kind, api);
     var content = adapter.apply(input.file.content, args, api);
     if (content !== undefined) input.file.content = content;
     return input;
@@ -40,21 +40,46 @@ function requireFile(input) {
     }
 }
 
-function readArgs(args, kind) {
+function readArgs(args, kind, api) {
     var value = args.auth_key;
     if (value === undefined || value === null) value = "";
     if (typeof value !== "string") throw new Error(SCRIPT_NAME + " auth_key must be a string");
-    var subnets = args.subnets;
-    if (subnets == null || subnets === "") subnets = [];
-    if (typeof subnets === "string") subnets = [subnets];
-    if (!Array.isArray(subnets)) throw new Error(SCRIPT_NAME + " subnets must be a CIDR or an array of CIDRs");
-    if (subnets.length && kind !== "sing-box") throw new Error(SCRIPT_NAME + " subnets requires a sing-box file");
-    var networks = subnets.map(function(cidr) {
-        var network = parseSubnet(typeof cidr === "string" ? cidr.trim() : cidr);
-        if (network.bits === 0) throw new Error(SCRIPT_NAME + " subnets cannot select an exit node with /0");
+    var subnets = readSubnets(args.subnets, "subnets", kind, api);
+    var advertiseRoutes = readSubnets(args.advertise_routes, "advertise_routes", kind, api);
+    subnets.forEach(function(remote) {
+        var remoteNet = parseSubnet(remote);
+        advertiseRoutes.forEach(function(local) {
+            var localNet = parseSubnet(local);
+            if (containsSubnet(remoteNet, localNet) || containsSubnet(localNet, remoteNet)) {
+                throw new Error(SCRIPT_NAME + " subnets and advertise_routes cannot overlap");
+            }
+        });
+    });
+    return {authKey: value, subnets: subnets, advertiseRoutes: advertiseRoutes};
+}
+
+function readSubnets(value, field, kind, api) {
+    if (value == null || value === "") return [];
+    if (typeof value === "string") {
+        var text = value.trim();
+        if (!text) return [];
+        value = text.charAt(0) === "[" ? api.json.parse(text) : text.split(",");
+    }
+    if (!Array.isArray(value)) {
+        throw new Error(SCRIPT_NAME + " " + field + " must be a CIDR, comma-separated CIDRs, or an array of CIDRs");
+    }
+    if (value.length && kind !== "sing-box") {
+        throw new Error(SCRIPT_NAME + " " + field + " requires a sing-box file");
+    }
+    var networks = value.map(function(cidr) {
+        if (typeof cidr !== "string" || !cidr.trim()) {
+            throw new Error(SCRIPT_NAME + " " + field + " contains an empty or non-string CIDR");
+        }
+        var network = parseSubnet(cidr.trim());
+        if (network.bits === 0) throw new Error(SCRIPT_NAME + " " + field + " cannot use /0");
         return formatSubnet(network);
     });
-    return {authKey: value, subnets: Array.from(new Set(networks))};
+    return Array.from(new Set(networks));
 }
 
 function applyMihomo(content, args, api) {
@@ -294,17 +319,21 @@ function applySingBox(content, args, api) {
     if (anchorIndex < 0) throw new Error(SCRIPT_NAME + " sing-box cannot find a safe rule anchor");
     var nativeRule = args.subnets.length ? SING_BOX_NATIVE_PEERS_RULE : SING_BOX_NATIVE_ROUTE_RULE;
     var subnetRule = {ip_cidr: args.subnets, action: "route", outbound: "ts-ep"};
-    var managedRules = [SING_BOX_NATIVE_ROUTE_RULE];
-    if (args.subnets.length) managedRules.push(nativeRule, subnetRule);
+    var advertiseRule = {inbound: ["ts-ep"], ip_cidr: args.advertiseRoutes, action: "route", outbound: "direct"};
+    var managedRules = [SING_BOX_NATIVE_ROUTE_RULE, SING_BOX_NATIVE_PEERS_RULE];
+    if (args.subnets.length) managedRules.push(subnetRule);
     function keepRouteRule(rule) {
-        return !managedRules.some(function(managed) { return singBoxExactEqual(rule, managed); });
+        return !singBoxIsManagedAdvertiseRule(rule)
+            && !managedRules.some(function(managed) { return singBoxExactEqual(rule, managed); });
     }
     var updatedRouteRules = routeRules.filter(keepRouteRule);
     var routeInsertionIndex = routeRules.slice(0, anchorIndex).filter(keepRouteRule).length;
-    updatedRouteRules.splice(routeInsertionIndex, 0, nativeRule);
+    var injectedNativeRules = args.advertiseRoutes.length ? [advertiseRule, nativeRule] : [nativeRule];
+    updatedRouteRules.splice.apply(updatedRouteRules, [routeInsertionIndex, 0].concat(injectedNativeRules));
     if (args.subnets.length) {
         var firstRoute = updatedRouteRules.findIndex(function(rule) {
             return !singBoxExactEqual(rule, nativeRule)
+                && !singBoxExactEqual(rule, advertiseRule)
                 && (rule.outbound !== undefined || rule.action === "hijack-dns" || rule.action === "bypass");
         });
         updatedRouteRules.splice(firstRoute, 0, subnetRule);
@@ -378,6 +407,7 @@ function singBoxNativeEndpoint(args) {
     return {
         ...SING_BOX_NATIVE_ENDPOINT,
         accept_routes: args.subnets.length > 0,
+        ...(args.advertiseRoutes.length ? {advertise_routes: args.advertiseRoutes} : {}),
         ...(args.authKey ? {auth_key: args.authKey} : {})
     };
 }
@@ -408,17 +438,29 @@ function singBoxTunPrefixes(value, field) {
 }
 
 function singBoxIsCompatibleNativeEndpoint(endpoint, acceptRoutes) {
-    var expectedKeys = Object.hasOwn(endpoint, "auth_key")
-        ? ["accept_routes", "auth_key", "ephemeral", "tag", "type"]
-        : ["accept_routes", "ephemeral", "tag", "type"];
-    var keys = Object.keys(endpoint).sort();
-    return keys.length === expectedKeys.length
-        && keys.every(function(key, index) { return key === expectedKeys[index]; })
+    var allowed = ["accept_routes", "advertise_routes", "auth_key", "ephemeral", "tag", "type"];
+    var keys = Object.keys(endpoint);
+    return Object.hasOwn(endpoint, "accept_routes")
+        && keys.every(function(key) { return allowed.indexOf(key) >= 0; })
         && endpoint.type === SING_BOX_NATIVE_ENDPOINT.type
         && endpoint.tag === SING_BOX_NATIVE_ENDPOINT.tag
         && endpoint.ephemeral === SING_BOX_NATIVE_ENDPOINT.ephemeral
         && (endpoint.accept_routes === false || endpoint.accept_routes === acceptRoutes)
-        && (!Object.hasOwn(endpoint, "auth_key") || typeof endpoint.auth_key === "string");
+        && (!Object.hasOwn(endpoint, "auth_key") || typeof endpoint.auth_key === "string")
+        && (!Object.hasOwn(endpoint, "advertise_routes") || (
+            Array.isArray(endpoint.advertise_routes)
+            && endpoint.advertise_routes.every(function(item) { return typeof item === "string"; })
+        ));
+}
+
+function singBoxIsManagedAdvertiseRule(rule) {
+    return singBoxIsObject(rule)
+        && Object.keys(rule).length === 4
+        && singBoxExactEqual(rule.inbound, ["ts-ep"])
+        && rule.action === "route"
+        && rule.outbound === "direct"
+        && Array.isArray(rule.ip_cidr)
+        && rule.ip_cidr.every(function(item) { return typeof item === "string"; });
 }
 
 function singBoxIsLocalDNSServerTag(tag, localTags) {
