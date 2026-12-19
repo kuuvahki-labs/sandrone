@@ -1,27 +1,15 @@
 /*
- * Sub-Store 文件脚本包装器
+ * wrap-sub-store.js
  *
- * 将文件资源中的 Sub-Store 配置覆写脚本转换为 Sandrone file-stage
- * script。把本脚本配置为源文件的 processor，再将渲染结果用作 script processor
- * 的 file source。
+ * 将 Sub-Store 配置覆写脚本包装为 Sandrone file-stage 脚本。
  *
- * 可直接兼容：
- *   - 同步 main(config) 入口；
- *   - $arguments，以及来自请求参数的 $options；
- *   - console 和 $substore 的日志方法；
- *   - yaml.parse/stringify、safeLoad/safeDump、load/dump；
- *   - b64e/b64d、ProxyUtils.Base64 和 ProxyUtils.yaml。
+ * 参数：
+ *   arguments   可选，写入生成脚本的默认 $arguments 对象；默认 {}
  *
- * console.log/info 会写入 Sandrone 的 api.log；console.warn/error、通知和兼容性
- * 问题会同时生成可见 warning。Sandrone 当前不会在输出或 report 中公开 api.log。
- *
- * 网络、缓存、持久化、lodash、ProxyUtils 节点转换、produceArtifact、Buffer、
- * require 等无等价能力的接口在调用时生成 warning，并保留输入文件。
- *
- * 包装阶段参数（input.args）：
- *   arguments: object   写入生成脚本的默认 $arguments
- *
- * 生成脚本执行时，input.args 按同名键覆盖默认 $arguments。
+ * 生成脚本执行时，input.args 会映射为 $options 并按同名键覆盖默认 $arguments。
+ * 兼容同步 main(config)、console/$substore 日志、yaml 解析序列化及 Base64 工具；
+ * 网络、缓存、持久化、lodash、ProxyUtils 节点转换等无等价能力的接口调用时产生
+ * warning 并保留原文件。
  */
 
 var SUBSTORE_WRAPPER_MARKER = "/* Sandrone Sub-Store compatibility wrapper */";

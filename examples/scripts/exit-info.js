@@ -1,5 +1,15 @@
-// Cloudflare trace example: annotate nodes using one timed exit-info request.
-// The request is through each proxy; this does not establish future availability.
+/*
+ * exit-info.js
+ *
+ * 通过代理请求 Cloudflare trace 探测出口信息（nodes-stage），向 node.meta 写入
+ * exit.valid、exit.ip、exit.country 和 exit.duration_ms。单次探测不代表后续可用性。
+ *
+ * 参数：
+ *   url          可选，trace 接口地址；默认 "https://www.cloudflare.com/cdn-cgi/trace"
+ *   core         可选，探测核心；默认 "sing-box"，可选 "sing-box" / "mihomo"
+ *   timeout_ms   可选，单节点超时毫秒数；默认 5000
+ *   concurrency  可选，并发探测数；默认 4
+ */
 function main(input, api) {
   var args = input.args || {};
   var results = api.http.request(input.nodes, {

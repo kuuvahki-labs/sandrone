@@ -1,22 +1,16 @@
 /*
  * home-network.js
  *
- * 多客户端（Mihomo / sing-box v1.14.4 / Shadowrocket）静态家庭网络分流
- * file-stage 脚本，按参数在渲染时切换（与 tailscale-native.js 同链时放在其后，
- * 与原生 Tailscale 互斥：在家用 home_network=1、tailscale=0，外出用 home_network=0、tailscale=1）：
+ * 多客户端（Mihomo / sing-box / Shadowrocket）静态家庭网络分流 file-stage 脚本。
  *
- * - sing-box：本地域名、ts.net 及可用直连域名规则集（默认 private、cn）经家庭 DNS
- *   返回真实 IP，Tailnet 与可选家庭网段绕过 TUN 并直连；境外域名保留 FakeIP 与远程 DoH。
- * - Mihomo：本地域名、ts.net 加入 fake-ip-filter，连同可用直连域名规则集在
- *   nameserver-policy 中指向家庭 DNS（#DIRECT），排除并直连 Tailnet 与可选家庭网段。
- * - Shadowrocket：合并 always-real-ip、skip-proxy 与 tun-excluded-routes，将主
- *   dns-server 设为家庭 DNS（保留 proxy-dns-server 与远程代理规则），前置直连与防空规则。
+ * 参数：
+ *   home_network   可选，启用开关；默认关闭，填 "1" 启用
+ *   dns_server     必填（启用时），家庭 DNS 的 IPv4 或 IPv6 地址
+ *   home_cidrs     可选，额外家庭网段；默认 []，支持逗号分隔或 CIDR 数组
+ *   rule_sets      可选，经家庭 DNS 解析的域名规则集；默认 ["private", "cn"]，传 [] 禁用
  *
- * 参数（input.args）：
- *   home_network                  可选，启用开关；字符串 "1" 启用，默认关闭（其他值或缺省不修改文件，可用 ?arg.home_network=1 按请求启用）
- *   dns_server=192.0.2.1          必填（启用时），家庭 DNS 的 IPv4 或 IPv6 地址
- *   home_cidrs=192.0.2.0/24       可选，额外家庭网段，默认空（默认模板已排除并直连 RFC 1918 私网；非标网段可传单 CIDR、逗号分隔、数组或 JSON 数组）
- *   rule_sets=private,cn          可选，经家庭 DNS 解析的域名规则集名，默认 private,cn（可传逗号分隔、数组或 JSON 数组；传 [] 禁用）
+ * 启用后将本地域名、ts.net 及指定直连规则集交给家庭 DNS 解析真实 IP，并绕过 TUN
+ * 直连 Tailnet 与家庭网段。与原生 Tailscale 互斥；同链时放在 tailscale-native.js 之后。
  */
 
 const SCRIPT_NAME = "home-network.js";
