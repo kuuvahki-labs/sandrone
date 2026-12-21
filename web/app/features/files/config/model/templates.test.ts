@@ -26,7 +26,7 @@ const SHADOWROCKET_TEMPLATE_ARTIFACTS = new Set([
 const MINIMAL_MODULES = ["select", "auto", "ad", "private", "cn", "global", "final"];
 const MIHOMO_STANDARD_MODULES = [
   "select", "auto", "fallback", "ad", "private", "cn", "global",
-  "ai", "youtube", "google", "microsoft", "apple", "netflix", "telegram", "final",
+  "ai", "youtube", "google", "github", "microsoft", "apple", "netflix", "telegram", "final",
 ];
 const SING_BOX_STANDARD_MODULES = MIHOMO_STANDARD_MODULES.filter((moduleID) => moduleID !== "fallback");
 const SHADOWROCKET_STANDARD_MODULES = MIHOMO_STANDARD_MODULES.filter((moduleID) => (
@@ -44,7 +44,6 @@ const FULL_ONLY_MODULES = [
   "steam",
   "gaming-pc",
   "gaming-console",
-  "github",
   "cloud",
   "dev-tools",
   "storage",
@@ -74,10 +73,10 @@ describe("config templates", () => {
     expect(templates[2].modules).not.toContain("global-all");
     expect(templates[2].modules.includes("auto")).toBe(kind !== "shadowrocket");
     expect(templates.map((template) => template.groupCount)).toEqual(kind === "mihomo"
-      ? [7, 15, 34]
+      ? [7, 16, 34]
       : kind === "sing-box"
-        ? [7, 14, 33]
-        : [5, 12, 31]);
+        ? [7, 15, 33]
+        : [5, 13, 31]);
 
     for (const template of templates) {
       const config = createConfigFromTemplate(kind, template.id);
@@ -390,6 +389,27 @@ describe("config templates", () => {
     }
   });
 
+  it.each(CONFIG_KINDS)("orders proxy-first GitHub routing before direct-first Microsoft in %s standard and full templates", (kind) => {
+    const memberKey = kind === "sing-box" ? "outbounds" : "proxies";
+    const expectedFirstTarget = kind === "shadowrocket" ? "PROXY" : "Proxy";
+    const ruleSetID = (rule: unknown): string => {
+      if (kind !== "sing-box") return String(rule).split(",")[1] ?? "";
+      const value = (rule as Record<string, unknown>).rule_set;
+      return String(Array.isArray(value) ? value[0] : "");
+    };
+
+    for (const templateID of ["standard", "full"] satisfies ConfigTemplateID[]) {
+      const config = createConfigFromTemplate(kind, templateID);
+      const group = (config.groups ?? []).find((item) => item.name === "Code Hosting" || item.tag === "Code Hosting");
+      const members = group?.[memberKey];
+      const indexOf = (id: string): number => (config.rules ?? []).findIndex((rule) => ruleSetID(rule) === id);
+
+      expect(Array.isArray(members) ? members[0] : undefined).toBe(expectedFirstTarget);
+      expect(indexOf("github")).toBeGreaterThanOrEqual(0);
+      expect(indexOf("github")).toBeLessThan(indexOf("microsoft"));
+    }
+  });
+
   it.each(CONFIG_KINDS)("orders specific %s service rules before the broad lists that include them", (kind) => {
     const config = createConfigFromTemplate(kind, "full");
     const ruleSetID = (rule: unknown): string => {
@@ -401,6 +421,7 @@ describe("config templates", () => {
       (config.rules ?? []).findIndex((rule) => ruleSetID(rule) === id);
 
     for (const [specific, broad] of [
+      ["github", "microsoft"],
       ["xbox", "microsoft"],
       ["apple-tvplus", "apple"],
       ["hulu", "disney"],

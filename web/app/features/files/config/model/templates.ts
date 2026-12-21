@@ -96,7 +96,7 @@ const MODULES: readonly ConfigTemplateModule[] = [
 const MODULE_BY_ID = new Map(MODULES.map((item) => [item.id, item]));
 const MINIMAL_MODULES = ["select", "auto", "ad", "private", "cn", "global", "final"];
 const STANDARD_MODULES = [
-  "select", "auto", "fallback", "ad", "private", "cn", "global", "ai", "youtube", "google", "microsoft", "apple", "netflix", "telegram", "final",
+  "select", "auto", "fallback", "ad", "private", "cn", "global", "ai", "youtube", "google", "github", "microsoft", "apple", "netflix", "telegram", "final",
 ];
 const TEMPLATE_IDS = ["minimal", "standard", "full"] as const satisfies readonly ConfigTemplateID[];
 const TEMPLATE_MODULES: Record<ConfigTemplateID, readonly string[]> = {
