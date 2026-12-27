@@ -130,8 +130,10 @@ pull request、`main` 和以分支 ref 手动运行的 CI 只验证 `linux/amd64
 `v<version>` tag 构建并发布 `linux/amd64` 和 `linux/arm64` 的 GHCR manifest。
 Docker pull 或 run 会按宿主机架构自动选择对应镜像：
 
-- pull request、`main` 和以分支 ref 手动运行的 CI 通过独立任务验证 `:ci` 镜像，
-  并与 Go/Web 检查并行，不推送到 GHCR；
+- pull request 与 `main` push 在容器构建相关输入（`Dockerfile`、`.dockerignore`、
+  依赖锁文件、构建脚本或内嵌资源边界）变更时通过独立任务验证 `:ci` 镜像，以分支
+  ref 手动运行 `workflow_dispatch` 时始终验证 `:ci` 镜像，均与 Go/Web 检查并行且
+  不推送到 GHCR；
 - `v<version>` Git tag push 或以该 tag ref 手动调度的 CI 才推送双架构镜像，并保留
   `v` 的同名镜像 tag，例如 `ghcr.io/kuuvahki-labs/sandrone:v0.1.0`；
 - 只有版本顺序最高、格式为 `vMAJOR.MINOR.PATCH` 的稳定版本才同时更新 `latest`；
