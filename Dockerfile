@@ -30,26 +30,52 @@ WORKDIR /src
 ARG GOPROXY=""
 ARG TARGETOS
 ARG TARGETARCH
+
+COPY go.mod go.sum ./
+RUN if [ -n "$GOPROXY" ]; then go env -w GOPROXY="$GOPROXY"; fi \
+  && go mod download \
+  && CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
+    go build -mod=readonly -tags=probe_singbox,with_quic,with_wireguard,with_utls,with_gvisor \
+    std \
+    github.com/aws/aws-sdk-go-v2/credentials \
+    github.com/aws/aws-sdk-go-v2/service/s3 \
+    github.com/dop251/goja \
+    github.com/google/jsonschema-go/jsonschema \
+    github.com/metacubex/age \
+    github.com/modelcontextprotocol/go-sdk/mcp \
+    github.com/robfig/cron/v3 \
+    github.com/sagernet/sing-box \
+    github.com/sagernet/sing-box/include \
+    github.com/spf13/afero \
+    github.com/spf13/cobra \
+    github.com/spf13/pflag \
+    golang.org/x/net/http/httpguts \
+    gopkg.in/yaml.v3
+
+COPY Makefile ./
+COPY scripts ./scripts
+COPY api ./api
+COPY cmd ./cmd
+COPY internal ./internal
+COPY pkg ./pkg
+COPY --from=web /src/web/build/client ./internal/entry/webui/static
+COPY --from=catalog /out/catalog.json.gz ./internal/service/catalog_builtin/catalog.json.gz
+
 ARG VERSION="dev"
 ARG REVISION=""
 ARG BUILD_TIME=""
 
-COPY go.mod go.sum ./
-RUN if [ -n "$GOPROXY" ]; then go env -w GOPROXY="$GOPROXY"; fi \
-  && go mod download
-
 RUN if [ -z "$REVISION" ] && [ "$VERSION" != "dev" ]; then \
     printf '%s\n' 'VERSION requires a complete REVISION; use VERSION=dev for untraceable builds' >&2; \
     exit 1; \
-  fi
-
-COPY . .
-COPY --from=web /src/web/build/client ./internal/entry/webui/static
-COPY --from=catalog /out/catalog.json.gz ./internal/service/catalog_builtin/catalog.json.gz
-RUN build_time="$BUILD_TIME"; \
+  fi \
+  && touch /tmp/.gocache-stamp \
+  && build_time="$BUILD_TIME"; \
   if [ -z "$build_time" ]; then build_time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"; fi; \
   CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
-  make build-check BUILD_BIN=/out/sandrone VERSION="$VERSION" REVISION="$REVISION" BUILD_TIME="$build_time"
+  make build-check BUILD_BIN=/out/sandrone VERSION="$VERSION" REVISION="$REVISION" BUILD_TIME="$build_time" \
+  && find /root/.cache/go-build -type f -newer /tmp/.gocache-stamp -delete \
+  && rm -f /tmp/.gocache-stamp
 
 FROM debian:bookworm-slim AS runtime
 
