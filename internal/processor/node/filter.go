@@ -5,12 +5,12 @@ package node
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
-	"github.com/kuuvahki-labs/sandrone/internal/processor"
 )
 
 // FilterParams selects or drops nodes using one explicit match rule.
@@ -30,78 +30,41 @@ type filterProc struct {
 	values map[string]struct{}
 }
 
-func buildFilter(spec domain.ProcessorSpec) (domain.NodeProcessor, error) {
-	var params FilterParams
-	if err := processor.UnmarshalParams(spec, &params); err != nil {
-		return nil, err
-	}
+func buildFilter(params FilterParams) (domain.NodeProcessor, error) {
 	action := strings.ToLower(strings.TrimSpace(params.Action))
 	switch action {
 	case "keep", "drop":
 	case "":
-		return nil, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   "filter action is required",
-			Processor: spec.Type,
-		}
+		return nil, errors.New("filter action is required")
 	default:
-		return nil, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   fmt.Sprintf("filter action %q is not supported", action),
-			Processor: spec.Type,
-		}
+		return nil, fmt.Errorf("filter action %q is not supported", action)
 	}
 	field := strings.ToLower(strings.TrimSpace(params.Field))
 	if !isFilterFieldSupported(field) {
-		return nil, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   fmt.Sprintf("filter field %q is not supported", field),
-			Processor: spec.Type,
-		}
+		return nil, fmt.Errorf("filter field %q is not supported", field)
 	}
 	match := strings.ToLower(strings.TrimSpace(params.Match))
 	p := &filterProc{action: action, field: field, match: match}
 	switch match {
 	case "regex":
 		if params.Pattern == "" {
-			return nil, &domain.AppError{
-				Code:      domain.CodeProcessorConfigInvalid,
-				Message:   "filter match=regex requires pattern",
-				Processor: spec.Type,
-			}
+			return nil, errors.New("filter match=regex requires pattern")
 		}
 		re, err := regexp.Compile(params.Pattern)
 		if err != nil {
-			return nil, &domain.AppError{
-				Code:      domain.CodeProcessorConfigInvalid,
-				Message:   fmt.Sprintf("compile filter pattern %q", params.Pattern),
-				Processor: spec.Type,
-				Cause:     err,
-			}
+			return nil, domain.WrapError(domain.CodeProcessorConfigInvalid, fmt.Sprintf("compile filter pattern %q", params.Pattern), err)
 		}
 		p.re = re
 	case "in":
 		values := normalizeFilterValues(field, params.Values)
 		if len(values) == 0 {
-			return nil, &domain.AppError{
-				Code:      domain.CodeProcessorConfigInvalid,
-				Message:   "filter match=in requires values",
-				Processor: spec.Type,
-			}
+			return nil, errors.New("filter match=in requires values")
 		}
 		p.values = values
 	case "":
-		return nil, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   "filter match is required",
-			Processor: spec.Type,
-		}
+		return nil, errors.New("filter match is required")
 	default:
-		return nil, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   fmt.Sprintf("filter match %q is not supported", match),
-			Processor: spec.Type,
-		}
+		return nil, fmt.Errorf("filter match %q is not supported", match)
 	}
 	return p, nil
 }

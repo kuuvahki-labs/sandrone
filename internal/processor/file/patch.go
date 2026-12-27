@@ -13,7 +13,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
-	"github.com/kuuvahki-labs/sandrone/internal/processor"
 )
 
 // PatchOp is a single RFC 6902 patch operation. The From field is only
@@ -31,32 +30,16 @@ type PatchParams struct {
 	Ops []PatchOp `json:"ops" jsonschema:"Ordered non-empty patch operations" minItems:"1"`
 }
 
-func buildYAMLPatch(spec domain.ProcessorSpec) (domain.FileProcessor, error) {
-	var params PatchParams
-	if err := processor.UnmarshalParams(spec, &params); err != nil {
-		return nil, err
-	}
+func buildYAMLPatch(params PatchParams) (domain.FileProcessor, error) {
 	if len(params.Ops) == 0 {
-		return nil, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   "yaml_patch requires ops",
-			Processor: spec.Type,
-		}
+		return nil, errors.New("yaml_patch requires ops")
 	}
 	return &yamlPatchProc{ops: params.Ops}, nil
 }
 
-func buildJSONPatch(spec domain.ProcessorSpec) (domain.FileProcessor, error) {
-	var params PatchParams
-	if err := processor.UnmarshalParams(spec, &params); err != nil {
-		return nil, err
-	}
+func buildJSONPatch(params PatchParams) (domain.FileProcessor, error) {
 	if len(params.Ops) == 0 {
-		return nil, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   "json_patch requires ops",
-			Processor: spec.Type,
-		}
+		return nil, errors.New("json_patch requires ops")
 	}
 	return &jsonPatchProc{ops: params.Ops}, nil
 }

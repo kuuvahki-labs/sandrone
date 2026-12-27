@@ -3,9 +3,11 @@
 package processor
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
+	"maps"
 	"slices"
-	"sort"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
@@ -66,17 +68,66 @@ func (r *Registry) RegisterFileWithDescriptor(typeName string, build FileBuilder
 	r.descriptors[descriptorKey{stage: domain.StageFile, typeName: typeName}] = cloneDescriptor(descriptor)
 }
 
+// RegisterTypedNode registers a node processor whose parameters decode into P.
+// It automatically sets ParamsPrototype to the zero value of P when unset,
+// decodes spec.Params with UnmarshalParams, and normalizes configuration errors
+// to CodeProcessorConfigInvalid with Processor populated.
+func (r *Registry) RegisterTypedNode[P any](typeName string, descriptor Descriptor, build func(P) (domain.NodeProcessor, error)) {
+	if descriptor.ParamsPrototype == nil {
+		var zero P
+		descriptor.ParamsPrototype = zero
+	}
+	var wrapped NodeBuilder
+	if build != nil {
+		wrapped = func(spec domain.ProcessorSpec) (domain.NodeProcessor, error) {
+			var params P
+			if err := UnmarshalParams(spec, &params); err != nil {
+				return nil, err
+			}
+			proc, err := build(params)
+			if err != nil {
+				return nil, wrapConfigErr(spec.Type, err)
+			}
+			return proc, nil
+		}
+	}
+	r.RegisterNodeWithDescriptor(typeName, wrapped, descriptor)
+}
+
+// RegisterTypedFile registers a file processor whose parameters decode into P.
+// It automatically sets ParamsPrototype to the zero value of P when unset,
+// decodes spec.Params with UnmarshalParams, and normalizes configuration errors
+// to CodeProcessorConfigInvalid with Processor populated.
+func (r *Registry) RegisterTypedFile[P any](typeName string, descriptor Descriptor, build func(P) (domain.FileProcessor, error)) {
+	if descriptor.ParamsPrototype == nil {
+		var zero P
+		descriptor.ParamsPrototype = zero
+	}
+	var wrapped FileBuilder
+	if build != nil {
+		wrapped = func(spec domain.ProcessorSpec) (domain.FileProcessor, error) {
+			var params P
+			if err := UnmarshalParams(spec, &params); err != nil {
+				return nil, err
+			}
+			proc, err := build(params)
+			if err != nil {
+				return nil, wrapConfigErr(spec.Type, err)
+			}
+			return proc, nil
+		}
+	}
+	r.RegisterFileWithDescriptor(typeName, wrapped, descriptor)
+}
+
 // Descriptors returns stable copies ordered by stage, then processor type.
 func (r *Registry) Descriptors() []Descriptor {
 	out := make([]Descriptor, 0, len(r.descriptors))
 	for _, descriptor := range r.descriptors {
 		out = append(out, cloneDescriptor(descriptor))
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Stage != out[j].Stage {
-			return out[i].Stage < out[j].Stage
-		}
-		return out[i].Type < out[j].Type
+	slices.SortFunc(out, func(a, b Descriptor) int {
+		return cmp.Or(cmp.Compare(a.Stage, b.Stage), cmp.Compare(a.Type, b.Type))
 	})
 	return out
 }
@@ -168,11 +219,26 @@ func (r *Registry) BuildFile(spec domain.ProcessorSpec) (domain.FileProcessor, e
 	return b(spec)
 }
 
-func sortedKeys[T any](m map[string]T) []string {
-	out := make([]string, 0, len(m))
-	for k := range m {
-		out = append(out, k)
+func wrapConfigErr(processorType string, err error) error {
+	if err == nil {
+		return nil
 	}
-	slices.Sort(out)
-	return out
+	if appErr, ok := errors.AsType[*domain.AppError](err); ok {
+		if appErr.Processor == "" {
+			appErr.Processor = processorType
+		}
+		return appErr
+	}
+	return &domain.AppError{
+		Code:      domain.CodeProcessorConfigInvalid,
+		Message:   err.Error(),
+		Processor: processorType,
+	}
+}
+
+func sortedKeys[T any](m map[string]T) []string {
+	if len(m) == 0 {
+		return []string{}
+	}
+	return slices.Sorted(maps.Keys(m))
 }

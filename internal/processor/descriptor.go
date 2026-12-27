@@ -1,6 +1,11 @@
 package processor
 
-import "github.com/kuuvahki-labs/sandrone/internal/domain"
+import (
+	"slices"
+
+	"github.com/kuuvahki-labs/sandrone/internal/domain"
+	"github.com/kuuvahki-labs/sandrone/internal/jsonvalue"
+)
 
 // Effects identifies externally observable work a processor can perform.
 type Effects struct {
@@ -24,46 +29,7 @@ type Descriptor struct {
 }
 
 func cloneDescriptor(descriptor Descriptor) Descriptor {
-	descriptor.Examples = cloneExamples(descriptor.Examples)
-	descriptor.ErrorCodes = append([]domain.ErrorCode(nil), descriptor.ErrorCodes...)
+	descriptor.Examples = jsonvalue.CloneMaps(descriptor.Examples)
+	descriptor.ErrorCodes = slices.Clone(descriptor.ErrorCodes)
 	return descriptor
-}
-
-func cloneExamples(examples []map[string]any) []map[string]any {
-	if examples == nil {
-		return nil
-	}
-	cloned := make([]map[string]any, len(examples))
-	for i, example := range examples {
-		cloned[i] = cloneAnyMap(example)
-	}
-	return cloned
-}
-
-func cloneAnyMap(input map[string]any) map[string]any {
-	if input == nil {
-		return nil
-	}
-	cloned := make(map[string]any, len(input))
-	for key, value := range input {
-		switch typed := value.(type) {
-		case map[string]any:
-			cloned[key] = cloneAnyMap(typed)
-		case []any:
-			items := make([]any, len(typed))
-			for i, item := range typed {
-				if child, ok := item.(map[string]any); ok {
-					items[i] = cloneAnyMap(child)
-				} else {
-					items[i] = item
-				}
-			}
-			cloned[key] = items
-		case []string:
-			cloned[key] = append([]string(nil), typed...)
-		default:
-			cloned[key] = value
-		}
-	}
-	return cloned
 }

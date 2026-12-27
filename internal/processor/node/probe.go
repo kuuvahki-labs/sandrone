@@ -3,6 +3,7 @@ package node
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -11,7 +12,6 @@ import (
 	"time"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
-	"github.com/kuuvahki-labs/sandrone/internal/processor"
 )
 
 type ProbeParams struct {
@@ -26,51 +26,28 @@ type probeProc struct {
 	params ProbeParams
 }
 
-func buildProbe(prober ProbeRunner) processor.NodeBuilder {
-	return func(spec domain.ProcessorSpec) (domain.NodeProcessor, error) {
-		var params ProbeParams
-		if err := processor.UnmarshalParams(spec, &params); err != nil {
-			return nil, err
-		}
-		params.FailMode = strings.ToLower(strings.TrimSpace(params.FailMode))
-		if params.FailMode == "" {
-			params.FailMode = "keep"
-		}
+func buildProbe(prober ProbeRunner) func(ProbeParams) (domain.NodeProcessor, error) {
+	return func(params ProbeParams) (domain.NodeProcessor, error) {
+		params.FailMode = cmp.Or(strings.ToLower(strings.TrimSpace(params.FailMode)), "keep")
 		switch params.FailMode {
 		case "keep", "drop", "error":
 		default:
-			return nil, &domain.AppError{
-				Code:      domain.CodeProcessorConfigInvalid,
-				Message:   fmt.Sprintf("unsupported probe fail_mode %q", params.FailMode),
-				Processor: spec.Type,
-			}
+			return nil, fmt.Errorf("unsupported probe fail_mode %q", params.FailMode)
 		}
 		params.Sort = strings.ToLower(strings.TrimSpace(params.Sort))
 		switch params.Sort {
 		case "", "duration":
 		default:
-			return nil, &domain.AppError{
-				Code:      domain.CodeProcessorConfigInvalid,
-				Message:   fmt.Sprintf("unsupported probe sort %q", params.Sort),
-				Processor: spec.Type,
-			}
+			return nil, fmt.Errorf("unsupported probe sort %q", params.Sort)
 		}
 		params.Method = string(probeMethod(params.Method))
 		switch domain.ProbeMethod(params.Method) {
 		case "", domain.ProbeTCPConnect, domain.ProbeUDPNTP, domain.ProbeURLTest:
 		default:
-			return nil, &domain.AppError{
-				Code:      domain.CodeProcessorConfigInvalid,
-				Message:   fmt.Sprintf("unsupported probe method %q", params.Method),
-				Processor: spec.Type,
-			}
+			return nil, fmt.Errorf("unsupported probe method %q", params.Method)
 		}
 		if prober == nil {
-			return nil, &domain.AppError{
-				Code:      domain.CodeProcessorConfigInvalid,
-				Message:   "probe processor requires a probe runner",
-				Processor: spec.Type,
-			}
+			return nil, errors.New("probe processor requires a probe runner")
 		}
 		return &probeProc{prober: prober, params: params}, nil
 	}
@@ -225,11 +202,9 @@ func annotateProbeMeta(meta map[string]string, result domain.NodeProbeResult) ma
 	if out == nil {
 		out = map[string]string{}
 	}
-	for key := range out {
-		if strings.HasPrefix(key, "probe.") {
-			delete(out, key)
-		}
-	}
+	maps.DeleteFunc(out, func(key, _ string) bool {
+		return strings.HasPrefix(key, "probe.")
+	})
 	out["probe.method"] = result.Method
 	if result.Core != "" {
 		out["probe.core"] = result.Core

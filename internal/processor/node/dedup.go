@@ -1,14 +1,15 @@
 package node
 
 import (
+	"cmp"
 	"context"
 	cryptorand "crypto/rand"
+	"errors"
 	"fmt"
 	"math/big"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
-	"github.com/kuuvahki-labs/sandrone/internal/processor"
 )
 
 // DedupParams chooses how duplicate nodes or names are handled.
@@ -22,30 +23,15 @@ type dedupProc struct {
 	fields   []string
 }
 
-func buildDedup(spec domain.ProcessorSpec) (domain.NodeProcessor, error) {
-	var params DedupParams
-	if err := processor.UnmarshalParams(spec, &params); err != nil {
-		return nil, err
-	}
-	strategy := strings.ToLower(strings.TrimSpace(params.Strategy))
-	if strategy == "" {
-		strategy = "name"
-	}
+func buildDedup(params DedupParams) (domain.NodeProcessor, error) {
+	strategy := cmp.Or(strings.ToLower(strings.TrimSpace(params.Strategy)), "name")
 	switch strategy {
 	case "connection", "name", "fields", "random_suffix":
 	default:
-		return nil, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   fmt.Sprintf("unknown dedup strategy %q", strategy),
-			Processor: spec.Type,
-		}
+		return nil, fmt.Errorf("unknown dedup strategy %q", strategy)
 	}
 	if strategy == "fields" && len(params.Fields) == 0 {
-		return nil, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   "dedup strategy=fields requires fields list",
-			Processor: spec.Type,
-		}
+		return nil, errors.New("dedup strategy=fields requires fields list")
 	}
 	return &dedupProc{strategy: strategy, fields: params.Fields}, nil
 }

@@ -3,6 +3,7 @@ package file
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"fmt"
@@ -11,7 +12,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
-	"github.com/kuuvahki-labs/sandrone/internal/processor"
 )
 
 // InjectNodesParams describes how to inject a `nodes` part into the file.
@@ -45,22 +45,12 @@ func NewInjectNodes(target, path string) *InjectNodes {
 	return &InjectNodes{params: InjectNodesParams{Path: path}}
 }
 
-func buildInjectNodes(spec domain.ProcessorSpec) (domain.FileProcessor, error) {
-	var params InjectNodesParams
-	if err := processor.UnmarshalParams(spec, &params); err != nil {
-		return nil, err
-	}
-	if params.Mode == "" {
-		params.Mode = "replace"
-	}
+func buildInjectNodes(params InjectNodesParams) (domain.FileProcessor, error) {
+	params.Mode = cmp.Or(params.Mode, "replace")
 	switch params.Mode {
 	case "replace", "append":
 	default:
-		return nil, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   fmt.Sprintf("unknown inject_nodes mode %q", params.Mode),
-			Processor: spec.Type,
-		}
+		return nil, fmt.Errorf("unknown inject_nodes mode %q", params.Mode)
 	}
 	return &InjectNodes{params: params}, nil
 }

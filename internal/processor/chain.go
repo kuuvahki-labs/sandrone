@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
@@ -38,33 +39,22 @@ func (r *Registry) RunNodes(ctx context.Context, specs []domain.ProcessorSpec, i
 	if err != nil {
 		return domain.NodeProcessOutput{Nodes: in.Nodes}, err
 	}
-	current := domain.NodeProcessOutput{Nodes: cloneNodes(in.Nodes)}
-	for _, spec := range stageSpecs {
-		stageCtx := ctx
-		traceID := -1
-		if recorder := traceFromContext(ctx); recorder != nil {
-			stageCtx, traceID = recorder.begin(ctx, spec, domain.StageNodes, len(current.Nodes))
-		}
-		proc, err := r.BuildNode(spec)
-		if err != nil {
-			if recorder := traceFromContext(ctx); recorder != nil {
-				recorder.finish(traceID, len(current.Nodes), nil, err)
-			}
-			return current, err
-		}
-		stageIn := in
-		stageIn.Nodes = current.Nodes
-		out, err := proc.ApplyNodes(stageCtx, stageIn)
-		if recorder := traceFromContext(ctx); recorder != nil {
-			recorder.finish(traceID, len(out.Nodes), out.Warnings, err)
-		}
-		if err != nil {
-			return current, wrapStageErr(domain.CodeNodeProcessorFailed, proc.Name(), err)
-		}
-		current.Nodes = out.Nodes
-		current.Warnings = append(current.Warnings, out.Warnings...)
-	}
-	return current, nil
+	nodes, warnings, err := runStage(
+		ctx,
+		stageSpecs,
+		domain.StageNodes,
+		domain.CodeNodeProcessorFailed,
+		cloneNodes(in.Nodes),
+		func(cur []domain.NodeIR) int { return len(cur) },
+		r.BuildNode,
+		func(stageCtx context.Context, proc domain.NodeProcessor, cur []domain.NodeIR) ([]domain.NodeIR, []domain.Warning, error) {
+			stageIn := in
+			stageIn.Nodes = cur
+			out, err := proc.ApplyNodes(stageCtx, stageIn)
+			return out.Nodes, out.Warnings, err
+		},
+	)
+	return domain.NodeProcessOutput{Nodes: nodes, Warnings: warnings}, err
 }
 
 // RunFile constructs and executes the file processor chain.
@@ -73,35 +63,63 @@ func (r *Registry) RunFile(ctx context.Context, specs []domain.ProcessorSpec, in
 	if err != nil {
 		return domain.FileProcessOutput{File: in.File}, err
 	}
-	current := domain.FileProcessOutput{File: cloneFile(in.File)}
 	parts := cloneParts(in.Parts)
+	fileDoc, warnings, err := runStage(
+		ctx,
+		stageSpecs,
+		domain.StageFile,
+		domain.CodeFileProcessorFailed,
+		cloneFile(in.File),
+		func(cur domain.FileDocument) int { return fileNodeCount(cur, parts) },
+		r.BuildFile,
+		func(stageCtx context.Context, proc domain.FileProcessor, cur domain.FileDocument) (domain.FileDocument, []domain.Warning, error) {
+			stageIn := in
+			stageIn.File = cur
+			stageIn.Parts = parts
+			out, err := proc.ApplyFile(stageCtx, stageIn)
+			return out.File, out.Warnings, err
+		},
+	)
+	return domain.FileProcessOutput{File: fileDoc, Warnings: warnings}, err
+}
+
+func runStage[P interface{ Name() string }, S any](
+	ctx context.Context,
+	stageSpecs []domain.ProcessorSpec,
+	stage domain.Stage,
+	failCode domain.ErrorCode,
+	initial S,
+	count func(S) int,
+	build func(domain.ProcessorSpec) (P, error),
+	apply func(context.Context, P, S) (S, []domain.Warning, error),
+) (S, []domain.Warning, error) {
+	state := initial
+	var warnings []domain.Warning
+	recorder := traceFromContext(ctx)
 	for _, spec := range stageSpecs {
 		stageCtx := ctx
 		traceID := -1
-		if recorder := traceFromContext(ctx); recorder != nil {
-			stageCtx, traceID = recorder.begin(ctx, spec, domain.StageFile, fileNodeCount(current.File, parts))
+		if recorder != nil {
+			stageCtx, traceID = recorder.begin(ctx, spec, stage, count(state))
 		}
-		proc, err := r.BuildFile(spec)
+		proc, err := build(spec)
 		if err != nil {
-			if recorder := traceFromContext(ctx); recorder != nil {
-				recorder.finish(traceID, fileNodeCount(current.File, parts), nil, err)
+			if recorder != nil {
+				recorder.finish(traceID, count(state), nil, err)
 			}
-			return current, err
+			return state, warnings, err
 		}
-		stageIn := in
-		stageIn.File = current.File
-		stageIn.Parts = parts
-		out, err := proc.ApplyFile(stageCtx, stageIn)
-		if recorder := traceFromContext(ctx); recorder != nil {
-			recorder.finish(traceID, fileNodeCount(out.File, parts), out.Warnings, err)
+		next, stepWarnings, err := apply(stageCtx, proc, state)
+		if recorder != nil {
+			recorder.finish(traceID, count(next), stepWarnings, err)
 		}
 		if err != nil {
-			return current, wrapStageErr(domain.CodeFileProcessorFailed, proc.Name(), err)
+			return state, warnings, wrapStageErr(failCode, proc.Name(), err)
 		}
-		current.File = out.File
-		current.Warnings = append(current.Warnings, out.Warnings...)
+		state = next
+		warnings = append(warnings, stepWarnings...)
 	}
-	return current, nil
+	return state, warnings, nil
 }
 
 func fileNodeCount(file domain.FileDocument, fallback []domain.FilePart) int {
@@ -135,28 +153,18 @@ func wrapStageErr(code domain.ErrorCode, processor string, err error) error {
 }
 
 func cloneNodes(nodes []domain.NodeIR) []domain.NodeIR {
-	out := make([]domain.NodeIR, len(nodes))
-	copy(out, nodes)
-	return out
+	if len(nodes) == 0 {
+		return []domain.NodeIR{}
+	}
+	return slices.Clone(nodes)
 }
 
 func cloneFile(doc domain.FileDocument) domain.FileDocument {
-	out := doc
-	if doc.Content != nil {
-		out.Content = append([]byte{}, doc.Content...)
-	}
-	if doc.Parts != nil {
-		out.Parts = cloneParts(doc.Parts)
-	}
-	if doc.Meta != nil {
-		m := make(map[string]string, len(doc.Meta))
-		maps.Copy(m, doc.Meta)
-		out.Meta = m
-	}
-	if doc.Warnings != nil {
-		out.Warnings = append([]domain.Warning{}, doc.Warnings...)
-	}
-	return out
+	doc.Content = slices.Clone(doc.Content)
+	doc.Parts = cloneParts(doc.Parts)
+	doc.Meta = maps.Clone(doc.Meta)
+	doc.Warnings = slices.Clone(doc.Warnings)
+	return doc
 }
 
 func cloneParts(parts []domain.FilePart) []domain.FilePart {
@@ -165,14 +173,9 @@ func cloneParts(parts []domain.FilePart) []domain.FilePart {
 	}
 	out := make([]domain.FilePart, len(parts))
 	for i, p := range parts {
-		clone := p
-		if p.Content != nil {
-			clone.Content = append([]byte{}, p.Content...)
-		}
-		if p.Nodes != nil {
-			clone.Nodes = append([]domain.NodeIR{}, p.Nodes...)
-		}
-		out[i] = clone
+		p.Content = slices.Clone(p.Content)
+		p.Nodes = slices.Clone(p.Nodes)
+		out[i] = p
 	}
 	return out
 }

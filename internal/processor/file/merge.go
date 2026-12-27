@@ -14,7 +14,6 @@ import (
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 	"github.com/kuuvahki-labs/sandrone/internal/inidoc"
-	"github.com/kuuvahki-labs/sandrone/internal/processor"
 )
 
 // MergeParams describes how a set of FileParts should be merged together.
@@ -464,11 +463,7 @@ func NewMergeProcessor(params MergeParams) *MergeProcessor {
 	return &MergeProcessor{params: params}
 }
 
-func buildMerge(spec domain.ProcessorSpec) (domain.FileProcessor, error) {
-	var params MergeParams
-	if err := processor.UnmarshalParams(spec, &params); err != nil {
-		return nil, err
-	}
+func buildMerge(params MergeParams) (domain.FileProcessor, error) {
 	if params.Mode == "" {
 		params.Mode = "append"
 	}

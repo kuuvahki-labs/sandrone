@@ -2,12 +2,12 @@ package node
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
-	"github.com/kuuvahki-labs/sandrone/internal/processor"
 )
 
 // RenameParams rewrites each node name once. Cleanup always runs before the
@@ -30,19 +30,11 @@ type renameProc struct {
 	value       string
 }
 
-func buildRename(spec domain.ProcessorSpec) (domain.NodeProcessor, error) {
-	var params RenameParams
-	if err := processor.UnmarshalParams(spec, &params); err != nil {
-		return nil, err
-	}
+func buildRename(params RenameParams) (domain.NodeProcessor, error) {
 	strip := nonEmptyStrings(params.Strip)
 	mode := strings.ToLower(strings.TrimSpace(params.Mode))
 	if !params.Trim && len(strip) == 0 && mode == "" {
-		return nil, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   "rename requires trim, strip, or mode",
-			Processor: spec.Type,
-		}
+		return nil, errors.New("rename requires trim, strip, or mode")
 	}
 	rename := &renameProc{
 		trim:        params.Trim,
@@ -56,38 +48,21 @@ func buildRename(spec domain.ProcessorSpec) (domain.NodeProcessor, error) {
 		return rename, nil
 	case "replace":
 		if params.Pattern == "" {
-			return nil, &domain.AppError{
-				Code:      domain.CodeProcessorConfigInvalid,
-				Message:   "rename replace requires pattern",
-				Processor: spec.Type,
-			}
+			return nil, errors.New("rename replace requires pattern")
 		}
 		re, err := regexp.Compile(params.Pattern)
 		if err != nil {
-			return nil, &domain.AppError{
-				Code:      domain.CodeProcessorConfigInvalid,
-				Message:   fmt.Sprintf("compile rename pattern %q", params.Pattern),
-				Processor: spec.Type,
-				Cause:     err,
-			}
+			return nil, domain.WrapError(domain.CodeProcessorConfigInvalid, fmt.Sprintf("compile rename pattern %q", params.Pattern), err)
 		}
 		rename.pattern = re
 		return rename, nil
 	case "prefix", "suffix", "template":
 		if params.Value == "" {
-			return nil, &domain.AppError{
-				Code:      domain.CodeProcessorConfigInvalid,
-				Message:   fmt.Sprintf("rename %s requires value", mode),
-				Processor: spec.Type,
-			}
+			return nil, fmt.Errorf("rename %s requires value", mode)
 		}
 		return rename, nil
 	default:
-		return nil, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   fmt.Sprintf("unknown rename mode %q", mode),
-			Processor: spec.Type,
-		}
+		return nil, fmt.Errorf("unknown rename mode %q", mode)
 	}
 }
 

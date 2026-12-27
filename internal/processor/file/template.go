@@ -2,13 +2,13 @@ package file
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"maps"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
-	"github.com/kuuvahki-labs/sandrone/internal/processor"
 )
 
 // TemplateParams substitutes variables in the file content. The default
@@ -26,20 +26,12 @@ type templateProc struct {
 	close string
 }
 
-func buildTemplate(spec domain.ProcessorSpec) (domain.FileProcessor, error) {
-	var params TemplateParams
-	if err := processor.UnmarshalParams(spec, &params); err != nil {
-		return nil, err
-	}
-	open := params.Open
-	if open == "" {
-		open = "{{"
-	}
-	close := params.Close
-	if close == "" {
-		close = "}}"
-	}
-	return &templateProc{vars: params.Vars, open: open, close: close}, nil
+func buildTemplate(params TemplateParams) (domain.FileProcessor, error) {
+	return &templateProc{
+		vars:  params.Vars,
+		open:  cmp.Or(params.Open, "{{"),
+		close: cmp.Or(params.Close, "}}"),
+	}, nil
 }
 
 func (p *templateProc) Name() string { return "template" }

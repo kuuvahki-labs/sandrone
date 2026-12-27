@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
-	"github.com/kuuvahki-labs/sandrone/internal/processor"
 )
 
 type quickSetting string
@@ -33,28 +32,24 @@ type quickSettingsProc struct {
 	reuse         quickSetting
 }
 
-func buildQuickSettings(spec domain.ProcessorSpec) (domain.NodeProcessor, error) {
-	var params QuickSettingsParams
-	if err := processor.UnmarshalParams(spec, &params); err != nil {
-		return nil, err
-	}
-	udp, err := parseQuickSetting(spec.Type, "udp", params.UDP)
+func buildQuickSettings(params QuickSettingsParams) (domain.NodeProcessor, error) {
+	udp, err := parseQuickSetting("udp", params.UDP)
 	if err != nil {
 		return nil, err
 	}
-	tfo, err := parseQuickSetting(spec.Type, "tfo", params.TFO)
+	tfo, err := parseQuickSetting("tfo", params.TFO)
 	if err != nil {
 		return nil, err
 	}
-	allowInsecure, err := parseQuickSetting(spec.Type, "allow_insecure", params.AllowInsecure)
+	allowInsecure, err := parseQuickSetting("allow_insecure", params.AllowInsecure)
 	if err != nil {
 		return nil, err
 	}
-	vmessAEAD, err := parseQuickSetting(spec.Type, "vmess_aead", params.VMessAEAD)
+	vmessAEAD, err := parseQuickSetting("vmess_aead", params.VMessAEAD)
 	if err != nil {
 		return nil, err
 	}
-	reuse, err := parseQuickSetting(spec.Type, "reuse", params.Reuse)
+	reuse, err := parseQuickSetting("reuse", params.Reuse)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +62,7 @@ func buildQuickSettings(spec domain.ProcessorSpec) (domain.NodeProcessor, error)
 	}, nil
 }
 
-func parseQuickSetting(processorName, field, value string) (quickSetting, error) {
+func parseQuickSetting(field, value string) (quickSetting, error) {
 	normalized := strings.ToLower(strings.TrimSpace(value))
 	if normalized == "" {
 		return quickSettingDefault, nil
@@ -76,11 +71,7 @@ func parseQuickSetting(processorName, field, value string) (quickSetting, error)
 	case quickSettingDefault, quickSettingEnabled, quickSettingDisabled:
 		return quickSetting(normalized), nil
 	default:
-		return "", &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   fmt.Sprintf("quick_settings %s must be one of enabled, disabled, default", field),
-			Processor: processorName,
-		}
+		return "", fmt.Errorf("quick_settings %s must be one of enabled, disabled, default", field)
 	}
 }
 

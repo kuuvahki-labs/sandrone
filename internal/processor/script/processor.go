@@ -1,7 +1,9 @@
 package script
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -9,31 +11,21 @@ import (
 	"github.com/kuuvahki-labs/sandrone/internal/processor"
 )
 
-func parseConfig(spec domain.ProcessorSpec) (Config, error) {
-	var cfg Config
-	if err := processor.UnmarshalParams(spec, &cfg); err != nil {
-		return cfg, err
-	}
+func prepareConfig(cfg Config) (Config, error) {
 	if err := cfg.Args.Validate(); err != nil {
 		return cfg, domain.WrapError(domain.CodeProcessorConfigInvalid, "invalid script arguments", err)
 	}
-	if cfg.Engine == "" {
-		cfg.Engine = "js"
-	}
+	cfg.Engine = cmp.Or(cfg.Engine, "js")
 	if cfg.Engine != "js" {
-		return cfg, &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   "only engine=js is supported",
-			Processor: spec.Type,
-		}
+		return cfg, errors.New("only engine=js is supported")
 	}
-	if err := normalizeScriptSource(&cfg, spec.Type); err != nil {
+	if err := normalizeScriptSource(&cfg); err != nil {
 		return cfg, err
 	}
 	return cfg, nil
 }
 
-func normalizeScriptSource(cfg *Config, processorType string) error {
+func normalizeScriptSource(cfg *Config) error {
 	cfg.Source.Type = strings.ToLower(strings.TrimSpace(cfg.Source.Type))
 	cfg.Source.Name = strings.TrimSpace(cfg.Source.Name)
 	cfg.Source.SHA256 = strings.ToLower(strings.TrimSpace(cfg.Source.SHA256))
@@ -41,20 +33,12 @@ func normalizeScriptSource(cfg *Config, processorType string) error {
 	legacyContent := strings.TrimSpace(cfg.Content) != ""
 	legacyPath := strings.TrimSpace(cfg.Path) != ""
 	if structured && (legacyContent || legacyPath) {
-		return &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   "script requires exactly one source",
-			Processor: processorType,
-		}
+		return errors.New("script requires exactly one source")
 	}
 	if !structured {
 		switch {
 		case legacyContent && legacyPath:
-			return &domain.AppError{
-				Code:      domain.CodeProcessorConfigInvalid,
-				Message:   "script requires exactly one of path or content",
-				Processor: processorType,
-			}
+			return errors.New("script requires exactly one of path or content")
 		case legacyContent:
 			cfg.Source = ScriptSource{Type: "inline", Content: cfg.Content}
 			return nil
@@ -63,32 +47,24 @@ func normalizeScriptSource(cfg *Config, processorType string) error {
 			cfg.Source = ScriptSource{Type: "file", Name: cfg.Path}
 			return nil
 		default:
-			return &domain.AppError{
-				Code:      domain.CodeProcessorConfigInvalid,
-				Message:   "script requires exactly one source",
-				Processor: processorType,
-			}
+			return errors.New("script requires exactly one source")
 		}
 	}
 	switch cfg.Source.Type {
 	case "inline":
 		if strings.TrimSpace(cfg.Source.Content) == "" {
-			return &domain.AppError{Code: domain.CodeProcessorConfigInvalid, Message: "inline script source requires content", Processor: processorType}
+			return errors.New("inline script source requires content")
 		}
 	case "file":
 		if cfg.Source.Name == "" {
-			return &domain.AppError{Code: domain.CodeProcessorConfigInvalid, Message: "file script source requires name", Processor: processorType}
+			return errors.New("file script source requires name")
 		}
 	case "remote":
 		if cfg.Source.Remote == nil || strings.TrimSpace(cfg.Source.Remote.URL) == "" {
-			return &domain.AppError{Code: domain.CodeProcessorConfigInvalid, Message: "remote script source requires remote.url", Processor: processorType}
+			return errors.New("remote script source requires remote.url")
 		}
 	default:
-		return &domain.AppError{
-			Code:      domain.CodeProcessorConfigInvalid,
-			Message:   "script source type must be inline, file, or remote",
-			Processor: processorType,
-		}
+		return errors.New("script source type must be inline, file, or remote")
 	}
 	return nil
 }
@@ -152,9 +128,9 @@ type NodeProcessor struct {
 	runner *runner
 }
 
-func buildNodeProcessorWithAPIs(runner ProbeRunner, resolver ResourceResolver, loader Loader, resolveDefaultTimeout func() time.Duration, requester HTTPRequester) processor.NodeBuilder {
-	return func(spec domain.ProcessorSpec) (domain.NodeProcessor, error) {
-		cfg, err := parseConfig(spec)
+func buildNodeProcessorWithAPIs(runner ProbeRunner, resolver ResourceResolver, loader Loader, resolveDefaultTimeout func() time.Duration, requester HTTPRequester) func(Config) (domain.NodeProcessor, error) {
+	return func(raw Config) (domain.NodeProcessor, error) {
+		cfg, err := prepareConfig(raw)
 		if err != nil {
 			return nil, err
 		}
@@ -213,9 +189,9 @@ type FileProcessor struct {
 	runner *runner
 }
 
-func buildFileProcessorWithResources(resolver ResourceResolver, loader Loader, resolveDefaultTimeout func() time.Duration) processor.FileBuilder {
-	return func(spec domain.ProcessorSpec) (domain.FileProcessor, error) {
-		cfg, err := parseConfig(spec)
+func buildFileProcessorWithResources(resolver ResourceResolver, loader Loader, resolveDefaultTimeout func() time.Duration) func(Config) (domain.FileProcessor, error) {
+	return func(raw Config) (domain.FileProcessor, error) {
+		cfg, err := prepareConfig(raw)
 		if err != nil {
 			return nil, err
 		}
@@ -279,8 +255,7 @@ func Register(r *processor.Registry, opts ...RegisterOption) {
 		}
 	}
 	descriptor := processor.Descriptor{
-		Description:     "Run sandboxed JavaScript against a processor envelope.",
-		ParamsPrototype: Config{},
+		Description: "Run sandboxed JavaScript against a processor envelope.",
 		Effects: processor.Effects{
 			RemoteReads: true, RunsScript: true,
 		},
@@ -300,8 +275,8 @@ func Register(r *processor.Registry, opts ...RegisterOption) {
 	}
 	nodeDescriptor := descriptor
 	nodeDescriptor.Effects.Probes = true
-	r.RegisterNodeWithDescriptor("script", buildNodeProcessorWithAPIs(cfg.probeRunner, cfg.resourceResolver, cfg.loader, cfg.defaultTimeout, cfg.httpRequester), nodeDescriptor)
-	r.RegisterFileWithDescriptor("script", buildFileProcessorWithResources(cfg.resourceResolver, cfg.loader, cfg.defaultTimeout), descriptor)
+	r.RegisterTypedNode("script", nodeDescriptor, buildNodeProcessorWithAPIs(cfg.probeRunner, cfg.resourceResolver, cfg.loader, cfg.defaultTimeout, cfg.httpRequester))
+	r.RegisterTypedFile("script", descriptor, buildFileProcessorWithResources(cfg.resourceResolver, cfg.loader, cfg.defaultTimeout))
 }
 
 func requestArgs(req domain.RequestInfo) map[string]any {
