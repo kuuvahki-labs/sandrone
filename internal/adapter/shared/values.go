@@ -4,11 +4,12 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"math"
 	"net"
 	"net/netip"
 	"net/url"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -196,9 +197,7 @@ func StringMapValue(v any) map[string]string {
 		return nil
 	case map[string]string:
 		out := make(map[string]string, len(t))
-		for key, value := range t {
-			out[key] = value
-		}
+		maps.Copy(out, t)
 		return out
 	case map[string]any:
 		out := make(map[string]string, len(t))
@@ -223,9 +222,7 @@ func AnyMapValue(v any) map[string]any {
 		return nil
 	case map[string]any:
 		out := make(map[string]any, len(t))
-		for key, value := range t {
-			out[key] = value
-		}
+		maps.Copy(out, t)
 		return out
 	case map[string]string:
 		out := make(map[string]any, len(t))
@@ -270,7 +267,7 @@ func AddUnknownRaw(raw map[string]jsontext.Value, prefix string, doc map[string]
 	for key := range doc {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	for _, key := range keys {
 		if known[key] {
 			continue

@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -123,7 +123,7 @@ func (f *fakeS3Client) ListObjectsV2(ctx context.Context, in *s3.ListObjectsV2In
 			keys = append(keys, key)
 		}
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	start := 0
 	if token := aws.ToString(in.ContinuationToken); token != "" {
 		value, err := strconv.Atoi(token)

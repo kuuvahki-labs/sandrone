@@ -80,12 +80,3 @@ func isHTTPHeaderTransport(transport *domain.TransportOptions) bool {
 func lossyWarning(node domain.NodeIR, field, message string) domain.Warning {
 	return shared.RenderLossyWarning(node, "sing-box-outbounds", field, message)
 }
-
-func firstNonEmptyRender(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
-}

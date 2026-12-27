@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"maps"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -22,9 +23,7 @@ func raw(t *testing.T, v any) jsontext.Value {
 func completeTypedSettings(t *testing.T, settings map[string]any) jsontext.Value {
 	t.Helper()
 	complete := make(map[string]any, len(settings)+3)
-	for name, value := range settings {
-		complete[name] = value
-	}
+	maps.Copy(complete, settings)
 	for _, name := range []string{"groups", "rule_sets", "rules"} {
 		if _, ok := complete[name]; !ok {
 			complete[name] = []any{}

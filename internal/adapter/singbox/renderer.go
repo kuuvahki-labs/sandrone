@@ -1,6 +1,7 @@
 package singbox
 
 import (
+	"cmp"
 	"context"
 	"encoding/pem"
 	"fmt"
@@ -148,7 +149,7 @@ func renderVMess(node domain.NodeIR) (map[string]any, bool, map[string]bool, []d
 	}
 	out := baseOutbound(node, "vmess")
 	out["uuid"] = node.UUID
-	out["security"] = firstNonEmptyRender(node.Cipher, "auto")
+	out["security"] = cmp.Or(node.Cipher, "auto")
 	if node.AlterID != 0 {
 		out["alter_id"] = node.AlterID
 	}

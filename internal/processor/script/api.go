@@ -289,9 +289,7 @@ func scriptProbeNodeCounts(nodes []ScriptNode) (map[string]int, error) {
 
 func scriptProbeNodesAllowed(allowed map[string]int, nodes []ScriptNode) (bool, error) {
 	remaining := make(map[string]int, len(allowed))
-	for key, count := range allowed {
-		remaining[key] = count
-	}
+	maps.Copy(remaining, allowed)
 	for index, node := range nodes {
 		key, err := scriptProbeNodeKey(node)
 		if err != nil {

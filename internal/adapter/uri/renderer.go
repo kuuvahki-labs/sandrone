@@ -1,6 +1,7 @@
 package uri
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json/v2"
@@ -136,7 +137,7 @@ func renderVMessURI(node domain.NodeIR) (string, []domain.Warning, error) {
 		"port": fmt.Sprint(node.Port),
 		"id":   node.UUID,
 		"aid":  fmt.Sprint(node.AlterID),
-		"scy":  firstNonEmptyURI(node.Cipher, "auto"),
+		"scy":  cmp.Or(node.Cipher, "auto"),
 		"net":  "tcp",
 		"type": "none",
 	}
@@ -145,7 +146,7 @@ func renderVMessURI(node domain.NodeIR) (string, []domain.Warning, error) {
 		case "tcp":
 			if node.Transport.HeaderType == "http" {
 				doc["type"] = "http"
-				doc["host"] = firstNonEmptyURI(node.Transport.Host, node.Transport.Headers["Host"])
+				doc["host"] = cmp.Or(node.Transport.Host, node.Transport.Headers["Host"])
 				doc["path"] = node.Transport.Path
 				if node.Transport.Method != "" {
 					doc["method"] = node.Transport.Method
@@ -153,7 +154,7 @@ func renderVMessURI(node domain.NodeIR) (string, []domain.Warning, error) {
 			}
 		case "websocket", "ws":
 			doc["net"] = "ws"
-			doc["host"] = firstNonEmptyURI(node.Transport.Host, node.Transport.Headers["Host"])
+			doc["host"] = cmp.Or(node.Transport.Host, node.Transport.Headers["Host"])
 			doc["path"] = node.Transport.Path
 		case "grpc":
 			doc["net"] = "grpc"
@@ -263,7 +264,7 @@ func renderHysteriaURI(node domain.NodeIR) (string, []domain.Warning, error) {
 		if node.Hysteria.Protocol != "" {
 			q.Set("protocol", node.Hysteria.Protocol)
 		}
-		if auth := firstNonEmptyURI(node.Hysteria.Auth, node.Hysteria.AuthString); auth != "" {
+		if auth := cmp.Or(node.Hysteria.Auth, node.Hysteria.AuthString); auth != "" {
 			q.Set("auth", auth)
 		}
 		obfsMode, obfsPassword := shared.HysteriaV1Obfs(node)

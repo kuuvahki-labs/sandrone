@@ -361,7 +361,7 @@ func replaceStoreFiles(ctx context.Context, resourceStore store.Store, currentEn
 	for key := range replacement {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	for _, key := range keys {
 		if err := writeBackupStoreFile(ctx, resourceStore, key, replacement[key]); err != nil {
 			return &backupStoreOperationError{operation: "write replacement Store files", cause: err}

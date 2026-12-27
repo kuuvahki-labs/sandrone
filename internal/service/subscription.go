@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"os"
@@ -187,9 +188,9 @@ func describeCollectionInput(input domain.NodeInput) (kind, refName, name string
 	refKind := strings.ToLower(strings.TrimSpace(input.Ref.Kind))
 	if inputType == "subscription" || (inputType == "ref" && refKind == "subscription") {
 		refName = strings.TrimSpace(refNameNode(input))
-		return "subscription", refName, firstNonEmptyString(refName, strings.TrimSpace(input.Name))
+		return "subscription", refName, cmp.Or(refName, strings.TrimSpace(input.Name))
 	}
-	return inputType, "", firstNonEmptyString(strings.TrimSpace(input.Name), strings.TrimSpace(refNameNode(input)))
+	return inputType, "", cmp.Or(strings.TrimSpace(input.Name), strings.TrimSpace(refNameNode(input)))
 }
 
 func previewInputError(err error) *domain.SubscriptionPreviewInputError {

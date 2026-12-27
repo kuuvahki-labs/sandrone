@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -234,10 +235,8 @@ func enumPromptArgument(arguments map[string]string, name string, allowed ...str
 	if err != nil {
 		return "", err
 	}
-	for _, candidate := range allowed {
-		if value == candidate {
-			return value, nil
-		}
+	if slices.Contains(allowed, value) {
+		return value, nil
 	}
 	return "", domain.NewError(
 		domain.CodeInvalidArgument,

@@ -53,8 +53,8 @@ func CleanKey(key string) (string, error) {
 	if path.IsAbs(key) {
 		return "", fmt.Errorf("%w: absolute paths are not allowed", ErrInvalidKey)
 	}
-	parts := strings.Split(key, "/")
-	for _, part := range parts {
+	parts := strings.SplitSeq(key, "/")
+	for part := range parts {
 		switch part {
 		case "", ".", "..":
 			return "", fmt.Errorf("%w: unsafe segment %q", ErrInvalidKey, part)

@@ -6,7 +6,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"net/url"
-	"sort"
+	"slices"
 	"strings"
 
 	shadowrocketadapter "github.com/kuuvahki-labs/sandrone/internal/adapter/shadowrocket"
@@ -170,7 +170,7 @@ func sortedRawFieldNames(fields map[string]jsontext.Value) []string {
 	for name := range fields {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	return names
 }
 

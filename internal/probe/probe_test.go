@@ -167,7 +167,7 @@ func TestTCPConnectWorkerPanicBecomesSanitizedFailureAndBatchContinues(t *testin
 
 	require.NoError(t, err)
 	require.Len(t, result.Results, 2)
-	require.Equal(t, int32(2), atomic.LoadInt32(&dialer.calls))
+	require.Equal(t, int32(2), dialer.calls.Load())
 	aliveCount := 0
 	failedCount := 0
 	for _, nodeResult := range result.Results {
@@ -227,7 +227,7 @@ func TestTCPConnectRetriesAttempts(t *testing.T) {
 
 	require.NoError(t, err)
 	require.True(t, result.Results[0].Alive)
-	require.Equal(t, int32(2), atomic.LoadInt32(&dialer.calls))
+	require.Equal(t, int32(2), dialer.calls.Load())
 }
 
 func TestTCPConnectTimeout(t *testing.T) {
@@ -260,7 +260,7 @@ func TestTCPConnectConcurrencyLimit(t *testing.T) {
 
 	require.NoError(t, err)
 	require.Len(t, result.Results, len(nodes))
-	require.LessOrEqual(t, atomic.LoadInt64(&dialer.max), int64(2))
+	require.LessOrEqual(t, dialer.max.Load(), int64(2))
 }
 
 func TestCoreURLTestRoutesByCore(t *testing.T) {
@@ -343,12 +343,12 @@ func (b fakeCoreBackend) Probe(_ context.Context, req probe.BackendRequest, _ []
 }
 
 type countingDialer struct {
-	calls    int32
+	calls    atomic.Int32
 	failures int32
 }
 
 func (d *countingDialer) DialContext(context.Context, string, string) (net.Conn, error) {
-	call := atomic.AddInt32(&d.calls, 1)
+	call := d.calls.Add(1)
 	if call <= d.failures {
 		return nil, errors.New("temporary failure")
 	}
@@ -369,32 +369,32 @@ func (failingDialer) DialContext(context.Context, string, string) (net.Conn, err
 }
 
 type panicFirstDialer struct {
-	calls      int32
+	calls      atomic.Int32
 	panicValue string
 }
 
 func (d *panicFirstDialer) DialContext(context.Context, string, string) (net.Conn, error) {
-	if atomic.AddInt32(&d.calls, 1) == 1 {
+	if d.calls.Add(1) == 1 {
 		panic(d.panicValue)
 	}
 	return pipeConn(), nil
 }
 
 type trackingDialer struct {
-	current int64
-	max     int64
+	current atomic.Int64
+	max     atomic.Int64
 	delay   time.Duration
 }
 
 func (d *trackingDialer) DialContext(ctx context.Context, _, _ string) (net.Conn, error) {
-	current := atomic.AddInt64(&d.current, 1)
+	current := d.current.Add(1)
 	for {
-		max := atomic.LoadInt64(&d.max)
-		if current <= max || atomic.CompareAndSwapInt64(&d.max, max, current) {
+		max := d.max.Load()
+		if current <= max || d.max.CompareAndSwap(max, current) {
 			break
 		}
 	}
-	defer atomic.AddInt64(&d.current, -1)
+	defer d.current.Add(-1)
 	select {
 	case <-time.After(d.delay):
 		return pipeConn(), nil

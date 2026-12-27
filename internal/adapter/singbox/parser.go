@@ -1,6 +1,7 @@
 package singbox
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -82,7 +83,7 @@ func (p *Parser) Parse(_ context.Context, in []byte) ([]domain.NodeIR, *domain.S
 func parseOutbound(outbound map[string]any, nodeIndex int) (domain.NodeIR, []domain.Warning, error) {
 	typ := strings.ToLower(shared.StringValue(outbound["type"]))
 	node := domain.NodeIR{
-		Name:         firstNonEmpty(shared.StringValue(outbound["tag"]), shared.StringValue(outbound["name"]), typ),
+		Name:         cmp.Or(shared.StringValue(outbound["tag"]), shared.StringValue(outbound["name"]), typ),
 		Type:         singBoxNodeType(typ),
 		Server:       shared.StringValue(outbound["server"]),
 		SourceFormat: "sing-box",
@@ -98,7 +99,7 @@ func parseOutbound(outbound map[string]any, nodeIndex int) (domain.NodeIR, []dom
 	node.Username = shared.StringValue(outbound["username"])
 	node.Password = shared.StringValue(outbound["password"])
 	node.UUID = shared.StringValue(outbound["uuid"])
-	node.Cipher = firstNonEmpty(shared.StringValue(outbound["method"]), shared.StringValue(outbound["security"]))
+	node.Cipher = cmp.Or(shared.StringValue(outbound["method"]), shared.StringValue(outbound["security"]))
 	node.Flow = shared.StringValue(outbound["flow"])
 	node.PacketEncoding = shared.NormalizePacketEncoding(shared.StringValue(outbound["packet_encoding"]))
 	node.Plugin = shared.StringValue(outbound["plugin"])
@@ -325,7 +326,7 @@ func parseSingBoxWireGuard(node *domain.NodeIR, outbound map[string]any) {
 		}
 		port, _ := shared.Uint16Value(peerMap["port"])
 		peer := domain.WireGuardPeer{
-			Server:              firstNonEmpty(shared.StringValue(peerMap["address"]), shared.StringValue(peerMap["server"])),
+			Server:              cmp.Or(shared.StringValue(peerMap["address"]), shared.StringValue(peerMap["server"])),
 			Port:                port,
 			PublicKey:           shared.StringValue(peerMap["public_key"]),
 			PreSharedKey:        shared.StringValue(peerMap["pre_shared_key"]),
@@ -406,7 +407,7 @@ func skippedSingBoxOutboundContext(item any, outbound map[string]any) domain.War
 	port, _ := shared.Uint16Value(outbound["server_port"])
 	return domain.WarningNodeContext{
 		Format: "sing-box",
-		Name:   firstNonEmpty(shared.StringValue(outbound["tag"]), shared.StringValue(outbound["name"])),
+		Name:   cmp.Or(shared.StringValue(outbound["tag"]), shared.StringValue(outbound["name"])),
 		Type:   singBoxNodeType(strings.ToLower(shared.StringValue(outbound["type"]))),
 		Server: shared.StringValue(outbound["server"]),
 		Port:   port,
@@ -423,15 +424,6 @@ func singBoxWarningNodeContext(node domain.NodeIR, outbound map[string]any) doma
 		Port:   node.Port,
 		Raw:    outbound,
 	}
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
 }
 
 func intValueZero(v any) int {

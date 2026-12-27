@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -9,7 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -395,7 +396,7 @@ func (s *Service) RenderShare(ctx context.Context, req domain.ShareRenderRequest
 		if err != nil {
 			return nil, err
 		}
-		out.ContentType = firstNonEmptyString(share.ContentType, result.Response.Headers["Content-Type"], result.ContentType, "application/octet-stream")
+		out.ContentType = cmp.Or(share.ContentType, result.Response.Headers["Content-Type"], result.ContentType, "application/octet-stream")
 		out.Body = append([]byte{}, result.Content...)
 		out.Headers = cloneStringMap(result.Response.Headers)
 		out.Status = result.Response.Status
@@ -412,7 +413,7 @@ func (s *Service) RenderShare(ctx context.Context, req domain.ShareRenderRequest
 		if err != nil {
 			return nil, err
 		}
-		out.ContentType = firstNonEmptyString(share.ContentType, result.ContentType, "application/octet-stream")
+		out.ContentType = cmp.Or(share.ContentType, result.ContentType, "application/octet-stream")
 		out.Body = append([]byte{}, result.Body...)
 	default:
 		return nil, domain.NewError(domain.CodeInvalidArgument, "unsupported share target kind")
@@ -500,7 +501,7 @@ func (s *Service) Inspect(ctx context.Context) (*domain.InspectResult, error) {
 				result.Probe.Methods = append(result.Probe.Methods, backend.Method)
 			}
 		}
-		sort.Slice(result.Probe.Methods, func(i, j int) bool { return result.Probe.Methods[i] < result.Probe.Methods[j] })
+		slices.Sort(result.Probe.Methods)
 	}
 	if s.metaStore == nil {
 		return result, nil
@@ -589,13 +590,4 @@ func newShareID() string {
 		return fmt.Sprintf("sh_%d", time.Now().UnixNano())
 	}
 	return "sh_" + hex.EncodeToString(suffix[:])
-}
-
-func firstNonEmptyString(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
 }

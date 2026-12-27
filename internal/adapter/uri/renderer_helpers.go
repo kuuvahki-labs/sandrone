@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -48,7 +48,7 @@ func renderSIP002Plugin(plugin string, options map[string]any) string {
 	for key := range options {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	parts := make([]string, 0, len(keys)+1)
 	parts = append(parts, plugin)
 	for _, key := range keys {
@@ -69,19 +69,10 @@ func withFragment(raw, name string) string {
 	return raw + "#" + url.QueryEscape(name)
 }
 
-func firstNonEmptyURI(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
-}
-
 func mieruProfileName(name, portSpec, protocol string) string {
 	suffix := ":" + portSpec + "/" + protocol
-	if strings.HasSuffix(name, suffix) {
-		return strings.TrimSuffix(name, suffix)
+	if before, ok := strings.CutSuffix(name, suffix); ok {
+		return before
 	}
 	return name
 }

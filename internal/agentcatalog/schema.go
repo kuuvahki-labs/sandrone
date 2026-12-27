@@ -2,7 +2,7 @@
 package agentcatalog
 
 import (
-	"sort"
+	"slices"
 
 	"github.com/google/jsonschema-go/jsonschema"
 )
@@ -187,7 +187,7 @@ func ParameterSchema(values *jsonschema.Schema) *jsonschema.Schema {
 	for key := range values.Properties {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	for _, key := range keys {
 		value := values.Properties[key]
 		name := any(key)

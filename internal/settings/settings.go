@@ -3,6 +3,7 @@
 package settings
 
 import (
+	"cmp"
 	"encoding/json/v2"
 	"fmt"
 	"net"
@@ -142,12 +143,12 @@ func Normalize(value domain.Settings) (domain.Settings, error) {
 	out := defaults
 	out.SchemaVersion = SchemaVersion
 
-	out.HTTP.Listen = firstNonEmpty(strings.TrimSpace(value.HTTP.Listen), defaults.HTTP.Listen)
+	out.HTTP.Listen = cmp.Or(strings.TrimSpace(value.HTTP.Listen), defaults.HTTP.Listen)
 	if err := validateHTTP(out.HTTP); err != nil {
 		return domain.Settings{}, err
 	}
 
-	out.MCP.Path = firstNonEmpty(strings.TrimSpace(value.MCP.Path), defaults.MCP.Path)
+	out.MCP.Path = cmp.Or(strings.TrimSpace(value.MCP.Path), defaults.MCP.Path)
 	out.MCP.MaxOutputBytes = value.MCP.MaxOutputBytes
 	if out.MCP.MaxOutputBytes == 0 {
 		out.MCP.MaxOutputBytes = defaults.MCP.MaxOutputBytes
@@ -156,7 +157,7 @@ func Normalize(value domain.Settings) (domain.Settings, error) {
 		return domain.Settings{}, err
 	}
 
-	out.Log.Level = firstNonEmpty(strings.ToLower(strings.TrimSpace(value.Log.Level)), defaults.Log.Level)
+	out.Log.Level = cmp.Or(strings.ToLower(strings.TrimSpace(value.Log.Level)), defaults.Log.Level)
 	if err := validateLogLevel(out.Log.Level); err != nil {
 		return domain.Settings{}, err
 	}
@@ -181,8 +182,8 @@ func Normalize(value domain.Settings) (domain.Settings, error) {
 		return domain.Settings{}, err
 	}
 
-	out.Appearance.ThemeMode = firstNonEmpty(strings.ToLower(strings.TrimSpace(value.Appearance.ThemeMode)), defaults.Appearance.ThemeMode)
-	out.Appearance.Locale = firstNonEmpty(strings.TrimSpace(value.Appearance.Locale), defaults.Appearance.Locale)
+	out.Appearance.ThemeMode = cmp.Or(strings.ToLower(strings.TrimSpace(value.Appearance.ThemeMode)), defaults.Appearance.ThemeMode)
+	out.Appearance.Locale = cmp.Or(strings.TrimSpace(value.Appearance.Locale), defaults.Appearance.Locale)
 	if err := validateAppearance(out.Appearance); err != nil {
 		return domain.Settings{}, err
 	}
@@ -231,7 +232,7 @@ func normalizeSubscriptionSettings(value domain.SubscriptionSettings) (domain.Su
 func normalizeScheduledRefresh(value, defaults domain.ScheduledRefreshSettings) (domain.ScheduledRefreshSettings, error) {
 	out := domain.ScheduledRefreshSettings{
 		Enabled:  value.Enabled,
-		Schedule: firstNonEmpty(strings.TrimSpace(value.Schedule), defaults.Schedule),
+		Schedule: cmp.Or(strings.TrimSpace(value.Schedule), defaults.Schedule),
 		Targets:  make([]domain.ScheduledRefreshTarget, 0, len(value.Targets)),
 	}
 	if strings.HasPrefix(out.Schedule, "CRON_TZ=") || strings.HasPrefix(out.Schedule, "TZ=") {
@@ -457,15 +458,6 @@ func validateHTTPURL(label, rawURL string) error {
 		return invalid("%s host is required", label)
 	}
 	return nil
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
 }
 
 func invalid(format string, args ...any) error {

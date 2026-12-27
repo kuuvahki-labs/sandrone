@@ -19,8 +19,8 @@ func TestMihomoRealityPostQuantumRoundTrip(t *testing.T) {
 		value *bool
 	}{
 		{name: "absent"},
-		{name: "disabled", value: boolPointer(false)},
-		{name: "enabled", value: boolPointer(true)},
+		{name: "disabled", value: new(false)},
+		{name: "enabled", value: new(true)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reality := func() map[string]any {
@@ -116,6 +116,6 @@ func TestParseMihomoRealityPostQuantumIntegerCompatibility(t *testing.T) {
 		require.NoError(t, err)
 		nodes, _, err := mihomo.NewParser().Parse(context.Background(), input)
 		require.NoError(t, err)
-		require.Equal(t, boolPointer(tc.want), nodes[0].TLS.Reality.SupportX25519MLKEM768)
+		require.Equal(t, new(tc.want), nodes[0].TLS.Reality.SupportX25519MLKEM768)
 	}
 }

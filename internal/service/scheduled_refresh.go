@@ -233,9 +233,9 @@ type scheduledRefreshCronLogger struct {
 	service *Service
 }
 
-func (l scheduledRefreshCronLogger) Info(string, ...interface{}) {}
+func (l scheduledRefreshCronLogger) Info(string, ...any) {}
 
-func (l scheduledRefreshCronLogger) Error(err error, msg string, keysAndValues ...interface{}) {
+func (l scheduledRefreshCronLogger) Error(err error, msg string, keysAndValues ...any) {
 	attrs := make([]any, 0, len(keysAndValues)+2)
 	attrs = append(attrs, "error", err)
 	attrs = append(attrs, keysAndValues...)

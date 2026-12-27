@@ -7,7 +7,7 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"reflect"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -385,10 +385,8 @@ func allowExplicitNull(schema *jsonschema.Schema) *jsonschema.Schema {
 		schema.Types = []string{schema.Type, "null"}
 		schema.Type = ""
 	case len(schema.Types) > 0:
-		for _, schemaType := range schema.Types {
-			if schemaType == "null" {
-				return schema
-			}
+		if slices.Contains(schema.Types, "null") {
+			return schema
 		}
 		schema.Types = append(schema.Types, "null")
 	default:
@@ -405,8 +403,8 @@ func schemaForPrototype(prototype any) (*jsonschema.Schema, error) {
 	prototypeType := reflect.TypeOf(prototype)
 	schema, err := jsonschema.ForType(prototypeType, &jsonschema.ForOptions{
 		TypeSchemas: map[reflect.Type]*jsonschema.Schema{
-			reflect.TypeOf(jsontext.Value{}):                    {},
-			reflect.TypeOf(domain.Parameters[jsontext.Value]{}): ParameterSchema(nil),
+			reflect.TypeFor[jsontext.Value]():                    {},
+			reflect.TypeFor[domain.Parameters[jsontext.Value]](): ParameterSchema(nil),
 		},
 	})
 	if err != nil {
@@ -455,7 +453,7 @@ func stripReflectedNullTypes(valueType reflect.Type, schema *jsonschema.Schema) 
 			if field.Anonymous {
 				continue
 			}
-			name := strings.Split(field.Tag.Get("json"), ",")[0]
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 			if name == "" {
 				name = field.Name
 			}
@@ -481,7 +479,7 @@ func projectConstraintTags(valueType reflect.Type, schema *jsonschema.Schema) er
 			if field.Anonymous {
 				continue
 			}
-			name := strings.Split(field.Tag.Get("json"), ",")[0]
+			name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 			if name == "" {
 				name = field.Name
 			}
@@ -561,7 +559,7 @@ func parameterExamples(examples []map[string]any) []domain.Parameters[any] {
 		for key := range example {
 			keys = append(keys, key)
 		}
-		sort.Strings(keys)
+		slices.Sort(keys)
 		for _, key := range keys {
 			entries = append(entries, domain.Parameter[any]{Key: key, Value: example[key], Enabled: true})
 		}

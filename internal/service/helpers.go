@@ -72,12 +72,8 @@ func mergeStringMaps(base, override map[string]string) map[string]string {
 		return nil
 	}
 	out := make(map[string]string, len(base)+len(override))
-	for k, v := range base {
-		out[k] = v
-	}
-	for k, v := range override {
-		out[k] = v
-	}
+	maps.Copy(out, base)
+	maps.Copy(out, override)
 	return out
 }
 func sourcesSlice(s *domain.SourceInfo) []domain.SourceInfo {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
@@ -149,9 +150,7 @@ func cloneFile(doc domain.FileDocument) domain.FileDocument {
 	}
 	if doc.Meta != nil {
 		m := make(map[string]string, len(doc.Meta))
-		for k, v := range doc.Meta {
-			m[k] = v
-		}
+		maps.Copy(m, doc.Meta)
 		out.Meta = m
 	}
 	if doc.Warnings != nil {

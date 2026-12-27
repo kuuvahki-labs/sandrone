@@ -1,6 +1,7 @@
 package mihomo
 
 import (
+	"cmp"
 	"strings"
 	"time"
 
@@ -11,7 +12,7 @@ import (
 func parseMihomoHysteria(node *domain.NodeIR, proxy map[string]any) {
 	node.Hysteria = &domain.HysteriaOptions{
 		ServerPorts:  firstStringSlice(proxy["ports"], proxy["server-ports"]),
-		Protocol:     firstNonEmpty(shared.StringValue(proxy["protocol"]), shared.StringValue(proxy["obfs-protocol"])),
+		Protocol:     cmp.Or(shared.StringValue(proxy["protocol"]), shared.StringValue(proxy["obfs-protocol"])),
 		Auth:         shared.StringValue(proxy["auth"]),
 		AuthString:   shared.StringValue(proxy["auth-str"]),
 		ObfsPassword: shared.StringValue(proxy["obfs"]),

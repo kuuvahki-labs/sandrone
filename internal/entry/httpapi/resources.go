@@ -2,8 +2,10 @@ package httpapi
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -45,9 +47,7 @@ func requestArgs(r *http.Request, bodyArgs map[string]string) map[string]string 
 	if args == nil {
 		args = map[string]string{}
 	}
-	for key, value := range bodyArgs {
-		args[key] = value
-	}
+	maps.Copy(args, bodyArgs)
 	return args
 }
 
@@ -100,10 +100,8 @@ func validateDeleteResourcePath(r *http.Request) error {
 		return nil
 	}
 	path := r.URL.EscapedPath()
-	for _, exact := range []string{"/v1/subscriptions", "/v1/files", "/v1/shares"} {
-		if path == exact {
-			return domain.NewError(domain.CodeInvalidArgument, "resource name is required")
-		}
+	if slices.Contains([]string{"/v1/subscriptions", "/v1/files", "/v1/shares"}, path) {
+		return domain.NewError(domain.CodeInvalidArgument, "resource name is required")
 	}
 	for _, prefix := range []string{"/v1/subscriptions/", "/v1/files/", "/v1/shares/"} {
 		if strings.HasPrefix(path, prefix) {

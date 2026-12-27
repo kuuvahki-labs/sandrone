@@ -6,7 +6,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"sort"
+	"slices"
+	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 	"github.com/kuuvahki-labs/sandrone/internal/jsonvalue"
@@ -55,7 +56,7 @@ func decodeTypedFileSettings[T any](kind domain.FileKind, raw jsontext.Value, ou
 	for name := range fields {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	slices.Sort(names)
 	for _, name := range names {
 		value := fields[name]
 		if string(bytes.TrimSpace(value)) == "null" {
@@ -75,15 +76,16 @@ func decodeTypedFileSettings[T any](kind domain.FileKind, raw jsontext.Value, ou
 
 func settingsDecodeErrorPath(err error) string {
 	if semantic, ok := errors.AsType[*json.SemanticError](err); ok {
-		path := "config.settings"
+		var path strings.Builder
+		path.WriteString("config.settings")
 		for token := range semantic.JSONPointer.Tokens() {
-			path += "." + token
+			path.WriteString("." + token)
 		}
 		if errors.Is(err, json.ErrUnknownName) {
-			return "unknown field " + path
+			return "unknown field " + path.String()
 		}
 		if semantic.GoType != nil {
-			return fmt.Sprintf("%s: expected %s", path, semantic.GoType)
+			return fmt.Sprintf("%s: expected %s", path.String(), semantic.GoType)
 		}
 	}
 	return err.Error()

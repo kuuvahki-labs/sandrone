@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"encoding/json/v2"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -692,9 +693,7 @@ func singBoxManagedScriptProcessor(
 ) domain.ProcessorSpec {
 	t.Helper()
 	args := map[string]any{"preset_id": presetID}
-	for key, value := range managedArgs {
-		args[key] = value
-	}
+	maps.Copy(args, managedArgs)
 	return domain.ProcessorSpec{
 		Name:  name,
 		Type:  "script",

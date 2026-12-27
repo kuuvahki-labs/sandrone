@@ -85,7 +85,6 @@ func TestServiceMihomoWebBaseAllowsLocalProxyClientsByLockedCore(t *testing.T) {
 	parsed, err := mihomoconfig.Parse(result.Content)
 	require.NoError(t, err)
 	for _, proxy := range parsed.Proxies {
-		proxy := proxy
 		t.Cleanup(func() { require.NoError(t, proxy.Close()) })
 	}
 
@@ -249,7 +248,6 @@ rules: []
 	require.False(t, parsed.DNS.IPv6)
 	require.Contains(t, string(result.Content), "dlg.io.mi.com")
 	for _, proxy := range parsed.Proxies {
-		proxy := proxy
 		t.Cleanup(func() { require.NoError(t, proxy.Close()) })
 	}
 	require.Contains(t, parsed.Proxies, "Proxy")
@@ -313,7 +311,6 @@ proxy-providers:
 	parsed, err := mihomoconfig.Parse(result.Content)
 	require.NoError(t, err)
 	for _, proxy := range parsed.Proxies {
-		proxy := proxy
 		t.Cleanup(func() { require.NoError(t, proxy.Close()) })
 	}
 

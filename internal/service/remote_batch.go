@@ -137,7 +137,7 @@ func batchSourceError(err error, message, source string, code domain.ErrorCode) 
 func isRemoteSubscriptionURLList(body []byte) bool {
 	for _, candidate := range autoSubscriptionContentCandidates(body) {
 		found, onlySubscriptionURLs := false, true
-		for _, line := range strings.Split(string(candidate.content), "\n") {
+		for line := range strings.SplitSeq(string(candidate.content), "\n") {
 			line = strings.TrimSpace(line)
 			if line == "" || strings.HasPrefix(line, "#") {
 				continue

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json/v2"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -206,9 +207,7 @@ func TestScriptContractHostCapabilitiesAndArbitraryNetworkAreUnavailable(t *test
 
 func scriptProcessor(stage string, source map[string]any, additions map[string]any) map[string]any {
 	params := map[string]any{"source": source}
-	for name, value := range additions {
-		params[name] = value
-	}
+	maps.Copy(params, additions)
 	return map[string]any{
 		"type":   "script",
 		"stage":  stage,

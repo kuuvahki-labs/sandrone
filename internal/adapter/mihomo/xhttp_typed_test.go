@@ -56,8 +56,8 @@ proxies:
 			HMaxRequestTimes: "16", HMaxReusableSecs: "300", HKeepAlivePeriod: 30,
 		},
 		DownloadSettings: &domain.XHTTPDownloadSettings{
-			Server: stringPointer("download.example.com"), Port: uint16Pointer(8443),
-			Path: stringPointer("/download"), Host: stringPointer("cdn.example.com"),
+			Server: new("download.example.com"), Port: new(uint16(8443)),
+			Path: new("/download"), Host: new("cdn.example.com"),
 			TLS:           &domain.TLSOptions{Enabled: true, ServerName: "sni.example.com", InsecureSkipVerify: true, ALPN: []string{"h2"}},
 			ReuseSettings: &domain.XHTTPReuseSettings{MaxConcurrency: "4"},
 		},
@@ -74,7 +74,3 @@ proxies:
 	require.Equal(t, "2-4", xhttp["reuse-settings"].(map[string]any)["max-concurrency"])
 	require.Equal(t, "download.example.com", xhttp["download-settings"].(map[string]any)["server"])
 }
-
-func stringPointer(value string) *string { return &value }
-
-func uint16Pointer(value uint16) *uint16 { return &value }

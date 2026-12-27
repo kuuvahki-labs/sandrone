@@ -110,7 +110,7 @@ func TestToolAnnotations(t *testing.T) {
 
 func definitionNodeName(t *testing.T, content string) string {
 	t.Helper()
-	index := strings.LastIndex(content, "#")
-	require.NotEqual(t, -1, index, "subscription node name missing")
-	return content[index+1:]
+	_, name, ok := strings.CutLast(content, "#")
+	require.True(t, ok, "subscription node name missing")
+	return name
 }

@@ -116,10 +116,7 @@ func listResources(ctx context.Context, rt *app.Runtime, input listResourcesInpu
 	start := sort.Search(len(items), func(index int) bool {
 		return listedResourceOffset(items[index]) > offset
 	})
-	end := start + limit
-	if end > len(items) {
-		end = len(items)
-	}
+	end := min(start+limit, len(items))
 	page := make([]listedResource, end-start)
 	copy(page, items[start:end])
 	output := listResourcesOutput{Items: page}

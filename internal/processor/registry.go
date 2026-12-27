@@ -4,6 +4,7 @@ package processor
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -172,6 +173,6 @@ func sortedKeys[T any](m map[string]T) []string {
 	for k := range m {
 		out = append(out, k)
 	}
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }

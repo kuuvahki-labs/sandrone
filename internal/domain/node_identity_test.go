@@ -55,10 +55,9 @@ func TestNodeConnectionKeyClassifiesEveryExportedNodeField(t *testing.T) {
 		"Name": true, "Tags": true, "Meta": true, "Raw": true,
 		"Lossy": true, "Warnings": true, "SourceFormat": true,
 	}
-	typeOfNode := reflect.TypeOf(domain.NodeIR{})
+	typeOfNode := reflect.TypeFor[domain.NodeIR]()
 	exportedCount := 0
-	for index := range typeOfNode.NumField() {
-		field := typeOfNode.Field(index)
+	for field := range typeOfNode.Fields() {
 		if field.PkgPath != "" {
 			continue
 		}

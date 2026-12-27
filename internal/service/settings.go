@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
-	"sort"
+	"slices"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 	projectsettings "github.com/kuuvahki-labs/sandrone/internal/settings"
@@ -113,6 +113,6 @@ func restartRequiredPaths(stored, effective domain.Settings, overrides map[strin
 	add("mcp.path", stored.MCP.Path != effective.MCP.Path)
 	add("mcp.max_output_bytes", stored.MCP.MaxOutputBytes != effective.MCP.MaxOutputBytes)
 	add("log.level", stored.Log.Level != effective.Log.Level)
-	sort.Strings(paths)
+	slices.Sort(paths)
 	return paths
 }

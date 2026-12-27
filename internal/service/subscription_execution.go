@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -242,7 +243,7 @@ func (s *Service) executeSubscription(
 		return nil, err
 	}
 	sub = normalized
-	scopeName := firstNonEmptyString(sub.Name, req.Name, "inline")
+	scopeName := cmp.Or(sub.Name, req.Name, "inline")
 	ctx = processor.WithTraceScope(ctx, "subscription:"+scopeName)
 
 	memoKey := ""
@@ -311,7 +312,7 @@ func (s *Service) executeSubscription(
 		Target: "",
 		Nodes:  append([]domain.NodeIR{}, before.Nodes...),
 		Context: domain.NodeContext{
-			InputName:    firstNonEmptyString(req.Name, sub.Name),
+			InputName:    cmp.Or(req.Name, sub.Name),
 			Dependencies: append([]domain.ResourceRef{}, before.Dependencies...),
 			Sources:      append([]domain.SourceInfo{}, before.Sources...),
 			Meta:         cloneStringMap(before.Meta),

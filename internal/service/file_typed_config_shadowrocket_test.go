@@ -338,7 +338,7 @@ func shadowrocketSettings(t *testing.T, value map[string]any) jsontext.Value {
 func countSection(body, name string) int {
 	want := "[" + strings.ToLower(name) + "]"
 	count := 0
-	for _, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
 		if strings.ToLower(strings.TrimSpace(line)) == want {
 			count++
 		}

@@ -3,7 +3,8 @@ package shared
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"sort"
+	"slices"
+	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
@@ -16,7 +17,7 @@ func ParseUnknownWarningsWithContext(node domain.NodeIR, raw map[string]jsontext
 	for key := range raw {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	warnings := make([]domain.Warning, 0, len(keys))
 	for _, key := range keys {
 		warnings = append(warnings, domain.Warning{
@@ -43,7 +44,7 @@ func RawWarnings(node domain.NodeIR, skip map[string]bool, target string) []doma
 		}
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	warnings := make([]domain.Warning, 0, len(keys))
 	for _, key := range keys {
 		message := "field preserved in NodeIR Raw but not emitted by " + target + " renderer"
@@ -96,14 +97,15 @@ func RenderNodeSkippedWarning(node domain.NodeIR, target string, err error) doma
 }
 
 func NoRenderableNodesError(report domain.RenderReport) error {
-	message := "no renderable nodes"
+	var message strings.Builder
+	message.WriteString("no renderable nodes")
 	for _, warning := range report.Warnings {
 		if warning.Code == "render_node_skipped" && warning.Message != "" {
-			message += ": " + warning.Message
+			message.WriteString(": " + warning.Message)
 			break
 		}
 	}
-	return domain.NewError(domain.CodeRenderFailed, message)
+	return domain.NewError(domain.CodeRenderFailed, message.String())
 }
 
 func MarshalStableJSON(v any, indent bool) ([]byte, error) {

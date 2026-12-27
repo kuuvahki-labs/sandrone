@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -230,11 +230,12 @@ func processorWireField(appErr *domain.AppError, input map[string]any) string {
 		return base + ".stage"
 	}
 	if semantic, ok := errors.AsType[*json.SemanticError](appErr); ok && semantic.JSONPointer != "" {
-		path := base + ".params"
+		var path strings.Builder
+		path.WriteString(base + ".params")
 		for token := range semantic.JSONPointer.Tokens() {
-			path += "." + token
+			path.WriteString("." + token)
 		}
-		return path
+		return path.String()
 	}
 	for _, field := range []string{"mode", "pattern", "value", "source", "timeout_ms"} {
 		if strings.Contains(appErr.Message, field) {
@@ -252,7 +253,7 @@ func processorWireMatches(value any, path string, processorType string) []string
 		for key := range value {
 			keys = append(keys, key)
 		}
-		sort.Strings(keys)
+		slices.Sort(keys)
 		for _, key := range keys {
 			childPath := key
 			if path != "" {

@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -56,7 +57,7 @@ func (s *Service) Diagnose(ctx context.Context, req domain.DiagnoseRequest) (*do
 		result.Input = domain.DiagnoseInput{Kind: domain.DiagnoseInputSubscription, Name: req.SubscriptionName}
 		err = s.diagnoseStoredSubscription(ctx, req, result)
 	case req.File != nil:
-		result.Input = domain.DiagnoseInput{Kind: domain.DiagnoseInputFile, Name: firstNonEmptyString(req.File.Name, req.Name)}
+		result.Input = domain.DiagnoseInput{Kind: domain.DiagnoseInputFile, Name: cmp.Or(req.File.Name, req.Name)}
 		fileReq := *req.File
 		fileReq.Refresh = req.CacheMode != domain.DiagnoseCacheModeReuse
 		err = s.diagnoseFile(ctx, fileReq, result)
@@ -475,7 +476,7 @@ func (s *Service) diagnoseSubscription(ctx context.Context, sub domain.Subscript
 	result.Dependencies = append(result.Dependencies, set.Dependencies...)
 	result.SourceRefs = append(result.SourceRefs, sourceRefsFromSources(set.Sources)...)
 	result.Counts = domain.ValidationCounts{Input: len(set.Nodes), Valid: len(set.Nodes)}
-	result.Stages = append(result.Stages, domain.DiagnoseStage{Index: 1, Scope: "subscription:" + firstNonEmptyString(sub.Name, "inline"), Kind: "materialize", InputCount: len(set.Nodes), OutputCount: len(set.Nodes), Warnings: append([]domain.Warning{}, set.Warnings...)})
+	result.Stages = append(result.Stages, domain.DiagnoseStage{Index: 1, Scope: "subscription:" + cmp.Or(sub.Name, "inline"), Kind: "materialize", InputCount: len(set.Nodes), OutputCount: len(set.Nodes), Warnings: append([]domain.Warning{}, set.Warnings...)})
 	result.Report = s.prepareReport("diagnose", domain.Report{Warnings: append([]domain.Warning{}, result.Warnings...), Dependencies: append([]domain.ResourceRef{}, result.Dependencies...), SourceRefs: append([]domain.SourceRef{}, result.SourceRefs...)})
 	if len(set.Nodes) == 0 {
 		return domain.NewError(domain.CodeNodeValidationFailed, "subscription produced no nodes")
@@ -512,7 +513,7 @@ func (s *Service) diagnoseFile(ctx context.Context, req domain.FileRequest, resu
 	result.Dependencies = append(result.Dependencies, fileResult.Report.Dependencies...)
 	result.SourceRefs = append(result.SourceRefs, fileResult.Report.SourceRefs...)
 	result.Report = s.prepareReport("diagnose", fileResult.Report)
-	result.Stages = append(result.Stages, domain.DiagnoseStage{Index: 1, Scope: "file:" + firstNonEmptyString(doc.Name, req.Name, "inline"), Kind: "compile", InputCount: len(doc.Parts), OutputCount: len(doc.Parts), Warnings: append([]domain.Warning{}, fileResult.Report.Warnings...)})
+	result.Stages = append(result.Stages, domain.DiagnoseStage{Index: 1, Scope: "file:" + cmp.Or(doc.Name, req.Name, "inline"), Kind: "compile", InputCount: len(doc.Parts), OutputCount: len(doc.Parts), Warnings: append([]domain.Warning{}, fileResult.Report.Warnings...)})
 	return nil
 }
 

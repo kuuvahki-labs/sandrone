@@ -1,9 +1,11 @@
 package uri
 
 import (
+	"cmp"
 	"encoding/base64"
 	"encoding/json/jsontext"
 	"fmt"
+	"maps"
 	"net/url"
 	"strconv"
 	"strings"
@@ -33,7 +35,7 @@ func parseVLESS(raw string) (domain.NodeIR, *domain.SourceInfo, error) {
 	}
 	values := u.Query()
 	node.Flow = values.Get("flow")
-	node.Encryption = firstNonEmpty(values.Get("encryption"), "none")
+	node.Encryption = cmp.Or(values.Get("encryption"), "none")
 	node.PacketEncoding = shared.QueryFirst(values, "packetEncoding", "packet-encoding")
 	applyTLSQuery(&node, values)
 	applyTransportQuery(&node, values)
@@ -192,9 +194,7 @@ func parseHysteria(raw string) (domain.NodeIR, *domain.SourceInfo, error) {
 		"peer": true, "insecure": true, "allowInsecure": true, "allowinsecure": true, "allow_insecure": true, "allow-insecure": true, "skip-cert-verify": true, "disable_sni": true,
 		"fp": true, "fingerprint": true, "pinSHA256": true, "pcs": true,
 	}
-	for key, value := range knownRates {
-		known[key] = value
-	}
+	maps.Copy(known, knownRates)
 	if mportKnown {
 		known["mport"] = true
 	}

@@ -2,7 +2,8 @@ package singbox
 
 import (
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -33,9 +34,7 @@ func singBoxV2RayPluginOptionsRaw(options map[string]any) (string, error) {
 	}
 
 	normalized := make(map[string]any, len(options))
-	for key, value := range options {
-		normalized[key] = value
-	}
+	maps.Copy(normalized, options)
 	if value, ok := normalized["skip-cert-verify"]; ok {
 		enabled, valid := pluginBoolValue(value)
 		if !valid {
@@ -106,7 +105,7 @@ func simpleObfsPluginOptionsRaw(options map[string]any) string {
 
 func parsePluginOptionsRaw(raw string) map[string]any {
 	out := map[string]any{}
-	for _, part := range strings.Split(raw, ";") {
+	for part := range strings.SplitSeq(raw, ";") {
 		key, value, ok := strings.Cut(part, "=")
 		if !ok {
 			continue
@@ -131,7 +130,7 @@ func pluginOptionsRaw(options map[string]any) string {
 	for key := range options {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
 		parts = append(parts, escapePluginOption(key)+"="+escapePluginOption(fmt.Sprint(options[key])))

@@ -3,7 +3,7 @@ package service_test
 import (
 	"context"
 	"encoding/base64"
-	"sort"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -95,7 +95,7 @@ func TestInspectReturnsLightweightRegisteredCapabilities(t *testing.T) {
 			backendMethods = append(backendMethods, backend.Method)
 		}
 	}
-	sort.Slice(backendMethods, func(i, j int) bool { return backendMethods[i] < backendMethods[j] })
+	slices.Sort(backendMethods)
 	require.Equal(t, backendMethods, result.Probe.Methods)
 	require.False(t, result.Store.Configured)
 	require.Nil(t, result.Store.Subscriptions)

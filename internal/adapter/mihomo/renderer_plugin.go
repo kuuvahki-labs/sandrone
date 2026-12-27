@@ -2,7 +2,7 @@ package mihomo
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -59,7 +59,7 @@ func mihomoSimpleObfsOptions(options map[string]any) map[string]any {
 
 func parseSIP002SimpleObfsOptions(raw string) map[string]any {
 	out := map[string]any{}
-	for _, part := range strings.Split(raw, ";") {
+	for part := range strings.SplitSeq(raw, ";") {
 		key, value, ok := strings.Cut(part, "=")
 		if !ok {
 			continue
@@ -112,7 +112,7 @@ func mihomoV2RayPluginOptions(options map[string]any) (map[string]any, []string)
 	for key := range issues {
 		issueKeys = append(issueKeys, key)
 	}
-	sort.Strings(issueKeys)
+	slices.Sort(issueKeys)
 	return out, issueKeys
 }
 

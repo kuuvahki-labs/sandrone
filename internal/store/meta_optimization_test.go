@@ -188,7 +188,7 @@ func TestSummaryCacheBoundsAndInvalidationBarrier(t *testing.T) {
 	meta := NewMetaStore(NewFSStore(afero.NewMemMapFs()))
 	ctx := t.Context()
 	require.NoError(t, meta.store.Write(ctx, "subscriptions/a.json", []byte(`{}`)))
-	entry := ListedEntry{Entry: Entry{Key: "subscriptions/a.json"}}
+	entry := ListedEntry{Key: "subscriptions/a.json"}
 	_, err := meta.readSummary(ctx, entry, meta.summaries.currentGeneration(), func([]byte) (string, error) { meta.InvalidateLists(); return "old", nil })
 	require.NoError(t, err)
 	require.Empty(t, meta.summaries.items)

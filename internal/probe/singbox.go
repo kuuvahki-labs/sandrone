@@ -138,7 +138,7 @@ func (b *SingBoxBackend) probeNode(ctx context.Context, req domain.ProbeRequest,
 		return resultForError(req, node, string(domain.CodeProbeInvalidTarget), errors.New("sing-box outbound was not found"), b.now())
 	}
 	var lastErr error
-	for attempt := 0; attempt < attempts; attempt++ {
+	for range attempts {
 		delay, err := runURLTest(ctx, target, urlTestOptions{
 			dialer:          singBoxURLTestDialer{outbound: outbound},
 			timeout:         timeout,
@@ -286,7 +286,7 @@ func (b *SingBoxNTPBackend) probeNode(ctx context.Context, req domain.ProbeReque
 	}
 	destination := M.ParseSocksaddrHostPort(NTPServerFromRequest(req), 123)
 	var lastErr error
-	for attempt := 0; attempt < attempts; attempt++ {
+	for range attempts {
 		reqCtx := ctx
 		var cancelReq context.CancelFunc
 		if connectTimeout <= 0 {

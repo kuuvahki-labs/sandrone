@@ -3,7 +3,7 @@ package mihomo
 import (
 	"encoding/json/jsontext"
 	"fmt"
-	"sort"
+	"slices"
 
 	"github.com/kuuvahki-labs/sandrone/internal/adapter/shared"
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -14,7 +14,7 @@ func sortedMapKeys(values map[string]any) []string {
 	for key := range values {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	return keys
 }
 
@@ -79,15 +79,6 @@ func uint8SliceValue(v any) []uint8 {
 		}
 	}
 	return out
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
 }
 
 func firstStringSlice(values ...any) []string {

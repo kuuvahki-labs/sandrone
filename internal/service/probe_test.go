@@ -169,7 +169,6 @@ func TestServiceURLTestIsolatesMalformedAndSanitizesUnknownTLSClientFingerprintF
 	t.Parallel()
 
 	for _, core := range []string{"sing-box", "mihomo"} {
-		core := core
 		t.Run(core, func(t *testing.T) {
 			t.Parallel()
 			svc := service.New(service.WithProbeEngine(fakeProbeEngine{probe: func(_ context.Context, req domain.ProbeRequest, nodes []domain.NodeIR, payloads ...probe.Payload) (*domain.ProbeResult, error) {

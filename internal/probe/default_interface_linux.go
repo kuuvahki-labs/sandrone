@@ -40,5 +40,8 @@ func detectPhysicalInterface() (*net.Interface, bool) {
 		}
 		return iface, true
 	}
+	if err := scanner.Err(); err != nil {
+		return nil, false
+	}
 	return nil, false
 }

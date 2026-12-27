@@ -1,6 +1,7 @@
 package mihomo
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"fmt"
@@ -264,7 +265,7 @@ func renderVMess(node domain.NodeIR) (map[string]any, map[string]bool, []domain.
 	}
 	out := baseProxy(node, "vmess")
 	out["uuid"] = node.UUID
-	out["cipher"] = firstNonEmpty(node.Cipher, "auto")
+	out["cipher"] = cmp.Or(node.Cipher, "auto")
 	out["alterId"] = node.AlterID
 	if err := applyMihomoTransport(out, node); err != nil {
 		return nil, nil, nil, err

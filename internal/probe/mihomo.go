@@ -134,7 +134,7 @@ func (b *MihomoBackend) probeNode(ctx context.Context, req domain.ProbeRequest, 
 		return resultForError(req, node, string(domain.CodeProbeInvalidTarget), err, b.now())
 	}
 	var lastErr error
-	for attempt := 0; attempt < attempts; attempt++ {
+	for range attempts {
 		mihomoTLSClientConfig, err := ca.GetTLSConfig(ca.Option{})
 		if err == nil {
 			// Mihomo's TLS fork is not assignable to crypto/tls. An empty

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -27,11 +28,11 @@ type serveOptions struct {
 
 func newServeCommand(cfg *config) *cobra.Command {
 	opts := serveOptions{
-		listen:    firstNonEmpty(cfg.env[envconfig.Listen], app.DefaultListen),
+		listen:    cmp.Or(cfg.env[envconfig.Listen], app.DefaultListen),
 		token:     cfg.env[envconfig.Token],
-		path:      firstNonEmpty(cfg.env[envconfig.MCPPath], app.DefaultMCPPath),
+		path:      cmp.Or(cfg.env[envconfig.MCPPath], app.DefaultMCPPath),
 		maxOutput: 1 << 20,
-		logLevel:  firstNonEmpty(cfg.env[envconfig.LogLevel], "info"),
+		logLevel:  cmp.Or(cfg.env[envconfig.LogLevel], "info"),
 	}
 	cmd := &cobra.Command{
 		Use:   "serve",

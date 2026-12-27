@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -236,11 +237,8 @@ func (r nodeHTTPRecordingRenderer) RenderWithReport(ctx context.Context, nodes [
 
 func TestScriptHTTPSelectsRequestedCore(t *testing.T) {
 	cores := append([]string{}, nodeHTTPCompiledCores...)
-	for _, core := range nodeHTTPCompiledCores {
-		if core == "sing-box" {
-			cores = append(cores, "")
-			break
-		}
+	if slices.Contains(nodeHTTPCompiledCores, "sing-box") {
+		cores = append(cores, "")
 	}
 	for _, core := range cores {
 		name := core

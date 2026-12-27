@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 	"net"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -111,7 +111,7 @@ func (e *Engine) BackendSummary() []domain.ProbeBackendSummary {
 	for method := range e.backends {
 		methods = append(methods, string(method))
 	}
-	sort.Strings(methods)
+	slices.Sort(methods)
 	for _, method := range methods {
 		for _, backend := range e.backends[domain.ProbeMethod(method)] {
 			item := domain.ProbeBackendSummary{

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
@@ -48,7 +49,7 @@ func (s *Service) getFile(ctx context.Context, req domain.FileRequest, state *fi
 	if storedRequest {
 		ctx = withFileCacheOwner(ctx, spec.Name)
 	}
-	ctx = processor.WithTraceScope(ctx, "file:"+firstNonEmptyString(spec.Name, req.Name, "inline"))
+	ctx = processor.WithTraceScope(ctx, "file:"+cmp.Or(spec.Name, req.Name, "inline"))
 	if spec.Name != "" {
 		if state.stack[spec.Name] {
 			return nil, &domain.AppError{

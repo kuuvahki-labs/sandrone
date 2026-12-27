@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -385,12 +386,8 @@ func mergeScriptArgs(configArgs map[string]any, requestArgs map[string]any) map[
 		return nil
 	}
 	out := make(map[string]any, len(configArgs)+len(requestArgs))
-	for key, value := range configArgs {
-		out[key] = value
-	}
-	for key, value := range requestArgs {
-		out[key] = value
-	}
+	maps.Copy(out, configArgs)
+	maps.Copy(out, requestArgs)
 	return out
 }
 

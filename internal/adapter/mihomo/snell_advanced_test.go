@@ -39,7 +39,7 @@ proxies:
 	require.Len(t, nodes, 1)
 	require.Equal(t, &domain.SnellOptions{
 		Version:           5,
-		Reuse:             boolPointer(true),
+		Reuse:             new(true),
 		ClientFingerprint: "chrome",
 		ShadowTLS: &domain.ShadowTLSOptions{
 			Password: "shadow-secret", Host: "cdn.example.com", Version: 3,
@@ -59,5 +59,3 @@ proxies:
 		require.True(t, strings.Contains(body, expected), body)
 	}
 }
-
-func boolPointer(value bool) *bool { return &value }

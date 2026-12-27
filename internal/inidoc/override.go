@@ -142,11 +142,11 @@ func assignmentKey(value string) (string, bool) {
 	if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, ";") {
 		return "", false
 	}
-	separator := strings.IndexByte(value, '=')
-	if separator < 0 {
+	before, _, ok := strings.Cut(value, "=")
+	if !ok {
 		return "", false
 	}
-	key := strings.TrimSpace(value[:separator])
+	key := strings.TrimSpace(before)
 	return key, key != "" && !strings.ContainsRune(key, ',')
 }
 

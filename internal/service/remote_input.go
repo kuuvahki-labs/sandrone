@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -268,10 +269,8 @@ func autoSubscriptionCandidateFormats(content []byte) []string {
 		if format == "" {
 			return
 		}
-		for _, candidate := range candidates {
-			if candidate == format {
-				return
-			}
+		if slices.Contains(candidates, format) {
+			return
 		}
 		candidates = append(candidates, format)
 	}

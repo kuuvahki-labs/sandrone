@@ -87,7 +87,7 @@ func (b *TCPBackend) probeNode(ctx context.Context, req domain.ProbeRequest, nod
 	}
 	address := net.JoinHostPort(node.Server, strconv.Itoa(int(node.Port)))
 	var lastErr error
-	for attempt := 0; attempt < attempts; attempt++ {
+	for range attempts {
 		attemptCtx, cancel := context.WithTimeout(ctx, timeout)
 		start := b.now()
 		conn, err := dialer.DialContext(attemptCtx, "tcp", address)

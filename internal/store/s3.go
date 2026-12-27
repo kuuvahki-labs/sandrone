@@ -171,11 +171,10 @@ func (s *S3Store) ListPrefix(ctx context.Context, prefix string) ([]ListedEntry,
 		if _, exists := entries[logical]; exists {
 			return nil, fmt.Errorf("s3 list %s: duplicate logical key %s", prefix, logical)
 		}
-		entries[logical] = ListedEntry{Version: aws.ToString(object.ETag), Entry: Entry{
+		entries[logical] = ListedEntry{Version: aws.ToString(object.ETag),
 			Key:     logical,
 			Size:    aws.ToInt64(object.Size),
-			ModTime: aws.ToTime(object.LastModified),
-		}}
+			ModTime: aws.ToTime(object.LastModified)}
 	}
 
 	objectKeys := make([]string, 0, len(entries))
@@ -190,7 +189,7 @@ func (s *S3Store) ListPrefix(ctx context.Context, prefix string) ([]ListedEntry,
 				}
 				continue
 			}
-			entries[dir] = ListedEntry{Entry: Entry{Key: dir, IsDir: true}}
+			entries[dir] = ListedEntry{Key: dir, IsDir: true}
 		}
 	}
 

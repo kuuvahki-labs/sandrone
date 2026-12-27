@@ -1,7 +1,7 @@
 package mihomo
 
 import (
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -43,7 +43,7 @@ func orderedMapNode(values map[string]any, order []string) *yaml.Node {
 			extra = append(extra, key)
 		}
 	}
-	sort.Strings(extra)
+	slices.Sort(extra)
 	for _, key := range extra {
 		node.Content = append(node.Content, scalarNode(key), valueNode(values[key]))
 	}
@@ -160,8 +160,8 @@ func durationSecondsOrString(value string) any {
 		return nil
 	}
 	trimmed := strings.TrimSpace(value)
-	if strings.HasSuffix(trimmed, "s") {
-		if n, err := strconv.Atoi(strings.TrimSuffix(trimmed, "s")); err == nil {
+	if before, ok := strings.CutSuffix(trimmed, "s"); ok {
+		if n, err := strconv.Atoi(before); err == nil {
 			return n
 		}
 	}

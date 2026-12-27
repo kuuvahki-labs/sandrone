@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -48,7 +48,7 @@ func summarizeFormatCapability(capability domain.FormatCapability) domain.Format
 	for revision := range revisions {
 		revisionList = append(revisionList, revision)
 	}
-	sort.Strings(revisionList)
+	slices.Sort(revisionList)
 	return domain.FormatCapabilitySummary{
 		Direction:  capability.Direction,
 		Format:     capability.Format,

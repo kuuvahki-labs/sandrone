@@ -202,7 +202,6 @@ func TestValidateTLSClientFingerprint(t *testing.T) {
 		"chrome_psk", "chrome_psk_shuffle", "chrome_padding_psk_shuffle", "chrome_pq", "chrome_pq_psk",
 	}
 	for _, fingerprint := range valid {
-		fingerprint := fingerprint
 		t.Run("valid_"+fingerprint, func(t *testing.T) {
 			t.Parallel()
 			node := base
@@ -212,7 +211,6 @@ func TestValidateTLSClientFingerprint(t *testing.T) {
 	}
 
 	for _, fingerprint := range []string{" Chrome", "chrome bad", "chrome/1", "chrome\n"} {
-		fingerprint := fingerprint
 		t.Run("invalid_"+fingerprint, func(t *testing.T) {
 			t.Parallel()
 			node := base

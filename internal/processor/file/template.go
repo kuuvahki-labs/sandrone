@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -45,12 +46,8 @@ func (p *templateProc) Name() string { return "template" }
 
 func (p *templateProc) ApplyFile(_ context.Context, in domain.FileProcessInput) (domain.FileProcessOutput, error) {
 	merged := make(map[string]string, len(p.vars)+len(in.Request.Meta))
-	for k, v := range in.Request.Meta {
-		merged[k] = v
-	}
-	for k, v := range p.vars {
-		merged[k] = v
-	}
+	maps.Copy(merged, in.Request.Meta)
+	maps.Copy(merged, p.vars)
 	body, err := substitute(in.File.Content, p.open, p.close, merged)
 	if err != nil {
 		return domain.FileProcessOutput{File: in.File}, &domain.AppError{
@@ -81,17 +78,17 @@ func substitute(content []byte, open, close string, vars map[string]string) ([]b
 		}
 		out.WriteString(src[:start])
 		rest := src[start+len(open):]
-		end := strings.Index(rest, close)
-		if end < 0 {
+		before, after, ok0 := strings.Cut(rest, close)
+		if !ok0 {
 			return nil, fmt.Errorf("unterminated template delimiter at offset %d", start)
 		}
-		key := strings.TrimSpace(rest[:end])
+		key := strings.TrimSpace(before)
 		value, ok := vars[key]
 		if !ok {
 			return nil, fmt.Errorf("template variable %q undefined", key)
 		}
 		out.WriteString(value)
-		src = rest[end+len(close):]
+		src = after
 	}
 	return out.Bytes(), nil
 }

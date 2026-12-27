@@ -826,7 +826,7 @@ func TestServiceTransientRemoteFetchUsesRuntimeDefaultOnEveryRequest(t *testing.
 		}
 	})
 
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		_, err := svc.Convert(context.Background(), domain.ConvertRequest{
 			ToFormat: "json-nodes",
 			Remote:   &domain.RemoteInput{URL: server.URL},

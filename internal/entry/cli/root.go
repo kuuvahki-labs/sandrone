@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -149,7 +150,7 @@ func newConfig(opts ...Option) *config {
 	for _, opt := range opts {
 		opt(cfg)
 	}
-	cfg.dataDir = firstNonEmpty(cfg.env[envconfig.DataDir], defaultDataDir)
+	cfg.dataDir = cmp.Or(cfg.env[envconfig.DataDir], defaultDataDir)
 	return cfg
 }
 
@@ -189,13 +190,4 @@ func (cfg *config) newStore(ctx context.Context) (store.Store, app.StorageConfig
 		return nil, app.StorageConfig{}, err
 	}
 	return rawStore, storageConfig, nil
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if value != "" {
-			return value
-		}
-	}
-	return ""
 }

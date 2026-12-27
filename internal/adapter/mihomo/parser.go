@@ -1,6 +1,7 @@
 package mihomo
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"fmt"
@@ -88,15 +89,15 @@ func parseMihomoProxy(proxy map[string]any, nodeIndex int) (domain.NodeIR, []dom
 		return node, nil, err
 	}
 	if node.Name == "" {
-		node.Name = firstNonEmpty(node.Server, typ)
+		node.Name = cmp.Or(node.Server, typ)
 	}
 	if port, err := shared.Uint16Value(proxy["port"]); err == nil {
 		node.Port = port
 	}
-	node.Username = firstNonEmpty(shared.StringValue(proxy["username"]), shared.StringValue(proxy["user"]))
+	node.Username = cmp.Or(shared.StringValue(proxy["username"]), shared.StringValue(proxy["user"]))
 	node.Password = shared.StringValue(proxy["password"])
 	node.UUID = shared.StringValue(proxy["uuid"])
-	node.Cipher = firstNonEmpty(shared.StringValue(proxy["cipher"]), shared.StringValue(proxy["method"]))
+	node.Cipher = cmp.Or(shared.StringValue(proxy["cipher"]), shared.StringValue(proxy["method"]))
 	switch node.Type {
 	case domain.NodeTypeShadowsocks:
 		node.Cipher = shared.NormalizeShadowsocksCipher(node.Cipher)
@@ -210,7 +211,7 @@ func parseMihomoTLS(node *domain.NodeIR, proxy map[string]any) {
 	}
 	node.TLS = &domain.TLSOptions{
 		Enabled:            tlsEnabled || node.Type == domain.NodeTypeTrojan || node.Type == domain.NodeTypeHysteria || node.Type == domain.NodeTypeHysteria2 || node.Type == domain.NodeTypeTUIC || node.Type == domain.NodeTypeAnyTLS,
-		ServerName:         firstNonEmpty(shared.StringValue(proxy["servername"]), shared.StringValue(proxy["sni"])),
+		ServerName:         cmp.Or(shared.StringValue(proxy["servername"]), shared.StringValue(proxy["sni"])),
 		InsecureSkipVerify: shared.BoolValue(proxy["skip-cert-verify"]),
 		ALPN:               shared.StringSliceValue(proxy["alpn"]),
 		ClientFingerprint:  shared.StringValue(proxy["client-fingerprint"]),
@@ -402,13 +403,13 @@ func parseMihomoUDPOverTCP(node *domain.NodeIR, proxy map[string]any) {
 		return
 	}
 	node.UDPOverTCP = &domain.UDPOverTCPOptions{Enabled: true}
-	if version, err := shared.IntValue(firstNonEmpty(shared.StringValue(proxy["udp-over-tcp-version"]), shared.StringValue(proxy["udp-over-stream-version"]))); err == nil {
+	if version, err := shared.IntValue(cmp.Or(shared.StringValue(proxy["udp-over-tcp-version"]), shared.StringValue(proxy["udp-over-stream-version"]))); err == nil {
 		node.UDPOverTCP.Version = version
 	}
 }
 
 func parseMihomoSnell(node *domain.NodeIR, proxy map[string]any) {
-	node.Password = firstNonEmpty(shared.StringValue(proxy["psk"]), node.Password)
+	node.Password = cmp.Or(shared.StringValue(proxy["psk"]), node.Password)
 	node.Snell = &domain.SnellOptions{
 		Version:           intValueZero(proxy["version"]),
 		ClientFingerprint: shared.StringValue(proxy["client-fingerprint"]),

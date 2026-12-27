@@ -114,7 +114,7 @@ func (h *handler) serveStatic(w http.ResponseWriter, r *http.Request, name strin
 }
 
 func acceptsBrotli(header string) bool {
-	for _, coding := range strings.Split(header, ",") {
+	for coding := range strings.SplitSeq(header, ",") {
 		parts := strings.Split(coding, ";")
 		if !strings.EqualFold(strings.TrimSpace(parts[0]), "br") {
 			continue

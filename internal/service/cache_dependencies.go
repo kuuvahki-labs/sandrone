@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/buildinfo"
@@ -55,7 +55,7 @@ func (s *Service) snapshotCacheDependencies(ctx context.Context, refs []domain.R
 	for key := range unique {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	out := make([]cacheDependencyRevision, 0, len(keys))
 	for _, key := range keys {
 		ref := unique[key]

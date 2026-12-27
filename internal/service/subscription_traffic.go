@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"math/big"
@@ -23,10 +24,10 @@ func (s *Service) subscriptionTrafficFromRemote(sub domain.Subscription, remote 
 	if !hasUsage {
 		return nil, warnings
 	}
-	appURL := strings.TrimSpace(firstNonEmptyString(remote.Headers.Get("Profile-Web-Page-Url"), valueFromTrafficFields(raw, "app_url")))
-	planName := strings.TrimSpace(firstNonEmptyString(remote.Headers.Get("Plan-Name"), remote.Headers.Get("Profile-Title"), valueFromTrafficFields(raw, "plan_name")))
-	item.AppURL = firstNonEmptyString(item.AppURL, appURL)
-	item.PlanName = firstNonEmptyString(item.PlanName, planName)
+	appURL := strings.TrimSpace(cmp.Or(remote.Headers.Get("Profile-Web-Page-Url"), valueFromTrafficFields(raw, "app_url")))
+	planName := strings.TrimSpace(cmp.Or(remote.Headers.Get("Plan-Name"), remote.Headers.Get("Profile-Title"), valueFromTrafficFields(raw, "plan_name")))
+	item.AppURL = cmp.Or(item.AppURL, appURL)
+	item.PlanName = cmp.Or(item.PlanName, planName)
 	if item.ObservedAt == "" {
 		item.ObservedAt = s.now().UTC().Format(time.RFC3339)
 	}

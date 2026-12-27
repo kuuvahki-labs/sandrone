@@ -318,7 +318,7 @@ func previewDiffOps(before, after []domain.NodeIR) []previewDiffStep {
 	steps := make([]previewDiffStep, 0, max(len(before), len(after)))
 	removedEmitted := make([]bool, len(before))
 	emitRemovedBefore := func(limit int) {
-		for beforeIndex := 0; beforeIndex < limit; beforeIndex++ {
+		for beforeIndex := range limit {
 			if beforeToAfter[beforeIndex] != -1 || removedEmitted[beforeIndex] {
 				continue
 			}

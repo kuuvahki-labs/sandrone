@@ -3,7 +3,8 @@ package service
 import (
 	"context"
 	"fmt"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -148,7 +149,7 @@ func fileMemoKey(name string, args map[string]string) string {
 	for key := range args {
 		keys = append(keys, key)
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	var b strings.Builder
 	b.WriteString(name)
 	for _, key := range keys {
@@ -169,9 +170,7 @@ func optionalRequestArgs(argSets ...map[string]string) map[string]string {
 		if out == nil {
 			out = map[string]string{}
 		}
-		for key, value := range args {
-			out[key] = value
-		}
+		maps.Copy(out, args)
 	}
 	return out
 }
@@ -285,10 +284,8 @@ func appendResourceRef(refs []domain.ResourceRef, ref domain.ResourceRef) []doma
 	if ref.Kind == "" || ref.Name == "" {
 		return refs
 	}
-	for _, existing := range refs {
-		if existing == ref {
-			return refs
-		}
+	if slices.Contains(refs, ref) {
+		return refs
 	}
 	return append(refs, ref)
 }

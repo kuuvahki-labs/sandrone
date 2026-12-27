@@ -2,6 +2,7 @@ package singbox
 
 import (
 	"encoding/json/v2"
+	"maps"
 	"net/url"
 	"strconv"
 	"strings"
@@ -241,9 +242,7 @@ func renderHysteria2(node domain.NodeIR) (map[string]any, bool, map[string]bool,
 		if err := json.Unmarshal(rawIdentity, &fields); err != nil {
 			return nil, false, nil, nil, domain.WrapError(domain.CodeRenderFailed, "restore sing-box Hysteria2 TLS client identity", err)
 		}
-		for key, value := range fields {
-			identity[key] = value
-		}
+		maps.Copy(identity, fields)
 		out["tls"] = identity
 		skipRaw["sing-box.tls.client_identity"] = true
 	}

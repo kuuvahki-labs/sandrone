@@ -1,6 +1,7 @@
 package uri
 
 import (
+	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -63,7 +64,7 @@ func parseVMessAEAD(raw string) (domain.NodeIR, *domain.SourceInfo, error) {
 	node.Server = host
 	node.Port = port
 	node.UUID = u.User.Username()
-	node.Cipher = firstNonEmpty(values.Get("encryption"), "auto")
+	node.Cipher = cmp.Or(values.Get("encryption"), "auto")
 	node.PacketEncoding = shared.NormalizePacketEncoding(shared.QueryFirst(values, "packetEncoding", "packet-encoding"))
 	applyTLSQuery(&node, values)
 	xhttpExtraComplete := applyTransportQuery(&node, values)
@@ -201,7 +202,7 @@ func parseLegacyVMess(raw string) (domain.NodeIR, *domain.SourceInfo, error) {
 	if err := json.Unmarshal(decoded, &doc); err != nil {
 		return node, source, domain.WrapError(domain.CodeParseFailed, "unmarshal vmess json", err)
 	}
-	node.Name = shared.DecodeName(fragment, firstNonEmpty(shared.StringValue(doc["ps"]), shared.StringValue(doc["name"]), shared.StringValue(doc["remarks"]), shared.StringValue(doc["add"]), "vmess"))
+	node.Name = shared.DecodeName(fragment, cmp.Or(shared.StringValue(doc["ps"]), shared.StringValue(doc["name"]), shared.StringValue(doc["remarks"]), shared.StringValue(doc["add"]), "vmess"))
 	node.Server = shared.StringValue(doc["add"])
 	if node.Server == "" {
 		return node, source, domain.NewError(domain.CodeParseFailed, "missing vmess server")
@@ -215,12 +216,12 @@ func parseLegacyVMess(raw string) (domain.NodeIR, *domain.SourceInfo, error) {
 		return node, source, domain.NewError(domain.CodeParseFailed, "invalid vmess port")
 	}
 	node.Port = port
-	node.UUID = firstNonEmpty(shared.StringValue(doc["id"]), shared.StringValue(doc["uuid"]))
+	node.UUID = cmp.Or(shared.StringValue(doc["id"]), shared.StringValue(doc["uuid"]))
 	if node.UUID == "" {
 		return node, source, domain.NewError(domain.CodeParseFailed, "missing vmess uuid")
 	}
-	node.Cipher = firstNonEmpty(shared.StringValue(doc["scy"]), shared.StringValue(doc["security"]), shared.StringValue(doc["cipher"]), "auto")
-	if alterID, err := shared.IntValue(firstNonEmpty(shared.StringValue(doc["aid"]), shared.StringValue(doc["alterId"]), shared.StringValue(doc["alter_id"]))); err == nil {
+	node.Cipher = cmp.Or(shared.StringValue(doc["scy"]), shared.StringValue(doc["security"]), shared.StringValue(doc["cipher"]), "auto")
+	if alterID, err := shared.IntValue(cmp.Or(shared.StringValue(doc["aid"]), shared.StringValue(doc["alterId"]), shared.StringValue(doc["alter_id"]))); err == nil {
 		node.AlterID = alterID
 	}
 	node.PacketEncoding = shared.NormalizePacketEncoding(shared.StringValue(doc["packetEncoding"]))
@@ -228,25 +229,19 @@ func parseLegacyVMess(raw string) (domain.NodeIR, *domain.SourceInfo, error) {
 		node.PacketEncoding = shared.NormalizePacketEncoding(shared.StringValue(doc["packet-encoding"]))
 	}
 	node.TLS = &domain.TLSOptions{}
-	if tlsVal := firstNonEmpty(shared.StringValue(doc["tls"]), shared.StringValue(doc["streamSecurity"])); tlsVal != "" && tlsVal != "none" {
+	if tlsVal := cmp.Or(shared.StringValue(doc["tls"]), shared.StringValue(doc["streamSecurity"])); tlsVal != "" && tlsVal != "none" {
 		node.TLS.Enabled = true
 	}
-	if sni := firstNonEmpty(shared.StringValue(doc["sni"]), shared.StringValue(doc["servername"]), shared.StringValue(doc["serverName"])); sni != "" {
+	if sni := cmp.Or(shared.StringValue(doc["sni"]), shared.StringValue(doc["servername"]), shared.StringValue(doc["serverName"])); sni != "" {
 		node.TLS.ServerName = sni
 	}
-	if insecure := firstNonEmpty(
-		shared.StringValue(doc["allowInsecure"]),
-		shared.StringValue(doc["allow_insecure"]),
-		shared.StringValue(doc["allow-insecure"]),
-		shared.StringValue(doc["skip-cert-verify"]),
-		shared.StringValue(doc["insecure"]),
-	); insecure != "" {
+	if insecure := cmp.Or(shared.StringValue(doc["allowInsecure"]), shared.StringValue(doc["allow_insecure"]), shared.StringValue(doc["allow-insecure"]), shared.StringValue(doc["skip-cert-verify"]), shared.StringValue(doc["insecure"])); insecure != "" {
 		node.TLS.InsecureSkipVerify = shared.BoolValue(insecure)
 	}
 	if fp := shared.StringValue(doc["fp"]); fp != "" {
 		node.TLS.ClientFingerprint = fp
 	}
-	if pcs := firstNonEmpty(shared.StringValue(doc["pcs"]), shared.StringValue(doc["fingerprint"]), shared.StringValue(doc["pinSHA256"])); pcs != "" {
+	if pcs := cmp.Or(shared.StringValue(doc["pcs"]), shared.StringValue(doc["fingerprint"]), shared.StringValue(doc["pinSHA256"])); pcs != "" {
 		node.TLS.Fingerprint = pcs
 	}
 	alpn, alpnKnown := parseLegacyVMessALPN(doc["alpn"])
@@ -258,26 +253,14 @@ func parseLegacyVMess(raw string) (domain.NodeIR, *domain.SourceInfo, error) {
 	} else {
 		node.TLS = nil
 	}
-	network := firstNonEmpty(shared.StringValue(doc["net"]), shared.StringValue(doc["network"]))
-	host := firstNonEmpty(
-		shared.StringValue(doc["host"]),
-		shared.StringValue(doc["wsHost"]),
-		shared.StringValue(doc["requestHost"]),
-		shared.StringValue(doc["ws-host"]),
-		shared.StringValue(doc["http-host"]),
-	)
-	path := firstNonEmpty(
-		shared.StringValue(doc["path"]),
-		shared.StringValue(doc["wsPath"]),
-		shared.StringValue(doc["wspath"]),
-		shared.StringValue(doc["ws-path"]),
-		shared.StringValue(doc["obfs-uri"]),
-	)
+	network := cmp.Or(shared.StringValue(doc["net"]), shared.StringValue(doc["network"]))
+	host := cmp.Or(shared.StringValue(doc["host"]), shared.StringValue(doc["wsHost"]), shared.StringValue(doc["requestHost"]), shared.StringValue(doc["ws-host"]), shared.StringValue(doc["http-host"]))
+	path := cmp.Or(shared.StringValue(doc["path"]), shared.StringValue(doc["wsPath"]), shared.StringValue(doc["wspath"]), shared.StringValue(doc["ws-path"]), shared.StringValue(doc["obfs-uri"]))
 	host, path, err = splitLegacyVMessHostPath(doc, host, path)
 	if err != nil {
 		return node, source, err
 	}
-	serviceName := firstNonEmpty(shared.StringValue(doc["serviceName"]), shared.StringValue(doc["service_name"]))
+	serviceName := cmp.Or(shared.StringValue(doc["serviceName"]), shared.StringValue(doc["service_name"]))
 	headerType := legacyVMessHTTPHeaderType(doc, network)
 	if headerType == "http" && network == "" {
 		network = "tcp"

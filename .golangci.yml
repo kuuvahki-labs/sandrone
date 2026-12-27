@@ -18,6 +18,7 @@ linters:
     - gosec
     - ineffassign
     - misspell
+    - modernize
     - nilerr
     - nilnil
     - noctx
@@ -105,6 +106,9 @@ linters:
         - G304 # File paths are validated at service/store boundaries where required.
     govet:
       enable-all: true
+    modernize:
+      disable:
+        - omitzero # encoding/json/v2 omitempty omits empty struct objects ({}), unlike encoding/json v1.
     nolintlint:
       require-explanation: true
       require-specific: true

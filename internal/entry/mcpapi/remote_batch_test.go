@@ -1,6 +1,7 @@
 package mcpapi_test
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -43,9 +44,7 @@ func TestConvertRemoteBatchReportsAndSchema(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			before := fetches.Load()
 			args := map[string]any{"to_format": "json-nodes", "remote_batch": map[string]any{"sources": tc.sources}}
-			for key, value := range tc.extra {
-				args[key] = value
-			}
+			maps.Copy(args, tc.extra)
 			result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "sandrone_convert", Arguments: args})
 			require.NoError(t, err)
 			require.Equal(t, tc.failed, result.IsError)

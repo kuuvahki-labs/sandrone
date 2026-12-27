@@ -395,7 +395,7 @@ func decodeBase64Bytes(s string) ([]byte, bool) {
 }
 
 func looksLikeSubscriptionContent(decoded string) bool {
-	for _, line := range strings.Split(decoded, "\n") {
+	for line := range strings.SplitSeq(decoded, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
@@ -409,7 +409,7 @@ func looksLikeSubscriptionContent(decoded string) bool {
 }
 
 func looksLikeStrictSubscriptionContent(decoded string) bool {
-	for _, line := range strings.Split(decoded, "\n") {
+	for line := range strings.SplitSeq(decoded, "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue

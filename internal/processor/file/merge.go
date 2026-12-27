@@ -7,6 +7,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -408,9 +409,7 @@ func overlayValue(prev, next any) any {
 	nextMap, nextOk := normalizeMap(next).(map[string]any)
 	if prevOk && nextOk {
 		out := map[string]any{}
-		for k, v := range prevMap {
-			out[k] = v
-		}
+		maps.Copy(out, prevMap)
 		for k, v := range nextMap {
 			if v == nil {
 				delete(out, k)
