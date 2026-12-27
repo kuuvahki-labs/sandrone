@@ -3,12 +3,12 @@
 package probe
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/url"
 	"strconv"
+
+	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
 
 func parseURLTestTarget(rawURL string) (urlTestTarget, error) {
@@ -41,17 +41,5 @@ func parseURLTestTarget(rawURL string) (urlTestTarget, error) {
 }
 
 func errorCodeForURLTest(err error) string {
-	if err == nil {
-		return "probe_core_api_failed"
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "probe_timeout"
-	}
-	if netErr, ok := errors.AsType[net.Error](err); ok && netErr.Timeout() {
-		return "probe_timeout"
-	}
-	if errors.Is(err, context.Canceled) {
-		return "probe_context_canceled"
-	}
-	return "probe_core_api_failed"
+	return classifyProbeError(err, domain.CodeProbeCoreAPIFailed)
 }

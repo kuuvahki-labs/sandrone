@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kuuvahki-labs/sandrone/internal/buildinfo"
@@ -40,10 +41,15 @@ type Result struct {
 	Warnings    []domain.Warning
 }
 
+const maxCachedProxyTransports = 16
+
 type Fetcher struct {
-	client      *http.Client
-	resolver    ipResolver
-	dialContext func(context.Context, string, string) (net.Conn, error)
+	client          *http.Client
+	resolver        ipResolver
+	dialContext     func(context.Context, string, string) (net.Conn, error)
+	publicTransport func() (*http.Transport, error)
+	proxyMu         sync.Mutex
+	proxyTransports map[string]*http.Transport
 }
 
 type ipResolver interface {
@@ -71,10 +77,21 @@ func WithDialContext(dial func(context.Context, string, string) (net.Conn, error
 func New(opts ...Option) *Fetcher {
 	dialer := &net.Dialer{}
 	f := &Fetcher{
-		client:      &http.Client{},
-		resolver:    net.DefaultResolver,
-		dialContext: dialer.DialContext,
+		client:          &http.Client{},
+		resolver:        net.DefaultResolver,
+		dialContext:     dialer.DialContext,
+		proxyTransports: map[string]*http.Transport{},
 	}
+	f.publicTransport = sync.OnceValues(func() (*http.Transport, error) {
+		baseTransport, ok := http.DefaultTransport.(*http.Transport)
+		if !ok {
+			return nil, domain.NewError(domain.CodeInvalidArgument, "default HTTP transport is not configurable")
+		}
+		transport := baseTransport.Clone()
+		transport.Proxy = nil
+		transport.DialContext = f.publicDialContext
+		return transport, nil
+	})
 	for _, opt := range opts {
 		opt(f)
 	}
@@ -173,28 +190,14 @@ func (f *Fetcher) clientFor(proxyURL string, timeout time.Duration, publicOnly b
 		if proxyURL != "" {
 			return nil, domain.NewError(domain.CodeInvalidArgument, "public remote fetch does not support a proxy")
 		}
-		baseTransport, ok := http.DefaultTransport.(*http.Transport)
-		if !ok {
-			return nil, domain.NewError(domain.CodeInvalidArgument, "default HTTP transport is not configurable")
+		transport, err := f.publicTransport()
+		if err != nil {
+			return nil, err
 		}
-		transport := baseTransport.Clone()
-		transport.Proxy = nil
-		transport.DialContext = f.publicDialContext
 		return &http.Client{
-			Transport: transport,
-			Timeout:   timeout,
-			CheckRedirect: func(req *http.Request, via []*http.Request) error {
-				if len(via) >= 10 {
-					return domain.NewError(domain.CodeFileInputNotFound, "too many remote redirects")
-				}
-				if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
-					return domain.NewError(domain.CodeInvalidArgument, "remote redirect must use http or https")
-				}
-				if req.URL.Hostname() == "" {
-					return domain.NewError(domain.CodeInvalidArgument, "remote redirect host is required")
-				}
-				return nil
-			},
+			Transport:     transport,
+			Timeout:       timeout,
+			CheckRedirect: checkPublicRedirect,
 		}, nil
 	}
 	if proxyURL == "" {
@@ -211,16 +214,51 @@ func (f *Fetcher) clientFor(proxyURL string, timeout time.Duration, publicOnly b
 	default:
 		return nil, domain.NewError(domain.CodeInvalidArgument, fmt.Sprintf("unsupported remote proxy scheme %q", parsedProxy.Scheme))
 	}
+	transport, err := f.proxyTransport(parsedProxy)
+	if err != nil {
+		return nil, err
+	}
+	return &http.Client{Transport: transport, Timeout: timeout}, nil
+}
+
+func checkPublicRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return domain.NewError(domain.CodeFileInputNotFound, "too many remote redirects")
+	}
+	if req.URL.Scheme != "http" && req.URL.Scheme != "https" {
+		return domain.NewError(domain.CodeInvalidArgument, "remote redirect must use http or https")
+	}
+	if req.URL.Hostname() == "" {
+		return domain.NewError(domain.CodeInvalidArgument, "remote redirect host is required")
+	}
+	return nil
+}
+
+func (f *Fetcher) proxyTransport(parsedProxy *url.URL) (*http.Transport, error) {
+	cacheKey := parsedProxy.String()
+	f.proxyMu.Lock()
+	defer f.proxyMu.Unlock()
+	if existing, ok := f.proxyTransports[cacheKey]; ok {
+		return existing, nil
+	}
 	baseTransport, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return nil, domain.NewError(domain.CodeInvalidArgument, "default HTTP transport is not configurable")
+	}
+	if len(f.proxyTransports) >= maxCachedProxyTransports {
+		for key, evicted := range f.proxyTransports {
+			delete(f.proxyTransports, key)
+			evicted.CloseIdleConnections()
+			break
+		}
 	}
 	transport := baseTransport.Clone()
 	transport.Proxy = http.ProxyURL(parsedProxy)
 	if parsedProxy.Scheme == "https" {
 		transport.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
-	return &http.Client{Transport: transport, Timeout: timeout}, nil
+	f.proxyTransports[cacheKey] = transport
+	return transport, nil
 }
 
 func (f *Fetcher) publicDialContext(ctx context.Context, network, address string) (net.Conn, error) {

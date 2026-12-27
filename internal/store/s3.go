@@ -2,14 +2,16 @@ package store
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -193,11 +195,12 @@ func (s *S3Store) ListPrefix(ctx context.Context, prefix string) ([]ListedEntry,
 		}
 	}
 
-	result := make([]ListedEntry, 0, len(entries))
-	for _, entry := range entries {
-		result = append(result, entry)
+	if len(entries) == 0 {
+		return []ListedEntry{}, nil
 	}
-	sort.Slice(result, func(i, j int) bool { return result[i].Key < result[j].Key })
+	result := slices.SortedFunc(maps.Values(entries), func(a, b ListedEntry) int {
+		return cmp.Compare(a.Key, b.Key)
+	})
 	return result, nil
 }
 

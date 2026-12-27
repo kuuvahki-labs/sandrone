@@ -9,7 +9,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"net"
-	"sync"
 	"time"
 
 	box "github.com/sagernet/sing-box"
@@ -78,7 +77,6 @@ func (b *SingBoxBackend) Probe(ctx context.Context, backendReq BackendRequest, n
 	timeout := timeoutFromRequest(req)
 	connectTimeout := connectTimeoutFromRequest(req)
 	attempts := attemptsFromRequest(req)
-	concurrency := concurrencyFromRequest(req)
 	options, err := singBoxOptions(boxCtx, backendReq.Payload, singBoxRuntimeOptions{
 		autoDetectInterface: autoDetectInterfaceFromRequest(req),
 		connectTimeout:      connectTimeout,
@@ -93,40 +91,21 @@ func (b *SingBoxBackend) Probe(ctx context.Context, backendReq BackendRequest, n
 	}
 	defer func() { _ = instance.Close() }()
 
-	results := make([]domain.NodeProbeResult, len(nodes))
-	sem := make(chan struct{}, concurrency)
-	var wg sync.WaitGroup
-	for i, node := range nodes {
-		wg.Go(func() {
-			defer recoverProbeWorkerPanic(&results[i], req, node, string(domain.CodeProbeCoreAPIFailed))
-			if message, ok := skipped[i]; ok {
-				if message == "" {
-					message = "sing-box outbound was skipped by renderer"
-				}
-				results[i] = resultForError(req, node, string(domain.CodeProbeNodeUnsupported), errors.New(message), b.now())
-				return
-			}
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				results[i] = resultForError(req, node, "probe_context_canceled", ctx.Err(), b.now())
-				return
-			}
-			probeNode := b.probeNode
-			if b.probeNodeFn != nil {
-				probeNode = b.probeNodeFn
-			}
-			results[i] = probeNode(ctx, req, node, instance, target, expectedStatus, tlsClientConfig, timeout, connectTimeout, attempts)
-		})
+	probeNode := b.probeNode
+	if b.probeNodeFn != nil {
+		probeNode = b.probeNodeFn
 	}
-	wg.Wait()
-
-	report := ReportForResults(b.Name(), b.Version(), string(req.Method), req.Core, nodes, results)
-	for i := range results {
-		results[i].Backend = b.Name()
-	}
-	return &domain.ProbeResult{Results: results, Report: report}, nil
+	return runProbeBatch(ctx, probeBatchConfig{
+		backend:            b,
+		req:                req,
+		nodes:              nodes,
+		skipped:            skipped,
+		defaultSkipMessage: "sing-box outbound was skipped by renderer",
+		panicErrorCode:     string(domain.CodeProbeCoreAPIFailed),
+		now:                b.now,
+	}, func(_ int, node domain.NodeIR) domain.NodeProbeResult {
+		return probeNode(ctx, req, node, instance, target, expectedStatus, tlsClientConfig, timeout, connectTimeout, attempts)
+	}), nil
 }
 
 func (b *SingBoxBackend) probeNode(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, instance *box.Box, target urlTestTarget, expectedStatus expectedStatusMatcher, tlsClientConfig *tls.Config, timeout, connectTimeout time.Duration, attempts int) domain.NodeProbeResult {
@@ -148,6 +127,7 @@ func (b *SingBoxBackend) probeNode(ctx context.Context, req domain.ProbeRequest,
 			resetStartAfterDial: func(conn net.Conn) bool {
 				return N.NeedHandshakeForWrite(conn)
 			},
+			now: b.now,
 		})
 		if err == nil {
 			return successResult(req, node, int(delay/time.Millisecond), b.now())
@@ -229,7 +209,6 @@ func (b *SingBoxNTPBackend) Probe(ctx context.Context, backendReq BackendRequest
 	timeout := timeoutFromRequest(req)
 	connectTimeout := connectTimeoutFromRequest(req)
 	attempts := attemptsFromRequest(req)
-	concurrency := concurrencyFromRequest(req)
 	options, err := singBoxOptions(boxCtx, backendReq.Payload, singBoxRuntimeOptions{
 		autoDetectInterface: autoDetectInterfaceFromRequest(req),
 		connectTimeout:      connectTimeout,
@@ -244,36 +223,17 @@ func (b *SingBoxNTPBackend) Probe(ctx context.Context, backendReq BackendRequest
 	}
 	defer func() { _ = instance.Close() }()
 
-	results := make([]domain.NodeProbeResult, len(nodes))
-	sem := make(chan struct{}, concurrency)
-	var wg sync.WaitGroup
-	for i, node := range nodes {
-		wg.Go(func() {
-			defer recoverProbeWorkerPanic(&results[i], req, node, string(domain.CodeProbeUDPNTPFailed))
-			if message, ok := skipped[i]; ok {
-				if message == "" {
-					message = "sing-box outbound was skipped by renderer"
-				}
-				results[i] = resultForError(req, node, string(domain.CodeProbeNodeUnsupported), errors.New(message), b.now())
-				return
-			}
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				results[i] = resultForError(req, node, "probe_context_canceled", ctx.Err(), b.now())
-				return
-			}
-			results[i] = b.probeNode(ctx, req, node, instance, timeout, connectTimeout, attempts)
-		})
-	}
-	wg.Wait()
-
-	report := ReportForResults(b.Name(), b.Version(), string(req.Method), req.Core, nodes, results)
-	for i := range results {
-		results[i].Backend = b.Name()
-	}
-	return &domain.ProbeResult{Results: results, Report: report}, nil
+	return runProbeBatch(ctx, probeBatchConfig{
+		backend:            b,
+		req:                req,
+		nodes:              nodes,
+		skipped:            skipped,
+		defaultSkipMessage: "sing-box outbound was skipped by renderer",
+		panicErrorCode:     string(domain.CodeProbeUDPNTPFailed),
+		now:                b.now,
+	}, func(_ int, node domain.NodeIR) domain.NodeProbeResult {
+		return b.probeNode(ctx, req, node, instance, timeout, connectTimeout, attempts)
+	}), nil
 }
 
 func (b *SingBoxNTPBackend) probeNode(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, instance *box.Box, timeout, connectTimeout time.Duration, attempts int) domain.NodeProbeResult {
@@ -339,36 +299,37 @@ func (b *SingBoxNTPBackend) ntpRoundTripStage(ctx context.Context, outbound inte
 	if deadline, ok := ioCtx.Deadline(); ok {
 		_ = conn.SetDeadline(deadline)
 	}
+	stopCancel := context.AfterFunc(ioCtx, func() {
+		_ = conn.SetDeadline(time.Unix(1, 0))
+	})
+	defer stopCancel()
 	packet := make([]byte, 48)
 	packet[0] = 0x1B
 	if writer, ok := conn.(interface{ Write([]byte) (int, error) }); ok {
 		if _, err := writer.Write(packet); err != nil {
+			if ctxErr := ioCtx.Err(); ctxErr != nil {
+				return 0, ctxErr
+			}
 			return 0, err
 		}
 	} else if _, err := conn.WriteTo(packet, destination); err != nil {
+		if ctxErr := ioCtx.Err(); ctxErr != nil {
+			return 0, ctxErr
+		}
 		return 0, err
 	}
 	buf := make([]byte, 512)
 	if _, _, err := conn.ReadFrom(buf); err != nil {
+		if ctxErr := ioCtx.Err(); ctxErr != nil {
+			return 0, ctxErr
+		}
 		return 0, err
 	}
 	return b.now().Sub(start), nil
 }
 
 func errorCodeForUDPNTP(err error) string {
-	if err == nil {
-		return string(domain.CodeProbeUDPNTPFailed)
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return string(domain.CodeProbeTimeout)
-	}
-	if errors.Is(err, context.Canceled) {
-		return "probe_context_canceled"
-	}
-	if netErr, ok := errors.AsType[net.Error](err); ok && netErr.Timeout() {
-		return string(domain.CodeProbeTimeout)
-	}
-	return string(domain.CodeProbeUDPNTPFailed)
+	return classifyProbeError(err, domain.CodeProbeUDPNTPFailed)
 }
 
 // startSingBox is shared by probe and script HTTP execution.

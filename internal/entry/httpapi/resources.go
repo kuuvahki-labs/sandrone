@@ -140,14 +140,7 @@ func validateOptionalPublicResourceName(label string, name string) error {
 }
 
 func validateRequiredPublicResourceName(label string, name string) error {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return domain.NewError(domain.CodeInvalidArgument, label+" is required")
-	}
-	if strings.Contains(name, "/") || strings.Contains(name, "\\") || name == "." || name == ".." {
-		return domain.NewError(domain.CodeInvalidArgument, label+" must be a single path segment")
-	}
-	return nil
+	return domain.ValidatePublicResourceName(label, name)
 }
 
 func subscriptionActionName(r *http.Request) (string, string, error) {

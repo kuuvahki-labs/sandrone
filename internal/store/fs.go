@@ -1,13 +1,14 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"sync"
 
 	"github.com/spf13/afero"
@@ -148,8 +149,8 @@ func (s *FSStore) List(_ context.Context, prefix string) ([]Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	sort.Slice(entries, func(i, j int) bool {
-		return entries[i].Key < entries[j].Key
+	slices.SortFunc(entries, func(a, b Entry) int {
+		return cmp.Compare(a.Key, b.Key)
 	})
 	return entries, nil
 }

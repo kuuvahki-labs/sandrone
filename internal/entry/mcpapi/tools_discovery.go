@@ -1,11 +1,13 @@
 package mcpapi
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json/v2"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -110,8 +112,8 @@ func listResources(ctx context.Context, rt *app.Runtime, input listResourcesInpu
 	if err != nil {
 		return listResourcesOutput{}, err
 	}
-	sort.Slice(items, func(i, j int) bool {
-		return listedResourceOffset(items[i]) < listedResourceOffset(items[j])
+	slices.SortFunc(items, func(a, b listedResource) int {
+		return cmp.Compare(listedResourceOffset(a), listedResourceOffset(b))
 	})
 	start := sort.Search(len(items), func(index int) bool {
 		return listedResourceOffset(items[index]) > offset

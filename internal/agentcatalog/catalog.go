@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strconv"
@@ -555,12 +556,7 @@ func parameterExamples(examples []map[string]any) []domain.Parameters[any] {
 	out := make([]domain.Parameters[any], 0, len(examples))
 	for _, example := range examples {
 		entries := make(domain.Parameters[any], 0, len(example))
-		keys := make([]string, 0, len(example))
-		for key := range example {
-			keys = append(keys, key)
-		}
-		slices.Sort(keys)
-		for _, key := range keys {
+		for _, key := range slices.Sorted(maps.Keys(example)) {
 			entries = append(entries, domain.Parameter[any]{Key: key, Value: example[key], Enabled: true})
 		}
 		out = append(out, entries)

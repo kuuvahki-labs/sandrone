@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -10,7 +11,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 
 	"github.com/kuuvahki-labs/sandrone/internal/app"
@@ -174,15 +174,23 @@ func checkStore(ctx context.Context, rawStore store.Store) (retErr error) {
 }
 
 func checkDataDirWritable(dataDir string) error {
-	fs := afero.NewBasePathFs(afero.NewOsFs(), dataDir)
-	if err := fs.MkdirAll(".", 0o755); err != nil {
+	if err := os.MkdirAll(dataDir, 0o750); err != nil {
 		return err
 	}
-	name := ".sandrone-doctor-check"
-	if err := afero.WriteFile(fs, name, []byte("ok"), 0o644); err != nil {
+	root, err := os.OpenRoot(dataDir)
+	if err != nil {
 		return err
 	}
-	return fs.Remove(name)
+	defer func() { _ = root.Close() }()
+	name := ".sandrone-doctor-" + rand.Text()
+	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, writeErr := file.Write([]byte("ok"))
+	closeErr := file.Close()
+	removeErr := root.Remove(name)
+	return errors.Join(writeErr, closeErr, removeErr)
 }
 
 func doctorCheck(name string, err error) doctorFormatCheck {

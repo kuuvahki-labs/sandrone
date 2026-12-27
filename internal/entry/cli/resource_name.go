@@ -1,17 +1,17 @@
 package cli
 
 import (
-	"fmt"
-	"strings"
+	"errors"
+
+	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
 
 func validateRequiredPublicResourceName(label string, name string) error {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return fmt.Errorf("%s is required", label)
-	}
-	if strings.Contains(name, "/") || strings.Contains(name, "\\") || name == "." || name == ".." {
-		return fmt.Errorf("%s must be a single path segment", label)
+	if err := domain.ValidatePublicResourceName(label, name); err != nil {
+		if appErr, ok := errors.AsType[*domain.AppError](err); ok {
+			return errors.New(appErr.Message)
+		}
+		return err
 	}
 	return nil
 }

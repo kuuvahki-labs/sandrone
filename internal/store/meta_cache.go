@@ -138,10 +138,16 @@ func (s *MetaStore) readSummary[T any](ctx context.Context, entry ListedEntry, g
 	}
 	fingerprint := sha256.Sum256(body)
 	if hit && fingerprint == cached.fingerprint {
-		err = json.Unmarshal(cached.value, &out)
-	} else {
-		out, err = decode(body)
+		if err = json.Unmarshal(cached.value, &out); err != nil {
+			c.invalidate(entry.Key)
+			return out, err
+		}
+		if entry.Version != "" && version == entry.Version {
+			c.put(entry.Key, cachedSummary{value: cached.value, version: version, fingerprint: fingerprint, recheckAt: c.now().Add(summaryRecheckInterval)}, generation)
+		}
+		return out, nil
 	}
+	out, err = decode(body)
 	if err != nil {
 		c.invalidate(entry.Key)
 		return out, err

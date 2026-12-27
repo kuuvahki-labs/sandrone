@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/kuuvahki-labs/sandrone/internal/jsonvalue"
 	"github.com/kuuvahki-labs/sandrone/pkg/sandrone"
 )
 
@@ -218,7 +219,7 @@ func readProcessorSpecs(path string, stdin io.Reader) ([]sandrone.ProcessorSpec,
 		return nil, err
 	}
 	var specs []sandrone.ProcessorSpec
-	if err := decodeJSONResourceDefinition(body, &specs); err != nil {
+	if err := jsonvalue.UnmarshalStrict(body, &specs); err != nil {
 		return nil, fmt.Errorf("decode processor specs: %w", err)
 	}
 	return specs, nil

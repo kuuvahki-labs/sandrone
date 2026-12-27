@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"time"
 
-	cachepkg "github.com/kuuvahki-labs/sandrone/internal/cache"
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 	"github.com/kuuvahki-labs/sandrone/internal/nodevalidation"
 	"github.com/kuuvahki-labs/sandrone/internal/probe"
@@ -532,13 +531,6 @@ func (s *Service) writeProbeNodeGroups(ctx context.Context, req domain.ProbeRequ
 	if err != nil {
 		return err
 	}
-	value, remaining, ok := s.prepareCacheValueWrite[probeCacheValue](ctx, key, time.Duration(req.CacheTTLSeconds)*time.Second)
-	if !ok {
-		return nil
-	}
-	if value.Groups == nil {
-		value.Groups = map[string]probeCacheGroup{}
-	}
 	nodes := make(map[string]cachedNodeProbe, len(groups))
 	for _, group := range groups {
 		if group.Cached == nil {
@@ -546,8 +538,12 @@ func (s *Service) writeProbeNodeGroups(ctx context.Context, req domain.ProbeRequ
 		}
 		nodes[group.ConnectionKey] = *group.Cached
 	}
-	value.Groups[selectorID] = probeCacheGroup{Selector: selector, Nodes: nodes}
-	return cachepkg.SetJSON(ctx, s.cache, key, value, remaining)
+	return s.updateCacheValue(ctx, key, time.Duration(req.CacheTTLSeconds)*time.Second, func(value *probeCacheValue) {
+		if value.Groups == nil {
+			value.Groups = map[string]probeCacheGroup{}
+		}
+		value.Groups[selectorID] = probeCacheGroup{Selector: selector, Nodes: nodes}
+	})
 }
 
 func newProbeCacheSelector(req domain.ProbeRequest, backend domain.ProbeBackendSummary) probeCacheSelector {

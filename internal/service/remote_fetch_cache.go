@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	cachepkg "github.com/kuuvahki-labs/sandrone/internal/cache"
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 	"github.com/kuuvahki-labs/sandrone/internal/fetcher"
 )
@@ -159,14 +158,7 @@ func (s *Service) writeRemoteFetchCache(ctx context.Context, key, entryID string
 	if s.cache == nil || entryID == "" || result == nil {
 		return nil
 	}
-	value, remaining, ok := s.prepareCacheValueWrite[remoteFetchCacheValue](ctx, key, ttl)
-	if !ok {
-		return nil
-	}
-	if value.Records == nil {
-		value.Records = map[string]remoteFetchCacheRecord{}
-	}
-	value.Records[entryID] = remoteFetchCacheRecord{
+	record := remoteFetchCacheRecord{
 		Body:        bytes.Clone(result.Body),
 		Headers:     result.Headers.Clone(),
 		StatusCode:  result.StatusCode,
@@ -174,7 +166,12 @@ func (s *Service) writeRemoteFetchCache(ctx context.Context, key, entryID string
 		SourceRef:   result.SourceRef,
 		Version:     remoteFetchCacheRecordVersion,
 	}
-	return cachepkg.SetJSON(ctx, s.cache, key, value, remaining)
+	return s.updateCacheValue(ctx, key, ttl, func(value *remoteFetchCacheValue) {
+		if value.Records == nil {
+			value.Records = map[string]remoteFetchCacheRecord{}
+		}
+		value.Records[entryID] = record
+	})
 }
 
 func remoteFetchCacheEntryID(input domain.RemoteInput) (string, error) {

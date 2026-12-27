@@ -4,7 +4,6 @@ package mcpapi
 import (
 	"context"
 	"net/http"
-	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -140,14 +139,7 @@ func registerTools(server *mcp.Server, rt *app.Runtime) {
 }
 
 func validateRequiredPublicResourceName(label string, name string) error {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return domain.NewError(domain.CodeInvalidArgument, label+" is required")
-	}
-	if strings.Contains(name, "/") || strings.Contains(name, "\\") || name == "." || name == ".." {
-		return domain.NewError(domain.CodeInvalidArgument, label+" must be a single path segment")
-	}
-	return nil
+	return domain.ValidatePublicResourceName(label, name)
 }
 
 func limitedRenderOutput(rt *app.Runtime, out renderOutput) renderOutput {

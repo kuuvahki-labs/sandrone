@@ -65,14 +65,11 @@ func (s *Service) readResource[T any](ctx context.Context, kind, name string, lo
 	}
 	// Encoding the memo prevents consumers from sharing mutable maps, slices
 	// or pointers. Revisions use the same semantic identity as cache dependencies.
-	body, err := json.Marshal(value)
+	body, err := json.Marshal(value, json.Deterministic(true))
 	if err != nil {
 		return zero, "", err
 	}
-	revision, err := cacheIdentity(value)
-	if err != nil {
-		return zero, "", err
-	}
+	revision := sha256Hex(body)
 	scope.items[key] = resourceRead{body: body, revision: revision}
 	return value, revision, nil
 }

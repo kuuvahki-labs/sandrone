@@ -5,10 +5,19 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"sync"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+var toolErrorSchema = sync.OnceValue(func() *jsonschema.Schema {
+	schema, err := jsonschema.For[toolErrorEnvelope](nil)
+	if err != nil {
+		panic(fmt.Sprintf("infer tool error schema: %v", err))
+	}
+	return schema
+})
 
 func addTool[In, Out any](
 	server *mcp.Server,
@@ -32,14 +41,10 @@ func addTool[In, Out any](
 	if err != nil {
 		panic(fmt.Sprintf("addTool %q: resolve output schema: %v", tool.Name, err))
 	}
-	errorSchema, err := jsonschema.For[toolErrorEnvelope](nil)
-	if err != nil {
-		panic(fmt.Sprintf("addTool %q: infer error schema: %v", tool.Name, err))
-	}
 	registeredTool := *tool
 	registeredTool.OutputSchema = &jsonschema.Schema{
 		Type:  "object",
-		OneOf: []*jsonschema.Schema{outputSchema, errorSchema},
+		OneOf: []*jsonschema.Schema{outputSchema, toolErrorSchema()},
 	}
 
 	server.AddTool(&registeredTool, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -70,16 +75,23 @@ func addTool[In, Out any](
 		if err != nil {
 			return nil, fmt.Errorf("marshal %q output: %w", registeredTool.Name, err)
 		}
-		validatedOutput, _, err := applyToolSchema(outputJSON, outputResolved)
-		if err != nil {
+		if err := validateToolOutput(outputJSON, outputResolved); err != nil {
 			return nil, fmt.Errorf("validate %q output: %w", registeredTool.Name, err)
 		}
-		result.StructuredContent = validatedOutput
+		result.StructuredContent = jsontext.Value(outputJSON)
 		if result.Content == nil {
-			result.Content = []mcp.Content{&mcp.TextContent{Text: string(validatedOutput)}}
+			result.Content = []mcp.Content{&mcp.TextContent{Text: string(outputJSON)}}
 		}
 		return result, nil
 	})
+}
+
+func validateToolOutput(raw []byte, resolved *jsonschema.Resolved) error {
+	var value any
+	if err := decodeToolJSON(raw, &value); err != nil {
+		return fmt.Errorf("decode JSON output: %w", err)
+	}
+	return resolved.Validate(value)
 }
 
 func applyToolSchema(raw jsontext.Value, resolved *jsonschema.Resolved) (jsontext.Value, map[string]any, error) {

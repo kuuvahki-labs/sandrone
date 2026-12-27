@@ -2,6 +2,7 @@
 package agentcatalog
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -183,12 +184,7 @@ func ParameterSchema(values *jsonschema.Schema) *jsonschema.Schema {
 	disabled := any(false)
 	enabled := any(true)
 	item.OneOf = []*jsonschema.Schema{{Properties: map[string]*jsonschema.Schema{"enabled": {Const: &disabled}}}}
-	keys := make([]string, 0, len(values.Properties))
-	for key := range values.Properties {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	for _, key := range keys {
+	for _, key := range slices.Sorted(maps.Keys(values.Properties)) {
 		value := values.Properties[key]
 		name := any(key)
 		item.OneOf = append(item.OneOf, &jsonschema.Schema{Properties: map[string]*jsonschema.Schema{"key": {Const: &name}, "value": value, "enabled": {Const: &enabled}}})

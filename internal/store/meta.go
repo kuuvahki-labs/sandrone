@@ -1,11 +1,12 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,15 +35,12 @@ func (s *MetaStore) GetSubscription(ctx context.Context, name string) (domain.Su
 }
 
 func (s *MetaStore) ListSubscriptions(ctx context.Context) ([]domain.ResourceSummary, error) {
-	return s.list(ctx, "subscription", "subscriptions", func(body []byte, summary *domain.ResourceSummary) {
-		var sub domain.Subscription
-		if err := json.Unmarshal(body, &sub); err != nil {
-			summary.Warning = err.Error()
-			return
-		}
+	return s.listSummaries(ctx, "subscription", "subscriptions", func(sub domain.Subscription, summary *domain.ResourceSummary) {
 		summary.Type = string(sub.Type)
 		summary.DisplayName = sub.DisplayName
 		summary.Format = sub.Format
+		summary.CreatedAt = sub.CreatedAt
+		summary.UpdatedAt = sub.UpdatedAt
 		summary.Meta = sub.Meta
 	})
 }
@@ -60,15 +58,12 @@ func (s *MetaStore) GetFile(ctx context.Context, name string) (domain.FileSpec, 
 }
 
 func (s *MetaStore) ListFiles(ctx context.Context) ([]domain.ResourceSummary, error) {
-	return s.list(ctx, "file", "files", func(body []byte, summary *domain.ResourceSummary) {
-		var file domain.FileSpec
-		if err := json.Unmarshal(body, &file); err != nil {
-			summary.Warning = err.Error()
-			return
-		}
+	return s.listSummaries(ctx, "file", "files", func(file domain.FileSpec, summary *domain.ResourceSummary) {
 		summary.Type = file.Source.Type
 		summary.Target = string(file.Kind)
 		summary.DisplayName = file.DisplayName
+		summary.CreatedAt = file.CreatedAt
+		summary.UpdatedAt = file.UpdatedAt
 		summary.Meta = file.Meta
 		summary.Processors = file.Processors
 	})
@@ -90,30 +85,7 @@ func (s *MetaStore) GetShare(ctx context.Context, id string) (domain.Share, erro
 
 // UpdateShare passes the locked Store to update; reads must use it to avoid re-entering the coordination lock.
 func (s *MetaStore) UpdateShare(ctx context.Context, id string, update func(*domain.Share, Store) error) (domain.Share, error) {
-	var share domain.Share
-	key, err := resourceKey("shares", id)
-	if err != nil {
-		return share, err
-	}
-	defer s.summaries.invalidate(key)
-	err = s.store.Update(ctx, func(raw Store) error {
-		body, err := raw.Read(ctx, key)
-		if err != nil {
-			return err
-		}
-		if err := json.Unmarshal(body, &share, json.RejectUnknownMembers(true)); err != nil {
-			return err
-		}
-		if err := update(&share, raw); err != nil {
-			return err
-		}
-		body, err = marshalStoreJSON(share)
-		if err != nil {
-			return err
-		}
-		return raw.Write(ctx, key, body)
-	})
-	return share, err
+	return s.updateJSON(ctx, "shares", id, update, json.RejectUnknownMembers(true))
 }
 
 func (s *MetaStore) ListShares(ctx context.Context) ([]domain.Share, error) {
@@ -134,11 +106,8 @@ func (s *MetaStore) ListShares(ctx context.Context) ([]domain.Share, error) {
 		}
 	}
 
-	sort.Slice(out, func(i, j int) bool {
-		if !out[i].CreatedAt.Equal(out[j].CreatedAt) {
-			return out[i].CreatedAt.Before(out[j].CreatedAt)
-		}
-		return out[i].ID < out[j].ID
+	slices.SortFunc(out, func(a, b domain.Share) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
 	})
 	return out, nil
 }
@@ -188,6 +157,33 @@ func (s *MetaStore) readJSON[T any](ctx context.Context, prefix string, name str
 	return out, nil
 }
 
+func (s *MetaStore) updateJSON[T any](ctx context.Context, prefix, name string, update func(*T, Store) error, options ...json.Options) (T, error) {
+	var out T
+	key, err := resourceKey(prefix, name)
+	if err != nil {
+		return out, err
+	}
+	defer s.summaries.invalidate(key)
+	err = s.store.Update(ctx, func(raw Store) error {
+		body, err := raw.Read(ctx, key)
+		if err != nil {
+			return err
+		}
+		if err := json.Unmarshal(body, &out, options...); err != nil {
+			return err
+		}
+		if err := update(&out, raw); err != nil {
+			return err
+		}
+		body, err = marshalStoreJSON(out)
+		if err != nil {
+			return err
+		}
+		return raw.Write(ctx, key, body)
+	})
+	return out, err
+}
+
 func (s *MetaStore) deleteResource(ctx context.Context, prefix string, name string) error {
 	key, err := resourceKey(prefix, name)
 	if err != nil {
@@ -197,7 +193,7 @@ func (s *MetaStore) deleteResource(ctx context.Context, prefix string, name stri
 	return s.store.Delete(ctx, key)
 }
 
-func (s *MetaStore) list(ctx context.Context, kind, prefix string, enrich func([]byte, *domain.ResourceSummary)) ([]domain.ResourceSummary, error) {
+func (s *MetaStore) listSummaries[T any](ctx context.Context, kind, prefix string, project func(T, *domain.ResourceSummary)) ([]domain.ResourceSummary, error) {
 	entries, generation, err := s.listEntries(ctx, prefix)
 	if err != nil {
 		return nil, err
@@ -206,12 +202,13 @@ func (s *MetaStore) list(ctx context.Context, kind, prefix string, enrich func([
 		name := strings.TrimSuffix(strings.TrimPrefix(entry.Key, prefix+"/"), ".json")
 		summary := domain.ResourceSummary{Kind: kind, Name: name, Size: entry.Size}
 		parsed, err := s.readSummary(ctx, entry, generation, func(body []byte) (domain.ResourceSummary, error) {
-			populateResourceSummaryTimestamps(body, &summary)
-			if enrich != nil {
-				enrich(body, &summary)
+			var item T
+			if err := json.Unmarshal(body, &item); err != nil {
+				populateResourceSummaryTimestamps(body, &summary)
+				return summary, err
 			}
-			if summary.Warning != "" {
-				return summary, fmt.Errorf("%s", summary.Warning)
+			if project != nil {
+				project(item, &summary)
 			}
 			return summary, nil
 		})

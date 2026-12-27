@@ -145,14 +145,9 @@ func fileMemoKey(name string, args map[string]string) string {
 	if len(args) == 0 {
 		return name
 	}
-	keys := make([]string, 0, len(args))
-	for key := range args {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
 	var b strings.Builder
 	b.WriteString(name)
-	for _, key := range keys {
+	for _, key := range slices.Sorted(maps.Keys(args)) {
 		b.WriteByte(0)
 		b.WriteString(key)
 		b.WriteByte('=')

@@ -11,8 +11,8 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -68,7 +68,7 @@ func ReadEntries(ctx context.Context, resourceStore store.Store) ([]Entry, error
 	if err != nil {
 		return nil, err
 	}
-	sort.Slice(listed, func(i, j int) bool { return listed[i].Key < listed[j].Key })
+	slices.SortFunc(listed, func(a, b store.Entry) int { return cmp.Compare(a.Key, b.Key) })
 	entries := make([]Entry, 0, len(listed))
 	seen := make(map[string]struct{}, len(listed))
 	for _, item := range listed {
@@ -259,27 +259,19 @@ func readBackupZipMember(member *zip.File, remaining int64) ([]byte, error) {
 }
 
 func validateBackupManifest(body []byte) error {
-	fields, err := decodeBackupManifestFields(body)
-	if err != nil {
-		return domain.WrapError(domain.CodeBackupInvalid, "backup manifest is invalid", err)
+	if jsontext.Value(body).Kind() != '{' {
+		return domain.WrapError(domain.CodeBackupInvalid, "backup manifest is invalid", errors.New("manifest must be a JSON object"))
 	}
-	expected := []string{"format", "storage_schema_version", "created_at", "app_version"}
-	if len(fields) != len(expected) {
-		return domain.NewError(domain.CodeBackupInvalid, "backup manifest fields are invalid")
-	}
-	for _, field := range expected {
-		if _, ok := fields[field]; !ok {
-			return domain.NewError(domain.CodeBackupInvalid, "backup manifest fields are invalid")
-		}
-	}
-
 	var manifest struct {
 		Format               *string `json:"format"`
 		StorageSchemaVersion *int    `json:"storage_schema_version"`
 		CreatedAt            *string `json:"created_at"`
 		AppVersion           *string `json:"app_version"`
 	}
-	if err := json.Unmarshal(body, &manifest); err != nil {
+	if err := json.Unmarshal(body, &manifest, json.RejectUnknownMembers(true)); err != nil {
+		if errors.Is(err, json.ErrUnknownName) {
+			return domain.NewError(domain.CodeBackupInvalid, "backup manifest fields are invalid")
+		}
 		return domain.WrapError(domain.CodeBackupInvalid, "backup manifest is invalid", err)
 	}
 	if manifest.Format == nil || manifest.StorageSchemaVersion == nil || manifest.CreatedAt == nil || manifest.AppVersion == nil {
@@ -300,24 +292,13 @@ func validateBackupManifest(body []byte) error {
 	return nil
 }
 
-func decodeBackupManifestFields(body []byte) (map[string]jsontext.Value, error) {
-	if jsontext.Value(body).Kind() != '{' {
-		return nil, errors.New("manifest must be a JSON object")
-	}
-	var fields map[string]jsontext.Value
-	if err := json.Unmarshal(body, &fields); err != nil {
-		return nil, err
-	}
-	return fields, nil
-}
-
 // Capture snapshots all non-cache values and all paths before a replacement.
 func Capture(ctx context.Context, resourceStore store.Store) (Snapshot, error) {
 	listed, err := resourceStore.List(ctx, "")
 	if err != nil {
 		return Snapshot{}, &backupStoreOperationError{operation: "list current Store files", cause: err}
 	}
-	sort.Slice(listed, func(i, j int) bool { return listed[i].Key < listed[j].Key })
+	slices.SortFunc(listed, func(a, b store.Entry) int { return cmp.Compare(a.Key, b.Key) })
 	snapshot := Snapshot{files: make(map[string][]byte), currentEntries: listed}
 	for _, item := range listed {
 		if item.IsDir {
@@ -357,12 +338,7 @@ func replaceStoreFiles(ctx context.Context, resourceStore store.Store, currentEn
 			return &backupStoreOperationError{operation: "delete current Store files", cause: err}
 		}
 	}
-	keys := make([]string, 0, len(replacement))
-	for key := range replacement {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	for _, key := range keys {
+	for _, key := range slices.Sorted(maps.Keys(replacement)) {
 		if err := writeBackupStoreFile(ctx, resourceStore, key, replacement[key]); err != nil {
 			return &backupStoreOperationError{operation: "write replacement Store files", cause: err}
 		}

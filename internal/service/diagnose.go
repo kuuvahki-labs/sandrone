@@ -333,7 +333,7 @@ func looksLikeSubscription(doc map[string]any) bool {
 
 func decodeSubscriptionDefinition(content []byte) (*domain.Subscription, error) {
 	var sub domain.Subscription
-	if err := decodeJSONDefinition(content, &sub); err != nil {
+	if err := jsonvalue.UnmarshalStrictObject(content, &sub); err != nil {
 		return nil, domain.WrapError(domain.CodeParseFailed, "decode Subscription", err)
 	}
 	return &sub, nil
@@ -341,24 +341,10 @@ func decodeSubscriptionDefinition(content []byte) (*domain.Subscription, error) 
 
 func decodeFileSpecDefinition(content []byte) (*domain.FileSpec, error) {
 	var spec domain.FileSpec
-	if err := decodeJSONDefinition(content, &spec); err != nil {
+	if err := jsonvalue.UnmarshalStrictObject(content, &spec); err != nil {
 		return nil, domain.WrapError(domain.CodeParseFailed, "decode FileSpec", err)
 	}
 	return &spec, nil
-}
-
-func decodeJSONDefinition[T any](content []byte, out *T) error {
-	trimmed := bytes.TrimSpace(content)
-	if len(trimmed) == 0 {
-		return errors.New("empty input")
-	}
-	if trimmed[0] != '{' {
-		return errors.New("resource definitions must use a JSON object")
-	}
-	if err := json.Unmarshal(trimmed, out, jsonvalue.PreserveNumbers, json.RejectUnknownMembers(true)); err != nil {
-		return err
-	}
-	return nil
 }
 
 func (s *Service) diagnoseNodes(ctx context.Context, req domain.DiagnoseRequest, result *domain.DiagnoseResult) error {

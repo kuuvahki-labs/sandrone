@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"bytes"
 	"crypto/rand"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -133,24 +132,13 @@ func readFileSpec(specPath string) (*sandrone.FileSpec, error) {
 	var spec sandrone.FileSpec
 	switch strings.ToLower(filepath.Ext(specPath)) {
 	case ".json":
-		if err := decodeJSONResourceDefinition(body, &spec); err != nil {
+		if err := jsonvalue.UnmarshalStrict(body, &spec); err != nil {
 			return nil, err
 		}
 	default:
 		return nil, fmt.Errorf("file spec must be .json: %s", specPath)
 	}
 	return &spec, nil
-}
-
-func decodeJSONResourceDefinition[T any](body []byte, out *T) error {
-	trimmed := bytes.TrimSpace(body)
-	if len(trimmed) == 0 {
-		return fmt.Errorf("JSON resource definition is empty")
-	}
-	if err := json.Unmarshal(trimmed, out, jsonvalue.PreserveNumbers, json.RejectUnknownMembers(true)); err != nil {
-		return err
-	}
-	return nil
 }
 
 func isLocalSpecPath(specPath string) bool {

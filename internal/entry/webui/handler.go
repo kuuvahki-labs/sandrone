@@ -5,12 +5,14 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"io/fs"
 	"mime"
 	"net/http"
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -53,6 +55,13 @@ func WithReservedPrefixes(prefixes ...string) Option {
 type handler struct {
 	static           fs.FS
 	reservedPrefixes []string
+	etags            sync.Map
+}
+
+type etagCacheKey struct {
+	name            string
+	size            int64
+	modTimeUnixNano int64
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -89,47 +98,97 @@ func (h *handler) serveStatic(w http.ResponseWriter, r *http.Request, name strin
 	if h.static == nil {
 		return false
 	}
-	if _, err := fs.Stat(h.static, name); err != nil {
+	baseInfo, err := fs.Stat(h.static, name)
+	if err != nil || baseInfo.IsDir() {
 		return false
 	}
 	representationName := name
-	if _, err := fs.Stat(h.static, name+".br"); err == nil {
+	if brInfo, err := fs.Stat(h.static, name+".br"); err == nil && !brInfo.IsDir() {
 		w.Header().Set("Vary", "Accept-Encoding")
 		if acceptsBrotli(r.Header.Get("Accept-Encoding")) {
 			representationName = name + ".br"
 			w.Header().Set("Content-Encoding", "br")
 		}
 	}
-	body, err := fs.ReadFile(h.static, representationName)
+	file, err := h.static.Open(representationName)
 	if err != nil {
 		return false
 	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil || info.IsDir() {
+		return false
+	}
+	etag, content, ok := h.resolveAssetContent(representationName, info, file)
+	if !ok {
+		return false
+	}
 	w.Header().Set("Cache-Control", cacheControlFor(name))
-	w.Header().Set("ETag", contentETag(body))
+	w.Header().Set("ETag", etag)
 	if contentType := mime.TypeByExtension(path.Ext(name)); contentType != "" {
 		w.Header().Set("Content-Type", contentType)
 	}
-	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(body))
+	http.ServeContent(w, r, name, time.Time{}, content)
 	return true
+}
+
+func (h *handler) resolveAssetContent(name string, info fs.FileInfo, file fs.File) (string, io.ReadSeeker, bool) {
+	key := etagCacheKey{
+		name:            name,
+		size:            info.Size(),
+		modTimeUnixNano: info.ModTime().UnixNano(),
+	}
+	if seeker, ok := file.(io.ReadSeeker); ok {
+		if cached, hit := h.etags.Load(key); hit {
+			if etag, ok := cached.(string); ok {
+				return etag, seeker, true
+			}
+		}
+		hasher := sha256.New()
+		if _, err := io.Copy(hasher, seeker); err != nil {
+			return "", nil, false
+		}
+		if _, err := seeker.Seek(0, io.SeekStart); err != nil {
+			return "", nil, false
+		}
+		etag := `"` + hex.EncodeToString(hasher.Sum(nil)) + `"`
+		h.etags.Store(key, etag)
+		return etag, seeker, true
+	}
+	body, err := io.ReadAll(file)
+	if err != nil {
+		return "", nil, false
+	}
+	var etag string
+	if cached, hit := h.etags.Load(key); hit {
+		etag, _ = cached.(string)
+	}
+	if etag == "" {
+		etag = contentETag(body)
+		h.etags.Store(key, etag)
+	}
+	return etag, bytes.NewReader(body), true
 }
 
 func acceptsBrotli(header string) bool {
 	for coding := range strings.SplitSeq(header, ",") {
-		parts := strings.Split(coding, ";")
-		if !strings.EqualFold(strings.TrimSpace(parts[0]), "br") {
+		encoding, params, hasParams := strings.Cut(coding, ";")
+		if !strings.EqualFold(strings.TrimSpace(encoding), "br") {
 			continue
 		}
 		quality := 1.0
-		for _, parameter := range parts[1:] {
-			key, value, ok := strings.Cut(parameter, "=")
-			if !ok || !strings.EqualFold(strings.TrimSpace(key), "q") {
-				continue
+		if hasParams {
+			for parameter := range strings.SplitSeq(params, ";") {
+				key, value, ok := strings.Cut(parameter, "=")
+				if !ok || !strings.EqualFold(strings.TrimSpace(key), "q") {
+					continue
+				}
+				parsed, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+				if err != nil || parsed < 0 || parsed > 1 {
+					return false
+				}
+				quality = parsed
 			}
-			parsed, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
-			if err != nil || parsed < 0 || parsed > 1 {
-				return false
-			}
-			quality = parsed
 		}
 		return quality > 0
 	}

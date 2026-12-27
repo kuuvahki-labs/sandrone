@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 
@@ -51,11 +52,7 @@ func (s *Service) snapshotCacheDependencies(ctx context.Context, refs []domain.R
 		ref.Name = name
 		unique[kind+"\x00"+name] = ref
 	}
-	keys := make([]string, 0, len(unique))
-	for key := range unique {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
+	keys := slices.Sorted(maps.Keys(unique))
 	out := make([]cacheDependencyRevision, 0, len(keys))
 	for _, key := range keys {
 		ref := unique[key]

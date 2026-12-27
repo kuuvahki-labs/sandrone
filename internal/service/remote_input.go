@@ -74,17 +74,9 @@ func (s *Service) fetchRemoteInput(ctx context.Context, input domain.RemoteInput
 	if err != nil {
 		return nil, err
 	}
-	ref := result.SourceRef
-	ref.Name = sanitizedTrafficSourceURL(ref.Name)
-	ref.URL = sanitizedTrafficSourceURL(ref.URL)
-	return &remoteInputResult{
-		SourceRef:   ref,
-		Body:        bytes.Clone(result.Body),
-		Headers:     result.Headers.Clone(),
-		StatusCode:  result.StatusCode,
-		ContentHash: result.ContentHash,
-		cacheWrite:  result.cacheWrite,
-	}, nil
+	result.SourceRef.Name = sanitizedTrafficSourceURL(result.SourceRef.Name)
+	result.SourceRef.URL = sanitizedTrafficSourceURL(result.SourceRef.URL)
+	return result, nil
 }
 
 func withPublicRemoteFetch(ctx context.Context) context.Context {
@@ -109,8 +101,8 @@ func (s *Service) fetchPublicRemoteInput(ctx context.Context, input domain.Remot
 	ref.URL = sanitizedTrafficSourceURL(ref.URL)
 	return &remoteInputResult{
 		SourceRef:   ref,
-		Body:        bytes.Clone(result.Body),
-		Headers:     result.Headers.Clone(),
+		Body:        result.Body,
+		Headers:     result.Headers,
 		StatusCode:  result.StatusCode,
 		ContentHash: result.ContentHash,
 	}, nil

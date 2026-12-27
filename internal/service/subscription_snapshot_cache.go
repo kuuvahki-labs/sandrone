@@ -2,10 +2,10 @@ package service
 
 import (
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"time"
 
-	cachepkg "github.com/kuuvahki-labs/sandrone/internal/cache"
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
 
@@ -33,7 +33,7 @@ type cachedSubscriptionSnapshot struct {
 }
 
 type subscriptionSnapshotCacheValue struct {
-	Results map[string]cachedSubscriptionSnapshot `json:"results"`
+	Results map[string]jsontext.Value `json:"results"`
 }
 
 func (s *Service) subscriptionSnapshotTTLSeconds(override *int) int {
@@ -67,8 +67,12 @@ func (s *Service) readSubscriptionSnapshotCache(ctx context.Context, entryID str
 	if !found {
 		return nil
 	}
-	cached, found := item.Value.Results[entryID]
-	if !found || !s.cacheDependenciesCurrent(ctx, cached.Dependencies) {
+	raw, found := item.Value.Results[entryID]
+	if !found {
+		return nil
+	}
+	var cached cachedSubscriptionSnapshot
+	if err := json.Unmarshal(raw, &cached); err != nil || !s.cacheDependenciesCurrent(ctx, cached.Dependencies) {
 		return nil
 	}
 	before := cached.Before.Clone()
@@ -118,15 +122,12 @@ func (s *Service) writeSubscriptionSnapshotCache(
 		return
 	}
 	ttl := time.Duration(ttlSeconds) * time.Second
-	value, remaining, ok := s.prepareCacheValueWrite[subscriptionSnapshotCacheValue](ctx, key, ttl)
-	if !ok {
-		return
-	}
-	if value.Results == nil {
-		value.Results = map[string]cachedSubscriptionSnapshot{}
-	}
-	value.Results[entryID] = cached
-	_ = cachepkg.SetJSON(ctx, s.cache, key, value, remaining)
+	_ = s.updateCacheValue(ctx, key, ttl, func(value *subscriptionSnapshotCacheValue) {
+		if value.Results == nil {
+			value.Results = map[string]jsontext.Value{}
+		}
+		value.Results[entryID] = jsontext.Value(body)
+	})
 }
 
 func subscriptionSnapshotCacheable(result *subscriptionExecutionResult) bool {

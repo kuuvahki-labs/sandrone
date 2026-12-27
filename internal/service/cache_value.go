@@ -65,11 +65,29 @@ func (s *Service) prepareCacheValueWrite[T any](ctx context.Context, key string,
 	return value, remaining, true
 }
 
+func (s *Service) updateCacheValue[T any](ctx context.Context, key string, ttl time.Duration, mutate func(*T)) error {
+	if s.cache == nil || key == "" || ttl <= 0 {
+		return nil
+	}
+	s.cacheWriteMu.Lock()
+	defer s.cacheWriteMu.Unlock()
+	value, remaining, ok := s.prepareCacheValueWrite[T](ctx, key, ttl)
+	if !ok {
+		return nil
+	}
+	mutate(&value)
+	return cachepkg.SetJSON(ctx, s.cache, key, value, remaining)
+}
+
 func cacheIdentity(value any) (string, error) {
 	body, err := json.Marshal(value, json.Deterministic(true))
 	if err != nil {
 		return "", err
 	}
+	return sha256Hex(body), nil
+}
+
+func sha256Hex(body []byte) string {
 	sum := sha256.Sum256(body)
-	return hex.EncodeToString(sum[:]), nil
+	return hex.EncodeToString(sum[:])
 }

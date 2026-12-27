@@ -5,11 +5,9 @@ package probe
 import (
 	"context"
 	"crypto/tls"
-	"errors"
 	"maps"
 	"net"
 	"net/netip"
-	"sync"
 	"time"
 
 	mihomoadapter "github.com/metacubex/mihomo/adapter"
@@ -62,98 +60,54 @@ func (b *MihomoBackend) Probe(ctx context.Context, backendReq BackendRequest, no
 	if err != nil {
 		return nil, domain.WrapError(domain.CodeProbeInvalidTarget, "invalid expected_status", err)
 	}
-	proxies, err := mihomoProxyMaps(backendReq.Payload)
+	proxyByNode, skipped, err := alignMihomoProxies(backendReq.Payload, len(nodes), "mihomo probe payload count does not match nodes")
 	if err != nil {
 		return nil, err
-	}
-	skipped := rendererSkippedNodeMessages(backendReq.Payload, "mihomo-proxies", len(nodes))
-	if len(proxies) != len(nodes)-len(skipped) {
-		return nil, domain.NewError(domain.CodeProbeInvalidTarget, "mihomo probe payload count does not match nodes")
-	}
-	proxyByNode := make([]map[string]any, len(nodes))
-	proxyIndex := 0
-	for nodeIndex := range nodes {
-		if _, ok := skipped[nodeIndex]; ok {
-			continue
-		}
-		proxyByNode[nodeIndex] = proxies[proxyIndex]
-		proxyIndex++
 	}
 
 	attempts := attemptsFromRequest(req)
 	timeout := timeoutFromRequest(req)
 	connectTimeout := connectTimeoutFromRequest(req)
-	concurrency := concurrencyFromRequest(req)
-	var physicalInterfaceName string
-	if autoDetectInterfaceFromRequest(req) {
-		if iface, ok := detectPhysicalInterface(); ok && iface != nil {
-			physicalInterfaceName = iface.Name
+	physicalInterfaceName, interfaceFinder := detectMihomoInterfaceBinding(autoDetectInterfaceFromRequest(req))
+	tlsClientConfig, tlsConfigErr := mihomoTLSClientConfig()
+	return runProbeBatch(ctx, probeBatchConfig{
+		backend:            b,
+		req:                req,
+		nodes:              nodes,
+		skipped:            skipped,
+		defaultSkipMessage: "mihomo proxy was skipped by renderer",
+		panicErrorCode:     string(domain.CodeProbeCoreAPIFailed),
+		now:                b.now,
+	}, func(i int, node domain.NodeIR) domain.NodeProbeResult {
+		mapping := proxyByNode[i]
+		if physicalInterfaceName != "" && shouldBindHostToPhysicalInterface(node.Server, interfaceFinder) {
+			mapping = maps.Clone(mapping)
+			mapping["interface-name"] = physicalInterfaceName
 		}
-	}
-	results := make([]domain.NodeProbeResult, len(nodes))
-	sem := make(chan struct{}, concurrency)
-	var wg sync.WaitGroup
-	for i, node := range nodes {
-		wg.Go(func() {
-			defer recoverProbeWorkerPanic(&results[i], req, node, string(domain.CodeProbeCoreAPIFailed))
-			if proxyByNode[i] == nil {
-				message := skipped[i]
-				if message == "" {
-					message = "mihomo proxy was skipped by renderer"
-				}
-				results[i] = resultForError(req, node, string(domain.CodeProbeNodeUnsupported), errors.New(message), b.now())
-				return
-			}
-			select {
-			case sem <- struct{}{}:
-				defer func() { <-sem }()
-			case <-ctx.Done():
-				results[i] = resultForError(req, node, "probe_context_canceled", ctx.Err(), b.now())
-				return
-			}
-			mapping := proxyByNode[i]
-			if physicalInterfaceName != "" && shouldBindHostToPhysicalInterface(node.Server) {
-				mapping = maps.Clone(mapping)
-				mapping["interface-name"] = physicalInterfaceName
-			}
-			results[i] = b.probeNode(ctx, req, node, mapping, target, expectedStatus, timeout, connectTimeout, attempts)
-		})
-	}
-	wg.Wait()
-
-	report := ReportForResults(b.Name(), b.Version(), string(req.Method), req.Core, nodes, results)
-	for i := range results {
-		results[i].Backend = b.Name()
-	}
-	return &domain.ProbeResult{Results: results, Report: report}, nil
+		return b.probeNode(ctx, req, node, mapping, target, expectedStatus, tlsClientConfig, tlsConfigErr, timeout, connectTimeout, attempts)
+	}), nil
 }
 
-func (b *MihomoBackend) probeNode(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, mapping map[string]any, target urlTestTarget, expectedStatus expectedStatusMatcher, timeout, connectTimeout time.Duration, attempts int) domain.NodeProbeResult {
+func (b *MihomoBackend) probeNode(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, mapping map[string]any, target urlTestTarget, expectedStatus expectedStatusMatcher, tlsClientConfig *tls.Config, tlsConfigErr error, timeout, connectTimeout time.Duration, attempts int) domain.NodeProbeResult {
 	proxy, err := mihomoadapter.ParseProxy(mapping)
 	if err != nil {
 		return resultForError(req, node, string(domain.CodeProbeInvalidTarget), err, b.now())
 	}
+	if tlsConfigErr != nil {
+		return resultForError(req, node, errorCodeForURLTest(tlsConfigErr), tlsConfigErr, b.now())
+	}
 	var lastErr error
 	for range attempts {
-		mihomoTLSClientConfig, err := ca.GetTLSConfig(ca.Option{})
+		delay, err := runURLTest(ctx, target, urlTestOptions{
+			dialer:          mihomoURLTestDialer{proxy: proxy},
+			timeout:         timeout,
+			connectTimeout:  connectTimeout,
+			expectedStatus:  expectedStatus,
+			tlsClientConfig: tlsClientConfig,
+			now:             b.now,
+		})
 		if err == nil {
-			// Mihomo's TLS fork is not assignable to crypto/tls. An empty
-			// ca.Option configures only these two fields.
-			tlsClientConfig := &tls.Config{
-				Time:    mihomoTLSClientConfig.Time,
-				RootCAs: mihomoTLSClientConfig.RootCAs,
-			}
-			var delay time.Duration
-			delay, err = runURLTest(ctx, target, urlTestOptions{
-				dialer:          mihomoURLTestDialer{proxy: proxy},
-				timeout:         timeout,
-				connectTimeout:  connectTimeout,
-				expectedStatus:  expectedStatus,
-				tlsClientConfig: tlsClientConfig,
-			})
-			if err == nil {
-				return successResult(req, node, int(delay/time.Millisecond), b.now())
-			}
+			return successResult(req, node, int(delay/time.Millisecond), b.now())
 		}
 		lastErr = err
 		if ctx.Err() != nil {
@@ -161,6 +115,59 @@ func (b *MihomoBackend) probeNode(ctx context.Context, req domain.ProbeRequest, 
 		}
 	}
 	return resultForError(req, node, errorCodeForURLTest(lastErr), lastErr, b.now())
+}
+
+func alignMihomoProxies(payload *Payload, nodeCount int, mismatchMessage string) ([]map[string]any, map[int]string, error) {
+	proxies, err := mihomoProxyMaps(payload)
+	if err != nil {
+		return nil, nil, err
+	}
+	skipped := rendererSkippedNodeMessages(payload, "mihomo-proxies", nodeCount)
+	if len(proxies) != nodeCount-len(skipped) {
+		return nil, nil, domain.NewError(domain.CodeProbeInvalidTarget, mismatchMessage)
+	}
+	proxyByNode := make([]map[string]any, nodeCount)
+	proxyIndex := 0
+	for nodeIndex := range nodeCount {
+		if _, ok := skipped[nodeIndex]; ok {
+			continue
+		}
+		if proxies[proxyIndex] == nil {
+			if skipped == nil {
+				skipped = map[int]string{}
+			}
+			skipped[nodeIndex] = "mihomo proxy was skipped by renderer"
+		}
+		proxyByNode[nodeIndex] = proxies[proxyIndex]
+		proxyIndex++
+	}
+	return proxyByNode, skipped, nil
+}
+
+func mihomoTLSClientConfig() (*tls.Config, error) {
+	mihomoTLS, err := ca.GetTLSConfig(ca.Option{})
+	if err != nil {
+		return nil, err
+	}
+	// Mihomo's TLS fork is not assignable to crypto/tls. An empty
+	// ca.Option configures only these two fields.
+	return &tls.Config{
+		Time:    mihomoTLS.Time,
+		RootCAs: mihomoTLS.RootCAs,
+	}, nil
+}
+
+func detectMihomoInterfaceBinding(enabled bool) (string, control.InterfaceFinder) {
+	if !enabled {
+		return "", nil
+	}
+	iface, ok := detectPhysicalInterface()
+	if !ok || iface == nil || iface.Name == "" {
+		return "", nil
+	}
+	finder := control.NewDefaultInterfaceFinder()
+	_ = finder.Update()
+	return iface.Name, finder
 }
 
 func mihomoProxyMaps(payload *Payload) ([]map[string]any, error) {
@@ -179,7 +186,7 @@ func mihomoProxyMaps(payload *Payload) ([]map[string]any, error) {
 	return doc.Proxies, nil
 }
 
-func shouldBindHostToPhysicalInterface(host string) bool {
+func shouldBindHostToPhysicalInterface(host string, finder control.InterfaceFinder) bool {
 	if host == "" {
 		return false
 	}
@@ -191,8 +198,7 @@ func shouldBindHostToPhysicalInterface(host string) bool {
 	if addr.IsLoopback() || addr.IsUnspecified() {
 		return false
 	}
-	finder := control.NewDefaultInterfaceFinder()
-	if err := finder.Update(); err == nil {
+	if finder != nil {
 		if _, findErr := finder.ByAddr(addr); findErr == nil {
 			return false
 		}

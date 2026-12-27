@@ -8,8 +8,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"sync"
 
@@ -23,11 +23,16 @@ const builtInRuleSetCatalogPath = "catalog_builtin/catalog.json.gz"
 
 var ErrRuleSetCatalogUnavailable = errors.New("rule-set catalog is unavailable")
 
-var (
-	builtInRuleSetCatalogOnce sync.Once
-	builtInRuleSetCatalog     *ruleSetCatalogSnapshot
-	builtInRuleSetCatalogErr  error
-)
+var loadEmbeddedRuleSetCatalog = sync.OnceValues(func() (*ruleSetCatalogSnapshot, error) {
+	body, err := builtInRuleSetCatalogFiles.ReadFile(builtInRuleSetCatalogPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, unavailableCatalogError("snapshot is not included", nil)
+	}
+	if err != nil {
+		return nil, unavailableCatalogError("read snapshot", err)
+	}
+	return loadRuleSetCatalog(body)
+})
 
 type RuleSetCatalogItem struct {
 	Name          string `json:"name"`
@@ -77,23 +82,7 @@ func (s *Service) ListRuleSetCatalog(ctx context.Context, target string) (*RuleS
 	case "shadowrocket":
 		items = catalog.Shadowrocket
 	}
-	return &RuleSetCatalogResult{Items: append([]RuleSetCatalogItem(nil), items...)}, nil
-}
-
-func loadEmbeddedRuleSetCatalog() (*ruleSetCatalogSnapshot, error) {
-	builtInRuleSetCatalogOnce.Do(func() {
-		body, err := builtInRuleSetCatalogFiles.ReadFile(builtInRuleSetCatalogPath)
-		if errors.Is(err, fs.ErrNotExist) {
-			builtInRuleSetCatalogErr = unavailableCatalogError("snapshot is not included", nil)
-			return
-		}
-		if err != nil {
-			builtInRuleSetCatalogErr = unavailableCatalogError("read snapshot", err)
-			return
-		}
-		builtInRuleSetCatalog, builtInRuleSetCatalogErr = loadRuleSetCatalog(body)
-	})
-	return builtInRuleSetCatalog, builtInRuleSetCatalogErr
+	return &RuleSetCatalogResult{Items: slices.Clone(items)}, nil
 }
 
 func loadRuleSetCatalog(body []byte) (*ruleSetCatalogSnapshot, error) {
@@ -101,17 +90,14 @@ func loadRuleSetCatalog(body []byte) (*ruleSetCatalogSnapshot, error) {
 	if err != nil {
 		return nil, unavailableCatalogError("open snapshot", err)
 	}
-	decoded, readErr := io.ReadAll(compressed)
+	var catalog ruleSetCatalogSnapshot
+	decodeErr := json.UnmarshalRead(compressed, &catalog)
 	closeErr := compressed.Close()
-	if readErr != nil {
-		return nil, unavailableCatalogError("decompress snapshot", readErr)
+	if decodeErr != nil {
+		return nil, unavailableCatalogError("decode snapshot", decodeErr)
 	}
 	if closeErr != nil {
 		return nil, unavailableCatalogError("decompress snapshot", closeErr)
-	}
-	var catalog ruleSetCatalogSnapshot
-	if err := json.Unmarshal(decoded, &catalog); err != nil {
-		return nil, unavailableCatalogError("decode snapshot", err)
 	}
 	if !validCatalogItems("mihomo", catalog.Mihomo) ||
 		!validCatalogItems("sing-box", catalog.SingBox) ||

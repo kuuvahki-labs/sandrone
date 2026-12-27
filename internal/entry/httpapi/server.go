@@ -4,6 +4,7 @@ package httpapi
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -235,9 +236,9 @@ func (s *Server) auth(next http.Handler) http.Handler {
 	if s.rt.Config.HTTP.Token == "" {
 		return next
 	}
-	token := s.rt.Config.HTTP.Token
+	expected := []byte("Bearer " + s.rt.Config.HTTP.Token)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if token == "" || r.Header.Get("Authorization") != "Bearer "+token {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), expected) != 1 {
 			writeError(w, domain.NewError(domain.CodeInvalidArgument, "permission denied"), http.StatusUnauthorized)
 			return
 		}

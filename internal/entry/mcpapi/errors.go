@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"regexp"
@@ -249,12 +250,7 @@ func processorWireMatches(value any, path string, processorType string) []string
 	var matches []string
 	switch value := value.(type) {
 	case map[string]any:
-		keys := make([]string, 0, len(value))
-		for key := range value {
-			keys = append(keys, key)
-		}
-		slices.Sort(keys)
-		for _, key := range keys {
+		for _, key := range slices.Sorted(maps.Keys(value)) {
 			childPath := key
 			if path != "" {
 				childPath = path + "." + key

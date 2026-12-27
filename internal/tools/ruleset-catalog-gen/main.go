@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"compress/gzip"
 	"encoding/json/v2"
 	"errors"
@@ -11,7 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 )
@@ -396,11 +397,8 @@ func escapePath(value string) string {
 }
 
 func sortAndDeduplicate(target string, items []catalogItem) ([]catalogItem, error) {
-	sort.Slice(items, func(i, j int) bool {
-		if items[i].Name != items[j].Name {
-			return items[i].Name < items[j].Name
-		}
-		return items[i].URL < items[j].URL
+	slices.SortFunc(items, func(a, b catalogItem) int {
+		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.URL, b.URL))
 	})
 	result := make([]catalogItem, 0, len(items))
 	nameURLs := make(map[string]string, len(items))

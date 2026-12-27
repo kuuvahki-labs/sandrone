@@ -1,9 +1,9 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"slices"
-	"sort"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
@@ -43,7 +43,9 @@ func (s *Service) ListUICapabilities(_ context.Context) (*domain.UICapabilityLis
 		feature.Dependencies = slices.Clone(feature.Dependencies)
 		items = append(items, feature)
 	}
-	sort.Slice(items, func(i, j int) bool { return items[i].Key < items[j].Key })
+	slices.SortFunc(items, func(a, b domain.UICapability) int {
+		return cmp.Compare(a.Key, b.Key)
+	})
 	return &domain.UICapabilityListResult{Features: items}, nil
 }
 

@@ -116,24 +116,23 @@ func (c *storeCache) Set(ctx context.Context, key string, value []byte, ttl time
 }
 
 func encodeStoredValue(value []byte) ([]byte, string, error) {
-	raw := append([]byte(nil), value...)
-	if len(raw) < compressionThresholdBytes {
-		return raw, "", nil
+	if len(value) < compressionThresholdBytes {
+		return value, "", nil
 	}
 	var compressed bytes.Buffer
 	writer, err := gzip.NewWriterLevel(&compressed, gzip.BestSpeed)
 	if err != nil {
 		return nil, "", err
 	}
-	if _, err := writer.Write(raw); err != nil {
+	if _, err := writer.Write(value); err != nil {
 		_ = writer.Close()
 		return nil, "", err
 	}
 	if err := writer.Close(); err != nil {
 		return nil, "", err
 	}
-	if compressed.Len() >= len(raw) {
-		return raw, "", nil
+	if compressed.Len() >= len(value) {
+		return value, "", nil
 	}
 	return compressed.Bytes(), encodingGZIP, nil
 }
@@ -141,7 +140,7 @@ func encodeStoredValue(value []byte) ([]byte, string, error) {
 func decodeStoredValue(encoding string, value []byte) ([]byte, error) {
 	switch encoding {
 	case "":
-		return append([]byte(nil), value...), nil
+		return value, nil
 	case encodingGZIP:
 		reader, err := gzip.NewReader(bytes.NewReader(value))
 		if err != nil {

@@ -1,13 +1,13 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
@@ -52,34 +52,28 @@ func reportWarnings(report domain.Report) []domain.Warning {
 }
 
 func decodeJSON[T any](w http.ResponseWriter, r *http.Request, out *T, options ...json.Options) bool {
-	defer func() { _ = r.Body.Close() }()
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<20))
-	if err != nil {
-		writeError(w, domain.NewError(domain.CodeInvalidArgument, "request body is too large"), http.StatusRequestEntityTooLarge)
-		return false
-	}
-	if len(strings.TrimSpace(string(body))) == 0 {
-		writeError(w, domain.NewError(domain.CodeInvalidArgument, "request body is required"), http.StatusBadRequest)
-		return false
-	}
-	if err := json.Unmarshal(body, out, options...); err != nil {
-		writeError(w, domain.WrapError(domain.CodeInvalidArgument, "invalid JSON body", err), http.StatusBadRequest)
-		return false
-	}
-	return true
+	return decodeRequestJSON(w, r, out, true, options...)
 }
 
 func decodeOptionalJSON[T any](w http.ResponseWriter, r *http.Request, out *T) bool {
+	return decodeRequestJSON(w, r, out, false)
+}
+
+func decodeRequestJSON[T any](w http.ResponseWriter, r *http.Request, out *T, required bool, options ...json.Options) bool {
 	defer func() { _ = r.Body.Close() }()
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 16<<20))
 	if err != nil {
 		writeError(w, domain.NewError(domain.CodeInvalidArgument, "request body is too large"), http.StatusRequestEntityTooLarge)
 		return false
 	}
-	if len(strings.TrimSpace(string(body))) == 0 {
+	if len(bytes.TrimSpace(body)) == 0 {
+		if required {
+			writeError(w, domain.NewError(domain.CodeInvalidArgument, "request body is required"), http.StatusBadRequest)
+			return false
+		}
 		return true
 	}
-	if err := json.Unmarshal(body, out); err != nil {
+	if err := json.Unmarshal(body, out, options...); err != nil {
 		writeError(w, domain.WrapError(domain.CodeInvalidArgument, "invalid JSON body", err), http.StatusBadRequest)
 		return false
 	}

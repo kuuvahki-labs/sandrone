@@ -8,10 +8,11 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"net"
-	"sort"
+	"slices"
 	"sync"
 	"time"
 
@@ -84,6 +85,7 @@ type Service struct {
 	typedFiles              *filedriver.Registry
 	prober                  ProbeEngine
 	cache                   cachepkg.Cache
+	cacheWriteMu            sync.Mutex
 	store                   store.Store
 	storeCoordinator        store.Coordinator
 	metaStore               *store.MetaStore
@@ -313,11 +315,8 @@ func (s *Service) adapterCapabilities() []domain.FormatCapability {
 			capabilities = appendUniqueCapabilities(capabilities, seen, provider.RenderCapabilities())
 		}
 	}
-	sort.Slice(capabilities, func(i, j int) bool {
-		if capabilities[i].Direction != capabilities[j].Direction {
-			return capabilities[i].Direction < capabilities[j].Direction
-		}
-		return capabilities[i].Format < capabilities[j].Format
+	slices.SortFunc(capabilities, func(a, b domain.FormatCapability) int {
+		return cmp.Or(cmp.Compare(a.Direction, b.Direction), cmp.Compare(a.Format, b.Format))
 	})
 	return capabilities
 }
