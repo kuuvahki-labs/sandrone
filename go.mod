@@ -7,7 +7,9 @@ require (
 	github.com/aws/aws-sdk-go-v2/credentials v1.22.3
 	github.com/aws/aws-sdk-go-v2/service/s3 v1.119.3
 	github.com/aws/smithy-go v1.32.1
-	github.com/dop251/goja v0.0.0-20261227120842-3189570005ad
+	// Keep goja prior to d535508610d2 ("Fully switched to regexp2.") until regexp2 stops
+	// running unicode.SimpleFold across 0..0x10FFFF for every "." in /.../i patterns.
+	github.com/dop251/goja v0.0.0-20261026132650-6b6a90e51946
 	github.com/google/jsonschema-go v0.4.4
 	github.com/metacubex/age v0.0.0-20260603010618-28d156b4ea78
 	github.com/metacubex/mihomo v1.19.36
