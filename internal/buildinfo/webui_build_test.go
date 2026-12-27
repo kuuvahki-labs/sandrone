@@ -8,6 +8,7 @@ import (
 )
 
 func TestBuildWebUIReusesCompletePrebuiltAssets(t *testing.T) {
+	t.Parallel()
 	root, script := newWebUIBuildFixture(t)
 	assets := filepath.Join(root, "prebuilt")
 	static := filepath.Join(root, "internal", "entry", "webui", "static")
@@ -42,6 +43,7 @@ func TestBuildWebUIReusesCompletePrebuiltAssets(t *testing.T) {
 	}
 }
 func TestBuildWebUIInvalidPrebuiltPreservesDestination(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"missing-index", "empty-index", "same-directory", "inside-destination", "contains-destination"} {
 		t.Run(kind, func(t *testing.T) {
 			root, script := newWebUIBuildFixture(t)
@@ -75,6 +77,7 @@ func TestBuildWebUIInvalidPrebuiltPreservesDestination(t *testing.T) {
 	}
 }
 func TestBuildWebUIDefaultBuildsWithFrozenLockfile(t *testing.T) {
+	t.Parallel()
 	root, script := newWebUIBuildFixture(t)
 	bin := filepath.Join(root, "bin")
 	stub := filepath.Join(bin, "pnpm")

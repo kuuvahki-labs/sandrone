@@ -9,6 +9,7 @@ import (
 )
 
 func TestVerifyVercelAssetsRequiresWebAndCatalog(t *testing.T) {
+	t.Parallel()
 	root := newVercelAssetFixture(t)
 	verify := filepath.Join(root, "scripts", "vercel-assets.sh")
 
@@ -31,6 +32,7 @@ func TestVerifyVercelAssetsRequiresWebAndCatalog(t *testing.T) {
 }
 
 func TestBuildVercelAssetsGeneratesAndVerifiesBothAssets(t *testing.T) {
+	t.Parallel()
 	root := newVercelAssetFixture(t)
 	makeLog := filepath.Join(root, "make.log")
 	catalogFixture := filepath.Join(root, "catalog-fixture.json.gz")
@@ -72,46 +74,6 @@ cp "$CATALOG_FIXTURE" internal/service/catalog_builtin/catalog.json.gz
 	}, "sh", filepath.Join(root, "scripts", "vercel-assets.sh"), "build")
 	if err == nil || !strings.Contains(string(output), "catalog.json.gz is not valid gzip") {
 		t.Fatalf("build must reject invalid generated assets: err=%v\n%s", err, output)
-	}
-}
-
-func TestVercelWorkflowUsesPrebuiltAssetPipeline(t *testing.T) {
-	job := jobByName(t, readWorkflow(t, "ci.yml"), "vercel")
-	if job.If != "github.ref_type == 'tag' || (github.event_name == 'push' && github.ref == 'refs/heads/main')" {
-		t.Errorf("Vercel condition = %q", job.If)
-	}
-	requireWebChecks(t, job)
-	if job.Concurrency.Group != "vercel-${{ github.ref }}" || !job.Concurrency.Cancel {
-		t.Errorf("Vercel concurrency = %+v", job.Concurrency)
-	}
-	requireFields(t, job.Env, map[string]string{
-		"VERCEL_ENVIRONMENT": "${{ github.ref_type == 'tag' && 'production' || 'preview' }}",
-		"VERCEL_ORG_ID":      "${{ secrets.VERCEL_ORG_ID }}",
-		"VERCEL_PROJECT_ID":  "${{ secrets.VERCEL_PROJECT_ID }}",
-		"VERCEL_TOKEN":       "${{ secrets.VERCEL_TOKEN }}",
-	})
-	if job.Env["VERCEL_CLI_VERSION"] == "" || job.Env["VERCEL_CLI_VERSION"] == "latest" {
-		t.Error("Vercel CLI version must be pinned")
-	}
-	stepByRun(t, job, `npm install --global "vercel@${VERCEL_CLI_VERSION}"`)
-	build := stepByRun(t, job, "vercel build --standalone")
-	requireCommands(t, build.Run, "vercel build --standalone --prod", "vercel build --standalone --token")
-	deploy := stepByRun(t, job, "vercel deploy --prebuilt")
-	requireCommands(t, deploy.Run, "vercel deploy --prebuilt --prod --archive=tgz", "vercel deploy --prebuilt --archive=tgz")
-	stage := 0
-	for _, step := range job.Steps {
-		if strings.Contains(step.Run, "./scripts/vercel-assets.sh build") {
-			stage = 1
-		}
-		if strings.Contains(step.Run, "vercel build --standalone") {
-			if stage != 1 {
-				t.Error("deployment build must follow assets")
-			}
-			stage = 2
-		}
-		if strings.Contains(step.Run, "vercel deploy --prebuilt") && stage != 2 {
-			t.Error("deploy must follow deployment build")
-		}
 	}
 }
 

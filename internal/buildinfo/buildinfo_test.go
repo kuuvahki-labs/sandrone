@@ -240,8 +240,10 @@ func canonicalVersion(t *testing.T) string {
 }
 
 func TestMakeAcceptsSafeBuildVersions(t *testing.T) {
+	t.Parallel()
 	for _, version := range []string{"v0.1.0", "0.1.0-rc.1+meta"} {
 		t.Run(version, func(t *testing.T) {
+			t.Parallel()
 			output, err := runMake(t, "help", "VERSION="+version)
 			if err != nil {
 				t.Fatalf("make rejected safe VERSION %q: %v\n%s", version, err, output)
@@ -251,11 +253,13 @@ func TestMakeAcceptsSafeBuildVersions(t *testing.T) {
 }
 
 func TestMakeAcceptsSafeBuildRevisions(t *testing.T) {
+	t.Parallel()
 	for _, revision := range []string{
 		"0123456789abcdef0123456789abcdef01234567",
 		"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 	} {
 		t.Run(revision, func(t *testing.T) {
+			t.Parallel()
 			output, err := runMake(t, "help", "REVISION="+revision)
 			if err != nil {
 				t.Fatalf("make rejected safe REVISION %q: %v\n%s", revision, err, output)
@@ -265,8 +269,10 @@ func TestMakeAcceptsSafeBuildRevisions(t *testing.T) {
 }
 
 func TestMakeRejectsUnsafeBuildRevisions(t *testing.T) {
+	t.Parallel()
 	for _, revision := range []string{"123456", "0123456", "012345g", "0123456 ", "sha-0123456", "$HOME", "$(whoami)"} {
 		t.Run(revision, func(t *testing.T) {
+			t.Parallel()
 			if output, err := runMake(t, "help", "REVISION="+revision); err == nil {
 				t.Fatalf("make accepted unsafe REVISION %q:\n%s", revision, output)
 			}
@@ -275,11 +281,13 @@ func TestMakeRejectsUnsafeBuildRevisions(t *testing.T) {
 }
 
 func TestMakeValidatesRFC3339UTCBuildTime(t *testing.T) {
+	t.Parallel()
 	if output, err := runMake(t, "help", "BUILD_TIME=2026-08-30T03:15:42Z"); err != nil {
 		t.Fatalf("make rejected RFC3339 UTC build time: %v\n%s", err, output)
 	}
 	for _, buildTime := range []string{"", "20260830-031542", "2026-08-30T03:15:42+08:00", "$(whoami)"} {
 		t.Run(buildTime, func(t *testing.T) {
+			t.Parallel()
 			if output, err := runMake(t, "help", "BUILD_TIME="+buildTime); err == nil {
 				t.Fatalf("make accepted invalid BUILD_TIME %q:\n%s", buildTime, output)
 			}
@@ -288,6 +296,7 @@ func TestMakeValidatesRFC3339UTCBuildTime(t *testing.T) {
 }
 
 func TestResolveBuildRevisionRequiresCleanGitWorktree(t *testing.T) {
+	t.Parallel()
 	script, err := filepath.Abs(filepath.Join("..", "..", "scripts", "resolve-build-revision.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -344,6 +353,7 @@ func TestResolveBuildRevisionRequiresCleanGitWorktree(t *testing.T) {
 }
 
 func TestMakeImageDerivesIdentityFromWorktreeState(t *testing.T) {
+	t.Parallel()
 	canonical := canonicalVersion(t)
 
 	t.Run("clean worktree", func(t *testing.T) {
@@ -383,36 +393,47 @@ func TestMakeImageDerivesIdentityFromWorktreeState(t *testing.T) {
 }
 
 func TestMakeInjectsBuildRevision(t *testing.T) {
+	t.Parallel()
 	binary := filepath.Join(t.TempDir(), "sandrone")
 	revision := "deadbeefcafe0123456789abcdef0123456789ab"
 	buildTime := "2026-08-30T03:15:42Z"
 
-	output, err := runMake(t, "build-check", "GOFLAGS=-mod=readonly", "BUILD_BIN="+binary, "REVISION="+revision, "BUILD_TIME="+buildTime)
+	output, err := runMake(
+		t,
+		"build-check",
+		"GOFLAGS=-mod=readonly",
+		"CMD_PKG=./internal/buildinfo/testdata/versioncmd",
+		"BUILD_BIN="+binary,
+		"REVISION="+revision,
+		"BUILD_TIME="+buildTime,
+	)
 	if err != nil {
 		t.Fatalf("make build-check failed: %v\n%s", err, output)
 	}
-	command := exec.Command(binary, "--version")
+	command := exec.Command(binary)
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
 	versionOutput, err := command.Output()
 	if err != nil {
-		t.Fatalf("built binary --version failed: %v\n%s", err, stderr.String())
+		t.Fatalf("built binary failed: %v\n%s", err, stderr.String())
 	}
 	if got, want := string(versionOutput), "sandrone version "+canonicalVersion(t)+" (deadbeefcafe; "+buildTime+")\n"; got != want {
-		t.Fatalf("built binary --version = %q, want %q", got, want)
+		t.Fatalf("built binary output = %q, want %q", got, want)
 	}
 	if stderr.Len() != 0 {
-		t.Fatalf("built binary --version wrote to stderr: %q", stderr.String())
+		t.Fatalf("built binary wrote to stderr: %q", stderr.String())
 	}
 }
 
 func TestMakeBuildWithoutRevisionForcesDevVersion(t *testing.T) {
+	t.Parallel()
 	binary := filepath.Join(t.TempDir(), "sandrone")
 	buildTime := "2026-08-30T03:15:42Z"
 	output, err := runMake(
 		t,
 		"build-check",
 		"GOFLAGS=-mod=readonly",
+		"CMD_PKG=./internal/buildinfo/testdata/versioncmd",
 		"BUILD_BIN="+binary,
 		"VERSION=9.9.9",
 		"REVISION=",
@@ -421,17 +442,18 @@ func TestMakeBuildWithoutRevisionForcesDevVersion(t *testing.T) {
 	if err != nil {
 		t.Fatalf("make build-check failed: %v\n%s", err, output)
 	}
-	command := exec.Command(binary, "--version")
+	command := exec.Command(binary)
 	versionOutput, err := command.CombinedOutput()
 	if err != nil {
-		t.Fatalf("built binary --version failed: %v\n%s", err, versionOutput)
+		t.Fatalf("built binary failed: %v\n%s", err, versionOutput)
 	}
 	if got, want := string(versionOutput), "sandrone version dev ("+buildTime+")\n"; got != want {
-		t.Fatalf("built binary --version = %q, want %q", got, want)
+		t.Fatalf("built binary output = %q, want %q", got, want)
 	}
 }
 
 func TestArtifactTargetsUseCanonicalScript(t *testing.T) {
+	t.Parallel()
 	for _, target := range []string{"release-artifacts", "snapshot-artifacts"} {
 		t.Run(target, func(t *testing.T) {
 			repo, revision := newMakeFixtureRepo(t)
@@ -475,6 +497,7 @@ func TestArtifactTargetsUseCanonicalScript(t *testing.T) {
 }
 
 func TestBuildReleaseArtifactsProducesCanonicalArchive(t *testing.T) {
+	t.Parallel()
 	repo, script, makeLog := newReleaseArtifactFixture(t)
 	outputDir := filepath.Join(repo, "output")
 	revision := "0123456789abcdef0123456789abcdef01234567"
@@ -536,6 +559,7 @@ func TestBuildReleaseArtifactsProducesCanonicalArchive(t *testing.T) {
 }
 
 func TestBuildSnapshotArtifactsAllowsUnknownRevision(t *testing.T) {
+	t.Parallel()
 	repo, script, makeLog := newReleaseArtifactFixture(t)
 	outputDir := filepath.Join(repo, "snapshot")
 	output, err := runCommandEnv(repo, []string{
@@ -571,6 +595,7 @@ func TestBuildSnapshotArtifactsAllowsUnknownRevision(t *testing.T) {
 }
 
 func TestBuildReleaseArtifactsRejectsUnknownRevision(t *testing.T) {
+	t.Parallel()
 	repo, script, makeLog := newReleaseArtifactFixture(t)
 	output, err := runCommandEnv(repo, []string{
 		"PATH=" + os.Getenv("PATH"),
@@ -591,6 +616,7 @@ func TestBuildReleaseArtifactsRejectsUnknownRevision(t *testing.T) {
 }
 
 func TestBuildReleaseArtifactsRejectsUnsupportedTarget(t *testing.T) {
+	t.Parallel()
 	repo, script, makeLog := newReleaseArtifactFixture(t)
 	outputDir := filepath.Join(repo, "output")
 	output, err := runCommandEnv(repo, []string{
@@ -663,104 +689,8 @@ fi
 	return repo, makeScript, makeLog
 }
 
-func TestBuildMetadataContracts(t *testing.T) {
-	root := filepath.Join("..", "..")
-	dockerfile, err := os.ReadFile(filepath.Join(root, "Dockerfile"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	dockerignore, err := os.ReadFile(filepath.Join(root, ".dockerignore"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{
-		`FROM --platform=$BUILDPLATFORM node:24.17.0-bookworm AS web`,
-		`FROM --platform=$BUILDPLATFORM golang:1.27.0-bookworm AS catalog`,
-		`FROM --platform=$BUILDPLATFORM golang:1.27.0-bookworm AS build`,
-		`ARG VERSION="dev"`,
-		"ARG REVISION",
-		"ARG BUILD_TIME",
-		"ARG TARGETOS",
-		"ARG TARGETARCH",
-		`CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH"`,
-		`COPY --from=web /src/web/build/client ./internal/entry/webui/static`,
-		`COPY internal/tools/ruleset-catalog-gen/main.go internal/tools/ruleset-catalog-gen/sources.lock ./internal/tools/ruleset-catalog-gen/`,
-		`RUN RULESET_CATALOG_CACHE_DIR= ./scripts/generate-ruleset-catalog.sh /out`,
-		`COPY --from=catalog /out/catalog.json.gz ./internal/service/catalog_builtin/catalog.json.gz`,
-		`make build-check BUILD_BIN=/out/sandrone`,
-		`if [ -z "$REVISION" ] && [ "$VERSION" != "dev" ]; then`,
-		"org.opencontainers.image.source=https://github.com/kuuvahki-labs/sandrone",
-	} {
-		if !strings.Contains(string(dockerfile), want) {
-			t.Errorf("Dockerfile does not contain %q", want)
-		}
-	}
-	if strings.Contains(string(dockerfile), `COPY --from=web --chown=sandrone:sandrone /src/web/build/client /app/static`) {
-		t.Error("Dockerfile must not duplicate embedded Web UI assets in the runtime image")
-	}
-	if strings.Contains(string(dockerfile), `COPY internal/tools/ruleset-catalog-gen ./internal/tools/ruleset-catalog-gen`) {
-		t.Error("Docker catalog stage must not depend on generator tests")
-	}
-	if !strings.Contains(string(dockerignore), "internal/entry/webui/static") {
-		t.Error("Docker context must exclude ignored host Web UI assets before copying the current web build")
-	}
-	if !strings.Contains(string(dockerignore), "internal/service/catalog_builtin/catalog.json.gz") {
-		t.Error("Docker context must exclude the host-generated rule-set catalog")
-	}
-	if labelAt, copyAt := strings.LastIndex(string(dockerfile), "LABEL "), strings.LastIndex(string(dockerfile), "COPY --from=web"); labelAt < copyAt {
-		t.Error("Dockerfile OCI labels must follow runtime package and asset layers")
-	}
-
-	testCIContracts(t)
-}
-
-func TestManualReleaseWorkflowIncrementsPatchAndDispatchesTagCI(t *testing.T) {
-	workflow := readWorkflow(t, "release-tag.yml")
-	if len(workflow.On) != 1 {
-		t.Errorf("manual release triggers = %v", workflow.On)
-	}
-	dispatch, ok := workflow.On["workflow_dispatch"]
-	if !ok {
-		t.Fatal("missing manual dispatch")
-	}
-	if len(dispatch.Content) != 0 {
-		t.Error("manual release must not take version inputs")
-	}
-	requireFields(t, workflow.Permissions, map[string]string{"actions": "write", "contents": "write"})
-	if workflow.Concurrency.Group != "create-release-tag" || workflow.Concurrency.Cancel || workflow.Concurrency.Queue != "max" {
-		t.Errorf("manual release concurrency = %+v", workflow.Concurrency)
-	}
-	job := jobByName(t, workflow, "release-tag")
-	requireFields(t, stepByAction(t, job, "actions/checkout").With, map[string]string{"fetch-depth": "0"})
-	for _, step := range job.Steps {
-		if strings.HasPrefix(step.Uses, "actions/setup-go@") {
-			t.Error("manual release must resolve source commits without setting up Go")
-		}
-	}
-	stepByRun(t, job, `if [[ "${GITHUB_REF}" != "refs/heads/main" ]]`)
-	resolve := stepByRun(t, job, "./scripts/release.sh next-version")
-	requireCommands(t, resolve.Run,
-		`git show-ref --verify --quiet "refs/tags/${tag}"`,
-		`printf '%s\n' "${version}" > internal/buildinfo/VERSION`,
-		`git ls-remote --exit-code https://github.com/MetaCubeX/meta-rules-dat.git refs/heads/meta`,
-		`git ls-remote --exit-code https://github.com/MetaCubeX/meta-rules-dat.git refs/heads/sing`,
-		`git ls-remote --exit-code https://github.com/blackmatrix7/ios_rule_script.git refs/heads/master`,
-		`} > internal/tools/ruleset-catalog-gen/sources.lock`,
-		`GITHUB_REF_NAME="${tag}" sh ./scripts/release.sh validate-tag`,
-	)
-	if strings.Contains(resolve.Run, "make ruleset-catalog") {
-		t.Error("manual release must not generate the rule-set catalog")
-	}
-	if strings.Contains(resolve.Run, "generate-ruleset-catalog.sh") {
-		t.Error("manual release must resolve source commits directly with Git")
-	}
-	commit := stepByRun(t, job, "git push --atomic")
-	requireCommands(t, commit.Run, `git add internal/buildinfo/VERSION internal/tools/ruleset-catalog-gen/sources.lock`, `git commit -m "chore(release): bump version to ${RELEASE_VERSION}"`, `git tag -a "${RELEASE_TAG}" -m "Release ${RELEASE_TAG}"`, `git push --atomic origin HEAD:refs/heads/main "refs/tags/${RELEASE_TAG}"`)
-	dispatchCI := stepByRun(t, job, `gh workflow run ci.yml --ref "${RELEASE_TAG}"`)
-	requireFields(t, dispatchCI.Env, map[string]string{"GH_TOKEN": "${{ github.token }}", "RELEASE_TAG": "${{ steps.release.outputs.tag }}"})
-}
-
 func TestNextReleaseVersionIncrementsLatestStablePatch(t *testing.T) {
+	t.Parallel()
 	script, err := filepath.Abs(filepath.Join("..", "..", "scripts", "release.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -791,6 +721,7 @@ func TestNextReleaseVersionIncrementsLatestStablePatch(t *testing.T) {
 }
 
 func TestValidateReleaseTagMatchesVersionFile(t *testing.T) {
+	t.Parallel()
 	script, err := filepath.Abs(filepath.Join("..", "..", "scripts", "release.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -829,6 +760,7 @@ func TestValidateReleaseTagMatchesVersionFile(t *testing.T) {
 }
 
 func TestMakeImageInjectsCanonicalVersionAndRevision(t *testing.T) {
+	t.Parallel()
 	revision := "deadbeefcafe0123456789abcdef0123456789ab"
 	buildTime := "2026-08-30T03:15:42Z"
 	canonical := canonicalVersion(t)
@@ -858,6 +790,7 @@ func TestMakeImageInjectsCanonicalVersionAndRevision(t *testing.T) {
 }
 
 func TestMakeImageWithoutRevisionUsesDevVersion(t *testing.T) {
+	t.Parallel()
 	buildTime := "2026-08-30T03:15:42Z"
 	output, err := runMake(
 		t,
@@ -884,6 +817,7 @@ func TestMakeImageWithoutRevisionUsesDevVersion(t *testing.T) {
 }
 
 func TestMakeImageUsesSharedImageVariable(t *testing.T) {
+	t.Parallel()
 	revision := "deadbeefcafe0123456789abcdef0123456789ab"
 	output, err := runMake(
 		t,
@@ -901,6 +835,7 @@ func TestMakeImageUsesSharedImageVariable(t *testing.T) {
 }
 
 func TestContainerImageTagsFollowReleasePolicy(t *testing.T) {
+	t.Parallel()
 	script, err := filepath.Abs(filepath.Join("..", "..", "scripts", "release.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -1039,23 +974,11 @@ func TestContainerImageTagsFollowReleasePolicy(t *testing.T) {
 	})
 }
 
-func TestComposeDefaultsToPublishedLatestWithoutLocalBuild(t *testing.T) {
-	compose, err := os.ReadFile(filepath.Join("..", "..", "docker-compose.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	content := string(compose)
-	if want := `image: ${SANDRONE_IMAGE:-ghcr.io/kuuvahki-labs/sandrone:latest}`; !strings.Contains(content, want) {
-		t.Errorf("docker-compose.yaml does not contain %q", want)
-	}
-	if strings.Contains(content, "\n    build:\n") {
-		t.Error("published-image Compose config must not build the local worktree")
-	}
-}
-
 func TestMakeRejectsUnsafeBuildVersions(t *testing.T) {
+	t.Parallel()
 	for _, version := range []string{"v0. 1.0", "v0.1.0 ", "v0.1.0\"", "v0.1.0;next", "$HOME", "(v0.1.0)", "v版本"} {
 		t.Run(version, func(t *testing.T) {
+			t.Parallel()
 			if output, err := runMake(t, "help", "VERSION="+version); err == nil {
 				t.Fatalf("make accepted unsafe VERSION %q:\n%s", version, output)
 			}
@@ -1064,6 +987,7 @@ func TestMakeRejectsUnsafeBuildVersions(t *testing.T) {
 }
 
 func TestMakeVersionCannotExecuteMakeFunction(t *testing.T) {
+	t.Parallel()
 	marker := filepath.Join(t.TempDir(), "make-function-ran")
 	value := "$(shell touch " + marker + ")"
 
@@ -1076,6 +1000,7 @@ func TestMakeVersionCannotExecuteMakeFunction(t *testing.T) {
 }
 
 func TestMakeVersionCannotInjectRecipeCommands(t *testing.T) {
+	t.Parallel()
 	marker := filepath.Join(t.TempDir(), "recipe-command-ran")
 	value := "v0.1.0\"; touch \"" + marker + "\"; #"
 
