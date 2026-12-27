@@ -14,16 +14,48 @@ import (
 	"testing"
 
 	mihomoinbound "github.com/metacubex/mihomo/adapter/inbound"
+	"github.com/metacubex/mihomo/component/geodata/router"
 	mihomoconfig "github.com/metacubex/mihomo/config"
+	mihomoconstant "github.com/metacubex/mihomo/constant"
 	_ "github.com/metacubex/mihomo/hub/executor" // Links config.Parse's runtime general updater.
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 	"github.com/kuuvahki-labs/sandrone/internal/service"
 )
 
+func configureHermeticMihomoHome(t *testing.T) {
+	t.Helper()
+	previousHome := mihomoconstant.Path.HomeDir()
+	homeDir := t.TempDir()
+	mihomoconstant.SetHomeDir(homeDir)
+	t.Cleanup(func() { mihomoconstant.SetHomeDir(previousHome) })
+
+	geositeBytes, err := proto.Marshal(&router.GeoSiteList{
+		Entry: []*router.GeoSite{
+			{
+				CountryCode: "PRIVATE",
+				Domain: []*router.Domain{
+					{Type: router.Domain_Full, Value: "localhost"},
+					{Type: router.Domain_Domain, Value: "lan"},
+				},
+			},
+			{
+				CountryCode: "CONNECTIVITY-CHECK",
+				Domain: []*router.Domain{
+					{Type: router.Domain_Full, Value: "cp.cloudflare.com"},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(mihomoconstant.Path.GeoSite(), geositeBytes, 0o600))
+}
+
 func TestServiceMihomoWebBaseAllowsLocalProxyClientsByLockedCore(t *testing.T) {
+	configureHermeticMihomoHome(t)
 	_, testFile, _, ok := runtime.Caller(0)
 	require.True(t, ok)
 	basePath := filepath.Join(filepath.Dir(testFile), "..", "..", "web", "app", "features", "files", "drivers", "mihomo", "base.ts")
@@ -89,6 +121,7 @@ func TestServiceMihomoWebBaseAllowsLocalProxyClientsByLockedCore(t *testing.T) {
 }
 
 func TestServiceMihomoWebDNSIsAcceptedByLockedCore(t *testing.T) {
+	configureHermeticMihomoHome(t)
 	spec := domain.FileSpec{
 		Name: "dns.yaml",
 		Kind: domain.FileKindMihomo,
