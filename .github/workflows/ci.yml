@@ -50,7 +50,7 @@ jobs:
       - name: Install pnpm
         uses: pnpm/action-setup@v6
         with:
-          version: 11.24.0
+          version: 12.31.0
           run_install: false
 
       - name: Set up Node.js
@@ -92,7 +92,7 @@ jobs:
       - name: Install pnpm
         uses: pnpm/action-setup@v6
         with:
-          version: 11.24.0
+          version: 12.31.0
           run_install: false
 
       - name: Set up Node.js
@@ -108,7 +108,9 @@ jobs:
       - name: Cache Vitest dependency optimizer and transform cache
         uses: actions/cache@v6
         with:
-          path: web/node_modules/.vite
+          path: |
+            web/node_modules/.vite
+            web/node_modules/.vitest-cache
           key: web-vitest-cache-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml', 'web/vite.config.ts') }}
           restore-keys: |
             web-vitest-cache-${{ runner.os }}-
@@ -129,7 +131,7 @@ jobs:
       - name: Install pnpm
         uses: pnpm/action-setup@v6
         with:
-          version: 11.24.0
+          version: 12.31.0
           run_install: false
 
       - name: Set up Node.js

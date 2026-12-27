@@ -87,9 +87,9 @@ export function FileProcessorBuilder({ actionsContainer, ref, onValueChange, def
     }),
   ];
 
-  function ParamsEditor(props: ProcessorParamsEditorProps) {
-    return <FileProcessorParamsEditor {...props} kind={kind} remoteDefaults={remoteDefaults} scriptFiles={scriptFiles} scriptTimeoutMS={scriptTimeoutMS} />;
-  }
+  const renderParamsEditor = (props: ProcessorParamsEditorProps) => (
+    <FileProcessorParamsEditor {...props} kind={kind} remoteDefaults={remoteDefaults} scriptFiles={scriptFiles} scriptTimeoutMS={scriptTimeoutMS} />
+  );
 
   const serializeProcessorDraft = useCallback(
     (draft: ProcessorDraft) => serializeDraft(draft, t),
@@ -155,7 +155,7 @@ export function FileProcessorBuilder({ actionsContainer, ref, onValueChange, def
         defaultType="script"
         defaultValue={normalizedDefaultValue}
         draftProcessors={draftProcessors}
-        paramsEditor={ParamsEditor}
+        paramsEditor={renderParamsEditor}
         processorOptions={processorOptions}
         serializeDraft={serializeProcessorDraft}
         onDirty={onDirty}

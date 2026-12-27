@@ -78,9 +78,6 @@ export default defineConfig({
     pool: "threads",
     isolate: false,
     testTimeout: 15_000,
-    experimental: {
-      fsModuleCache: true,
-    },
     projects: [
       {
         extends: true,

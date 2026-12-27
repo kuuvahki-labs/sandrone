@@ -39,8 +39,8 @@ export function ProbeURLField({ className, label, onChange, placeholder, value }
         typeof current !== "string" && option.url === current.url
       }
       renderInput={(params) => <TextField {...params} fullWidth label={label} placeholder={placeholder} />}
-      renderOption={(props, option) => (
-        <li {...props} aria-label={`${option.provider} ${option.url}`} key={option.provider}>
+      renderOption={({ key: _key, ...optionProps }, option) => (
+        <li key={option.provider} {...optionProps} aria-label={`${option.provider} ${option.url}`}>
           <span className="grid min-w-0 gap-0.5">
             <Typography component="span" variant="body2">{option.provider}</Typography>
             <Typography className="break-words" color="text.secondary" component="span" variant="caption">

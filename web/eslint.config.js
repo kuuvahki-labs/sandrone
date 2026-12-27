@@ -1,7 +1,7 @@
 import js from "@eslint/js";
+import eslintReact from "@eslint-react/eslint-plugin";
 import { defineConfig, globalIgnores } from "eslint/config";
 import jsxA11y from "eslint-plugin-jsx-a11y";
-import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 import simpleImportSort from "eslint-plugin-simple-import-sort";
 import unusedImports from "eslint-plugin-unused-imports";
@@ -40,11 +40,6 @@ export default defineConfig([
       },
       sourceType: "module",
     },
-    settings: {
-      react: {
-        version: "detect",
-      },
-    },
     plugins: {
       "simple-import-sort": simpleImportSort,
       "unused-imports": unusedImports,
@@ -54,11 +49,7 @@ export default defineConfig([
   ...tseslint.configs.recommended,
   {
     files: sourceFiles,
-    ...react.configs.flat.recommended,
-  },
-  {
-    files: sourceFiles,
-    ...react.configs.flat["jsx-runtime"],
+    ...eslintReact.configs["recommended-typescript"],
   },
   {
     files: sourceFiles,
@@ -101,8 +92,17 @@ export default defineConfig([
           varsIgnorePattern: "^_",
         },
       ],
-      "react/prop-types": "off",
       "react-hooks/set-state-in-effect": "off",
+      "@eslint-react/naming-convention-id-name": "off",
+      "@eslint-react/naming-convention-ref-name": "off",
+      "@eslint-react/no-array-index-key": "off",
+      "@eslint-react/no-children-to-array": "off",
+      "@eslint-react/no-context-provider": "off",
+      "@eslint-react/no-forward-ref": "off",
+      "@eslint-react/no-set-state-in-component-did-update": "off",
+      "@eslint-react/no-use-context": "off",
+      "@eslint-react/set-state-in-effect": "off",
+      "@eslint-react/use-state": "off",
     },
   },
   {

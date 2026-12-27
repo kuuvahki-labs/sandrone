@@ -50,9 +50,9 @@ export function ProcessorBuilder({ actionsContainer, defaultValue = [], onDirty,
   const { hasFeature } = useUICapabilities();
   const options = processorOptions(t, hasFeature("probe.enabled"));
 
-  function ParamsEditor(props: ProcessorParamsEditorProps) {
-    return <ProcessorParamsEditor {...props} probeCacheTTLSeconds={probeCacheTTLSeconds} probeDefaults={probeDefaults} remoteDefaults={remoteDefaults} scriptFiles={scriptFiles} scriptTimeoutMS={scriptTimeoutMS} />;
-  }
+  const renderParamsEditor = (props: ProcessorParamsEditorProps) => (
+    <ProcessorParamsEditor {...props} probeCacheTTLSeconds={probeCacheTTLSeconds} probeDefaults={probeDefaults} remoteDefaults={remoteDefaults} scriptFiles={scriptFiles} scriptTimeoutMS={scriptTimeoutMS} />
+  );
 
   return (
     <ProcessorEditorList
@@ -62,7 +62,7 @@ export function ProcessorBuilder({ actionsContainer, defaultValue = [], onDirty,
       defaultType="script"
       defaultValue={defaultValue}
       draftProcessors={draftProcessors}
-      paramsEditor={ParamsEditor}
+      paramsEditor={renderParamsEditor}
       processorOptions={options}
       serializeDraft={(draft) => serializeDraft(draft, t)}
       onDirty={onDirty}

@@ -122,8 +122,8 @@ export function CreatableReferenceField({ label, onChange, options, value }: {
       getOptionLabel={(option) => typeof option === "string" ? option : option.value}
       isOptionEqualToValue={(option, current) => typeof current !== "string" && option.value === current.value}
       renderInput={(params) => <TextField {...params} fullWidth label={label} size="small" />}
-      renderOption={(props, option) => (
-        <li {...props} key={`${option.kind}:${option.value}`}>
+      renderOption={({ key: _key, ...optionProps }, option) => (
+        <li key={`${option.kind}:${option.value}`} {...optionProps}>
           <span className="grid min-w-0 gap-0.5">
             <Typography className="break-words" component="span" variant="body2">{option.value}</Typography>
             <Typography className="break-words" color="text.secondary" component="span" variant="caption">

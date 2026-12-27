@@ -67,7 +67,7 @@ export function parseParameters(text: string, valueKind: ParameterValueKind = "j
       comments = [];
       decodeParameters(entries, valueKind);
     } catch (error) {
-      throw new Error(`Line ${index + 1}: ${error instanceof Error ? error.message : "Invalid parameter"}`);
+      throw new Error(`Line ${index + 1}: ${error instanceof Error ? error.message : "Invalid parameter"}`, { cause: error });
     }
   }
   if (comments.length) throw new Error("A comment must precede a parameter");
