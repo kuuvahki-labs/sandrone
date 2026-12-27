@@ -4,11 +4,13 @@ package probe
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json/v2"
 	"net"
 	"testing"
 	"time"
 
+	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing/common/metadata"
 	"github.com/stretchr/testify/require"
 
@@ -16,19 +18,60 @@ import (
 )
 
 func TestSingBoxURLTestWorkerPanicBecomesSanitizedFailure(t *testing.T) {
+	payload, err := json.Marshal(map[string]any{
+		"outbounds": []map[string]any{{
+			"type":        "vless",
+			"tag":         "panic-vless",
+			"server":      "127.0.0.1",
+			"server_port": 443,
+			"uuid":        "11111111-1111-1111-1111-111111111111",
+		}},
+	})
+	require.NoError(t, err)
+
+	engine := New(WithBackend(&SingBoxBackend{
+		now: time.Now,
+		probeNodeFn: func(context.Context, domain.ProbeRequest, domain.NodeIR, *box.Box, urlTestTarget, expectedStatusMatcher, *tls.Config, time.Duration, time.Duration, int) domain.NodeProbeResult {
+			panic("boom: sensitive-outbound-secret")
+		},
+	}))
+	result, err := engine.Probe(context.Background(), domain.ProbeRequest{
+		Method:    domain.ProbeURLTest,
+		Core:      "sing-box",
+		URL:       "http://127.0.0.1:1",
+		TimeoutMS: 1000,
+	}, []domain.NodeIR{{
+		Name:   "panic-vless",
+		Type:   domain.NodeTypeVLESS,
+		Server: "127.0.0.1",
+		Port:   443,
+	}}, Payload{Core: "sing-box", Format: "sing-box", Body: payload})
+
+	require.NoError(t, err)
+	require.Len(t, result.Results, 1)
+	require.False(t, result.Results[0].Alive)
+	require.Equal(t, string(domain.CodeProbeCoreAPIFailed), result.Results[0].ErrorCode)
+	require.Equal(t, "probe worker panicked", result.Results[0].Error)
+	require.NotContains(t, result.Results[0].Error, "sensitive-outbound-secret")
+	require.Equal(t, "singbox_url_test", result.Results[0].Backend)
+	require.Equal(t, 0, result.Report.Probe.SuccessCount)
+	require.Equal(t, 1, result.Report.Probe.FailureCount)
+	require.Equal(t, map[string]int{string(domain.CodeProbeCoreAPIFailed): 1}, result.Report.Probe.ErrorCounts)
+	require.Len(t, result.Report.Warnings, 1)
+	require.Equal(t, string(domain.CodeProbeCoreAPIFailed), result.Report.Warnings[0].Code)
+	require.Equal(t, "probe_core_api_failed: probe worker panicked", result.Report.Warnings[0].Message)
+}
+
+func TestSingBoxURLTestDisabledTLSWithInsecureDoesNotPanic(t *testing.T) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	defer listener.Close()
-	listenerDone := make(chan struct{})
-	defer close(listenerDone)
 	go func() {
 		conn, acceptErr := listener.Accept()
-		if acceptErr != nil {
-			return
+		if acceptErr == nil {
+			_ = conn.Close()
 		}
-		defer conn.Close()
-		<-listenerDone
 	}()
+	defer listener.Close()
 	host, portString, err := net.SplitHostPort(listener.Addr().String())
 	require.NoError(t, err)
 	port, err := net.LookupPort("tcp", portString)
@@ -36,7 +79,7 @@ func TestSingBoxURLTestWorkerPanicBecomesSanitizedFailure(t *testing.T) {
 	payload, err := json.Marshal(map[string]any{
 		"outbounds": []map[string]any{{
 			"type":        "vless",
-			"tag":         "panic-vless",
+			"tag":         "disabled-tls-vless",
 			"server":      host,
 			"server_port": port,
 			"uuid":        "11111111-1111-1111-1111-111111111111",
@@ -53,9 +96,9 @@ func TestSingBoxURLTestWorkerPanicBecomesSanitizedFailure(t *testing.T) {
 		Method:    domain.ProbeURLTest,
 		Core:      "sing-box",
 		URL:       "http://127.0.0.1:1",
-		TimeoutMS: 1000,
+		TimeoutMS: 200,
 	}, []domain.NodeIR{{
-		Name:   "panic-vless",
+		Name:   "disabled-tls-vless",
 		Type:   domain.NodeTypeVLESS,
 		Server: host,
 		Port:   uint16(port),
@@ -64,15 +107,7 @@ func TestSingBoxURLTestWorkerPanicBecomesSanitizedFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result.Results, 1)
 	require.False(t, result.Results[0].Alive)
-	require.Equal(t, string(domain.CodeProbeCoreAPIFailed), result.Results[0].ErrorCode)
-	require.Equal(t, "probe worker panicked", result.Results[0].Error)
-	require.Equal(t, "singbox_url_test", result.Results[0].Backend)
-	require.Equal(t, 0, result.Report.Probe.SuccessCount)
-	require.Equal(t, 1, result.Report.Probe.FailureCount)
-	require.Equal(t, map[string]int{string(domain.CodeProbeCoreAPIFailed): 1}, result.Report.Probe.ErrorCounts)
-	require.Len(t, result.Report.Warnings, 1)
-	require.Equal(t, string(domain.CodeProbeCoreAPIFailed), result.Report.Warnings[0].Code)
-	require.Equal(t, "probe_core_api_failed: probe worker panicked", result.Report.Warnings[0].Message)
+	require.NotEqual(t, "probe worker panicked", result.Results[0].Error)
 }
 
 func TestSingBoxNTPRoundTripUsesAttemptDeadline(t *testing.T) {

@@ -175,6 +175,9 @@ func TestPromptHandlersRejectMissingInvalidOrOversizedArguments(t *testing.T) {
 	}{
 		{name: "build_subscription", arguments: map[string]string{
 			"subscription_type": "local", "input_source": "inline",
+		}, want: `missing required argument "target"`},
+		{name: "build_subscription", arguments: map[string]string{
+			"target": "   ", "subscription_type": "local", "input_source": "inline",
 		}, want: "target is required"},
 		{name: "build_subscription", arguments: map[string]string{
 			"target": "x", "subscription_type": "future", "input_source": "inline",
@@ -191,7 +194,10 @@ func TestPromptHandlersRejectMissingInvalidOrOversizedArguments(t *testing.T) {
 		{name: "diagnose_conversion_loss", arguments: map[string]string{
 			"source_format": "future", "target_format": "json-nodes", "report_json": "{}",
 		}, want: "source_format"},
-		{name: "explain_report", arguments: nil, want: "report_json is required"},
+		{name: "explain_report", arguments: nil, want: `missing required argument "report_json"`},
+		{name: "explain_report", arguments: map[string]string{
+			"report_json": "   ",
+		}, want: "report_json is required"},
 		{name: "explain_report", arguments: map[string]string{
 			"report_json": `"` + strings.Repeat("x", 64*1024) + `"`,
 		}, want: "too large"},

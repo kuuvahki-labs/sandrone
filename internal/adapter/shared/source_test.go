@@ -68,8 +68,8 @@ func TestSourceRefForTargetSchema(t *testing.T) {
 	require.Equal(t, "sing-box wireguard endpoint schema", singBox.Name)
 	require.Equal(t, "option/wireguard.go", singBox.Path)
 	require.Equal(t, "9-33", singBox.Lines)
-	require.Equal(t, "github.com/sagernet/sing-box@v1.14.4", singBox.Repo)
-	require.Equal(t, "v1.14.4", singBox.Revision)
+	require.Equal(t, "github.com/sagernet/sing-box@v1.14.11", singBox.Repo)
+	require.Equal(t, "v1.14.11", singBox.Revision)
 
 	uri := shared.SourceRefFor("uri-list", domain.NodeTypeTrojan)
 	require.Equal(t, "trojan", uri.Name)
@@ -81,15 +81,15 @@ func TestSourceRefForTargetSchema(t *testing.T) {
 	require.Equal(t, "30-43", mieru.Lines)
 
 	mihomoHysteria2 := shared.SourceRefFor("mihomo-proxies", domain.NodeTypeHysteria2)
-	require.Equal(t, "github.com/metacubex/mihomo@v1.19.33", mihomoHysteria2.Repo)
-	require.Equal(t, "v1.19.33", mihomoHysteria2.Revision)
+	require.Equal(t, "github.com/metacubex/mihomo@v1.19.36", mihomoHysteria2.Repo)
+	require.Equal(t, "v1.19.36", mihomoHysteria2.Revision)
 	require.Equal(t, "adapter/outbound/hysteria2.go", mihomoHysteria2.Path)
 	require.Equal(t, "39-90", mihomoHysteria2.Lines)
 	require.Contains(t, mihomoHysteria2.Note, "Realm")
 
 	singBoxHysteria2 := shared.SourceRefFor("sing-box-outbounds", domain.NodeTypeHysteria2)
-	require.Equal(t, "github.com/sagernet/sing-box@v1.14.4", singBoxHysteria2.Repo)
-	require.Equal(t, "v1.14.4", singBoxHysteria2.Revision)
+	require.Equal(t, "github.com/sagernet/sing-box@v1.14.11", singBoxHysteria2.Repo)
+	require.Equal(t, "v1.14.11", singBoxHysteria2.Revision)
 	require.Equal(t, "option/hysteria2.go", singBoxHysteria2.Path)
 	require.Equal(t, "32-68, 207-224", singBoxHysteria2.Lines)
 	require.Contains(t, singBoxHysteria2.Note, "Realm")
@@ -98,8 +98,8 @@ func TestSourceRefForTargetSchema(t *testing.T) {
 	require.Contains(t, singBoxRefs, domain.SourceRef{
 		Kind:     "implementation",
 		Name:     "sing-box Hysteria2 QUIC schema",
-		Repo:     "github.com/sagernet/sing-box@v1.14.4",
-		Revision: "v1.14.4",
+		Repo:     "github.com/sagernet/sing-box@v1.14.11",
+		Revision: "v1.14.11",
 		Path:     "option/http.go",
 		Lines:    "14-26",
 		Note:     "JSON tags for Hysteria2 HTTP/2 and QUIC tuning fields",

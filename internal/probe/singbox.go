@@ -35,7 +35,8 @@ func init() {
 }
 
 type SingBoxBackend struct {
-	now func() time.Time
+	now         func() time.Time
+	probeNodeFn func(ctx context.Context, req domain.ProbeRequest, node domain.NodeIR, instance *box.Box, target urlTestTarget, expectedStatus expectedStatusMatcher, tlsClientConfig *tls.Config, timeout, connectTimeout time.Duration, attempts int) domain.NodeProbeResult
 }
 
 type singBoxURLTestDialer struct {
@@ -112,7 +113,11 @@ func (b *SingBoxBackend) Probe(ctx context.Context, backendReq BackendRequest, n
 				results[i] = resultForError(req, node, "probe_context_canceled", ctx.Err(), b.now())
 				return
 			}
-			results[i] = b.probeNode(ctx, req, node, instance, target, expectedStatus, tlsClientConfig, timeout, connectTimeout, attempts)
+			probeNode := b.probeNode
+			if b.probeNodeFn != nil {
+				probeNode = b.probeNodeFn
+			}
+			results[i] = probeNode(ctx, req, node, instance, target, expectedStatus, tlsClientConfig, timeout, connectTimeout, attempts)
 		})
 	}
 	wg.Wait()

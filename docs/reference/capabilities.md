@@ -60,8 +60,8 @@ processor 按[处理器契约](processors.md#probe)降级为 warning 并继续�
 | `reversible` | 是否声明可逆 |
 
 字段项还带 `protocol`、`ir_field`、`status`、`source_ref`，必要时有
-`notes`。Mihomo 字段依据固定到 v1.19.33，sing-box 字段依据固定到
-v1.14.4；Shadowrocket 字段引用固定的上游 revision。调用方需要精确、可审计
+`notes`。Mihomo 字段依据固定到 v1.19.36，sing-box 字段依据固定到
+v1.14.11；Shadowrocket 字段引用固定的上游 revision。调用方需要精确、可审计
 的字段清单时，应读取对应的单条详情，而不是根据目标名称猜测。
 
 ## 输入格式
@@ -156,16 +156,17 @@ Reality 的 `tls.reality.support_x25519mlkem768` 是可选布尔值，控制客�
 保留 X25519MLKEM768 key share；未声明与显式 `false`、`true` 分别保存，不为旧节点
 自动开启。VLESS URI 的 `support-x25519mlkem768` 与 Mihomo
 `reality-opts.support-x25519mlkem768` 双向映射，包括 Mihomo xHTTP 下载连接的
-Reality 配置；JSON nodes 与脚本 envelope 保存该字段。当前 sing-box `v1.14.4`
-始终移除该 key share：显式 `false` 或未声明按既有行为无损输出，显式 `true`
-仍按传统 X25519 Reality 输出节点并产生 `render_lossy_field` 告警，由目标客户端或
-`url_test` 按远端服务端实际兼容性握手验证。URI 在非 VLESS 协议或 xHTTP 下载连接中
-无法表达该提示字段，同样输出节点并产生 `render_lossy_field` 告警。
+Reality 配置；JSON nodes 与脚本 envelope 保存该字段。当前 sing-box `v1.14.11`
+outbound schema 没有该独立开关，握手直接沿用所选 uTLS 指纹自带的 key share（例如
+默认 `chrome` 与 `firefox` 保留 `X25519MLKEM768`，部分旧指纹不包含）：未声明时按
+目标默认行为无损输出，显式 `true` 或 `false` 均输出节点并产生 `render_lossy_field`
+告警，由目标客户端或 `url_test` 按远端服务端实际兼容性握手验证。URI 在非 VLESS 协议
+或 xHTTP 下载连接中无法表达该提示字段，同样输出节点并产生 `render_lossy_field` 告警。
 
 上述 Mihomo 开关语义见锁定的
-[v1.19.33 实现](https://github.com/MetaCubeX/mihomo/blob/v1.19.33/component/tls/reality.go)，
+[v1.19.36 实现](https://github.com/MetaCubeX/mihomo/blob/v1.19.36/component/tls/reality.go)，
 sing-box 行为见
-[v1.14.4 实现](https://github.com/SagerNet/sing-box/blob/v1.14.4/common/tls/reality_client.go)。
+[v1.14.11 实现](https://github.com/SagerNet/sing-box/blob/v1.14.11/common/tls/reality_client.go)。
 
 VLESS URI 的 `pqv` 与 `spx` 分别映射到 canonical
 `tls.reality.mldsa65_verify` 和 `tls.reality.spider_x`，URI parser/renderer 会双向
@@ -417,7 +418,7 @@ Mihomo YAML 或 sing-box JSON 当作互相透传的配置：
   UDP-over-TCP 等协议适用字段。
 - 没有通用 `dialer.udp_relay` 等价项；该字段不能用 `network` 代替。
 - 已声明的典型有损项包括证书 fingerprint、非原生 uTLS client fingerprint、Reality
-  `support_x25519mlkem768: true`、ECH 单节点 `tls.ech.dns` 与 force-query 扩展
+  显式 `support_x25519mlkem768` 开关、ECH 单节点 `tls.ech.dns` 与 force-query 扩展
   （sing-box 复用自身配置的 DNS 路由查询 ECH HTTPS 记录）、Hysteria `protocol`、
   非整字节 `bps` 速率与 QUIC 调优、Hysteria2 字符串速率及 Mihomo-only
   `cwnd`/`udp_mtu`/`handshake_timeout`、TUIC 非原生拥塞控制算法及

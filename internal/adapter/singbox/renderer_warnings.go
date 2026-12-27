@@ -29,8 +29,8 @@ func singBoxStructuredLossWarnings(node domain.NodeIR) []domain.Warning {
 		}
 	}
 	if node.TLS != nil && node.TLS.Reality != nil {
-		if node.TLS.Reality.SupportX25519MLKEM768 != nil && *node.TLS.Reality.SupportX25519MLKEM768 {
-			warnings = append(warnings, lossyWarning(node, "tls.reality.support_x25519mlkem768", "sing-box Reality client always removes the X25519MLKEM768 key share"))
+		if node.TLS.Reality.SupportX25519MLKEM768 != nil {
+			warnings = append(warnings, lossyWarning(node, "tls.reality.support_x25519mlkem768", "sing-box Reality options do not expose an X25519MLKEM768 toggle; key shares follow the uTLS fingerprint"))
 		}
 		if node.TLS.Reality.MLDSA65Verify != "" {
 			warnings = append(warnings, lossyWarning(node, "tls.reality.mldsa65_verify", "sing-box Reality options do not expose ML-DSA-65 certificate verification"))
@@ -49,8 +49,8 @@ func singBoxStructuredLossWarnings(node domain.NodeIR) []domain.Warning {
 				warnings = append(warnings, lossyWarning(node, "transport.xhttp.download_settings.tls.ech.dns", "sing-box ECH discovery uses the configured DNS router instead of a per-node ECH resolver"))
 			}
 			if tls.Reality != nil {
-				if tls.Reality.SupportX25519MLKEM768 != nil && *tls.Reality.SupportX25519MLKEM768 {
-					warnings = append(warnings, lossyWarning(node, "transport.xhttp.download_settings.tls.reality.support_x25519mlkem768", "sing-box Reality client always removes the X25519MLKEM768 key share"))
+				if tls.Reality.SupportX25519MLKEM768 != nil {
+					warnings = append(warnings, lossyWarning(node, "transport.xhttp.download_settings.tls.reality.support_x25519mlkem768", "sing-box Reality options do not expose an X25519MLKEM768 toggle; key shares follow the uTLS fingerprint"))
 				}
 				if tls.Reality.MLDSA65Verify != "" {
 					warnings = append(warnings, lossyWarning(node, "transport.xhttp.download_settings.tls.reality.mldsa65_verify", "sing-box Reality options do not expose ML-DSA-65 certificate verification"))
@@ -68,7 +68,7 @@ func singBoxStructuredLossWarnings(node domain.NodeIR) []domain.Warning {
 		warnings = append(warnings, lossyWarning(node, "multiplex", "sing-box http outbound schema has no multiplex field"))
 	}
 	if node.Type == domain.NodeTypeHysteria && node.Hysteria != nil && node.Hysteria.Protocol != "" {
-		warnings = append(warnings, lossyWarning(node, "hysteria.protocol", "sing-box v1.14.4 hysteria outbound schema has no protocol selector"))
+		warnings = append(warnings, lossyWarning(node, "hysteria.protocol", "sing-box v1.14.11 hysteria outbound schema has no protocol selector"))
 	}
 	return warnings
 }
