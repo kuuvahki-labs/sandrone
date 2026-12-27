@@ -1,6 +1,9 @@
 package domain
 
-import "maps"
+import (
+	"maps"
+	"slices"
+)
 
 // Clone copies the mutable containers owned directly by a file result.
 func (result *FileResult) Clone() *FileResult {
@@ -9,7 +12,7 @@ func (result *FileResult) Clone() *FileResult {
 	}
 	out := *result
 	out.File = result.File.Clone()
-	out.Content = append([]byte{}, result.Content...)
+	out.Content = cloneNonNilSlice(result.Content)
 	out.Response = result.Response.clone()
 	out.Report = result.Report.Clone()
 	return &out
@@ -21,7 +24,7 @@ func (result *RenderResult) Clone() *RenderResult {
 		return nil
 	}
 	out := *result
-	out.Body = append([]byte{}, result.Body...)
+	out.Body = cloneNonNilSlice(result.Body)
 	out.Report = result.Report.Clone()
 	return &out
 }
@@ -29,10 +32,10 @@ func (result *RenderResult) Clone() *RenderResult {
 // Clone copies the mutable containers owned by a file document.
 func (doc FileDocument) Clone() FileDocument {
 	out := doc
-	out.Content = append([]byte{}, doc.Content...)
+	out.Content = cloneNonNilSlice(doc.Content)
 	out.Parts = cloneFileParts(doc.Parts)
 	out.Meta = maps.Clone(doc.Meta)
-	out.Warnings = append([]Warning{}, doc.Warnings...)
+	out.Warnings = cloneNonNilSlice(doc.Warnings)
 	return out
 }
 
@@ -43,8 +46,8 @@ func cloneFileParts(parts []FilePart) []FilePart {
 	out := make([]FilePart, len(parts))
 	for i, part := range parts {
 		out[i] = part
-		out[i].Content = append([]byte{}, part.Content...)
-		out[i].Nodes = append([]NodeIR{}, part.Nodes...)
+		out[i].Content = cloneNonNilSlice(part.Content)
+		out[i].Nodes = cloneNonNilSlice(part.Nodes)
 	}
 	return out
 }
@@ -52,17 +55,14 @@ func cloneFileParts(parts []FilePart) []FilePart {
 // Clone copies the mutable containers owned directly by a report.
 func (report Report) Clone() Report {
 	out := report
-	out.SourceResults = append([]RemoteSourceResult{}, report.SourceResults...)
+	out.SourceResults = cloneNonNilSlice(report.SourceResults)
 	for i := range out.SourceResults {
-		if out.SourceResults[i].Error != nil {
-			cloned := *out.SourceResults[i].Error
-			out.SourceResults[i].Error = &cloned
-		}
+		out.SourceResults[i].Error = clonePointer(out.SourceResults[i].Error)
 	}
-	out.Dependencies = append([]ResourceRef{}, report.Dependencies...)
-	out.SourceRefs = append([]SourceRef{}, report.SourceRefs...)
-	out.Warnings = append([]Warning{}, report.Warnings...)
-	out.Render.Warnings = append([]Warning{}, report.Render.Warnings...)
+	out.Dependencies = cloneNonNilSlice(report.Dependencies)
+	out.SourceRefs = cloneNonNilSlice(report.SourceRefs)
+	out.Warnings = cloneNonNilSlice(report.Warnings)
+	out.Render.Warnings = cloneNonNilSlice(report.Render.Warnings)
 	if report.Probe != nil {
 		probeReport := *report.Probe
 		probeReport.ErrorCounts = maps.Clone(report.Probe.ErrorCounts)
@@ -77,10 +77,10 @@ func (set *NodeSet) Clone() *NodeSet {
 		return nil
 	}
 	out := *set
-	out.Nodes = append([]NodeIR{}, set.Nodes...)
-	out.Dependencies = append([]ResourceRef{}, set.Dependencies...)
-	out.Sources = append([]SourceInfo{}, set.Sources...)
-	out.Warnings = append([]Warning{}, set.Warnings...)
+	out.Nodes = cloneNonNilSlice(set.Nodes)
+	out.Dependencies = cloneNonNilSlice(set.Dependencies)
+	out.Sources = cloneNonNilSlice(set.Sources)
+	out.Warnings = cloneNonNilSlice(set.Warnings)
 	out.Traffic = CloneSubscriptionTrafficItems(set.Traffic)
 	out.Meta = maps.Clone(set.Meta)
 	return &out
@@ -125,10 +125,16 @@ func (response ResponseInfo) clone() ResponseInfo {
 	return response
 }
 
+func cloneNonNilSlice[T any](items []T) []T {
+	if len(items) == 0 {
+		return []T{}
+	}
+	return slices.Clone(items)
+}
+
 func clonePointer[T any](value *T) *T {
 	if value == nil {
 		return nil
 	}
-	cloned := *value
-	return &cloned
+	return new(*value)
 }

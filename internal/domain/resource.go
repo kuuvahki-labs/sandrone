@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type ResourceRef struct {
 	Kind string `json:"kind" yaml:"kind"`
@@ -24,4 +27,17 @@ type ResourceSummary struct {
 
 type ResourceListResult struct {
 	Items []ResourceSummary `json:"items" yaml:"items"`
+}
+
+// ValidatePublicResourceName enforces that a public resource identifier is a
+// non-empty single path segment.
+func ValidatePublicResourceName(label, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return NewError(CodeInvalidArgument, label+" is required")
+	}
+	if strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
+		return NewError(CodeInvalidArgument, label+" must be a single path segment")
+	}
+	return nil
 }

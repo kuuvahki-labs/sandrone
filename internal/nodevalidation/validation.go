@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json/v2"
+	"io"
 	"net"
 	"net/url"
 	"strconv"
@@ -78,7 +79,7 @@ func validateNode(node domain.NodeIR, index int, stage Stage, target string) []d
 	// Percent escapes and Base64 can decode arbitrary bytes from valid inputs.
 	// Check the complete serialization boundary instead of enumerating strings.
 	// Never repair credentials or expose encoding errors that may contain them.
-	if _, err := json.Marshal(node); err != nil {
+	if err := json.MarshalWrite(io.Discard, &node); err != nil {
 		add("node_validation_invalid", "encoding", "node fields must be representable as valid UTF-8 JSON")
 		return issues
 	}
@@ -178,8 +179,8 @@ func validateNode(node domain.NodeIR, index int, stage Stage, target string) []d
 		if node.AnyTLS == nil {
 			add("node_validation_required", "anytls", "anytls options are required")
 		} else {
-			validateAnyTLSDuration(node.AnyTLS.IdleSessionCheckInterval, "anytls.idle_session_check_interval", add)
-			validateAnyTLSDuration(node.AnyTLS.IdleSessionTimeout, "anytls.idle_session_timeout", add)
+			validatePositiveWholeSeconds(node.AnyTLS.IdleSessionCheckInterval, "anytls.idle_session_check_interval", add)
+			validatePositiveWholeSeconds(node.AnyTLS.IdleSessionTimeout, "anytls.idle_session_timeout", add)
 			if node.AnyTLS.MinIdleSession < 0 {
 				add("node_validation_invalid", "anytls.min_idle_session", "minimum idle sessions must not be negative")
 			}
@@ -489,19 +490,19 @@ func validateXHTTPReuse(options *domain.XHTTPReuseSettings, prefix string, add f
 }
 
 func validNonNegativeRange(value string) bool {
-	parts := strings.Split(strings.TrimSpace(value), "-")
-	if len(parts) < 1 || len(parts) > 2 {
+	first, second, ranged := strings.Cut(strings.TrimSpace(value), "-")
+	low, err := strconv.ParseInt(strings.TrimSpace(first), 10, 64)
+	if err != nil || low < 0 {
 		return false
 	}
-	numbers := make([]int64, len(parts))
-	for index, part := range parts {
-		number, err := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
-		if err != nil || number < 0 {
-			return false
-		}
-		numbers[index] = number
+	if !ranged {
+		return true
 	}
-	return len(numbers) == 1 || numbers[0] <= numbers[1]
+	if strings.Contains(second, "-") {
+		return false
+	}
+	high, err := strconv.ParseInt(strings.TrimSpace(second), 10, 64)
+	return err == nil && high >= low
 }
 
 func validateSnell(options *domain.SnellOptions, add func(string, string, string)) {
@@ -546,16 +547,6 @@ func knownNodeType(nodeType domain.NodeType) bool {
 		return true
 	default:
 		return false
-	}
-}
-
-func validateAnyTLSDuration(value string, field string, add func(string, string, string)) {
-	if strings.TrimSpace(value) == "" {
-		return
-	}
-	duration, err := time.ParseDuration(value)
-	if err != nil || duration <= 0 || duration%time.Second != 0 {
-		add("node_validation_invalid", field, "duration must be a positive whole number of seconds")
 	}
 }
 

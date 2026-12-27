@@ -1,6 +1,9 @@
 package inidoc
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 type overrideOperation uint8
 
@@ -99,7 +102,7 @@ func sectionBodyText(candidate section) []string {
 }
 
 func mergeSectionLines(base, patch []string) []string {
-	out := append([]string(nil), base...)
+	out := slices.Clone(base)
 	for _, patchLine := range patch {
 		if key, ok := assignmentKey(patchLine); ok {
 			first := -1
@@ -123,14 +126,7 @@ func mergeSectionLines(base, patch []string) []string {
 		}
 
 		trimmed := strings.TrimSpace(patchLine)
-		duplicate := false
-		for _, current := range out {
-			if strings.TrimSpace(current) == trimmed {
-				duplicate = true
-				break
-			}
-		}
-		if !duplicate {
+		if !slices.ContainsFunc(out, func(current string) bool { return strings.TrimSpace(current) == trimmed }) {
 			out = append(out, patchLine)
 		}
 	}

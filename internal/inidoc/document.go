@@ -4,6 +4,7 @@ package inidoc
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -55,9 +56,9 @@ type Document struct {
 // Parse reads an INI document without normalizing its contents.
 func Parse(body []byte) (*Document, error) {
 	doc := &Document{newline: "\n"}
-	if bytes.HasPrefix(body, utf8BOM) {
+	if after, ok := bytes.CutPrefix(body, utf8BOM); ok {
 		doc.bom = true
-		body = body[len(utf8BOM):]
+		body = after
 	}
 	lines, newline := splitLines(body)
 	if newline != "" {
@@ -86,27 +87,24 @@ func Parse(body []byte) (*Document, error) {
 func splitLines(body []byte) ([]line, string) {
 	lines := make([]line, 0, bytes.Count(body, []byte{'\n'})+1)
 	newline := ""
-	start := 0
 	lineNumber := 1
-	for i, value := range body {
-		if value != '\n' {
-			continue
+	for len(body) > 0 {
+		chunk, rest, found := bytes.Cut(body, []byte{'\n'})
+		if !found {
+			lines = append(lines, line{text: string(body), number: lineNumber})
+			break
 		}
-		end := i
 		eol := "\n"
-		if end > start && body[end-1] == '\r' {
-			end--
+		if trimmed, ok := bytes.CutSuffix(chunk, []byte{'\r'}); ok {
+			chunk = trimmed
 			eol = "\r\n"
 		}
 		if newline == "" {
 			newline = eol
 		}
-		lines = append(lines, line{text: string(body[start:end]), eol: eol, number: lineNumber})
-		start = i + 1
+		lines = append(lines, line{text: string(chunk), eol: eol, number: lineNumber})
+		body = rest
 		lineNumber++
-	}
-	if start < len(body) {
-		lines = append(lines, line{text: string(body[start:]), number: lineNumber})
 	}
 	return lines, newline
 }
@@ -226,13 +224,9 @@ func (d *Document) makeLines(text []string, terminalNewline bool) []line {
 
 func (d *Document) deleteSections(name string) {
 	target := strings.TrimSpace(name)
-	out := d.sections[:0]
-	for _, candidate := range d.sections {
-		if !sectionNameEqual(candidate.name, target) {
-			out = append(out, candidate)
-		}
-	}
-	d.sections = out
+	d.sections = slices.DeleteFunc(d.sections, func(candidate section) bool {
+		return sectionNameEqual(candidate.name, target)
+	})
 }
 
 func (d *Document) endsWithNewline() bool {
@@ -277,19 +271,36 @@ func (d *Document) Bytes() []byte {
 	if d == nil {
 		return nil
 	}
+	totalBytes := 0
+	if d.bom {
+		totalBytes += len(utf8BOM)
+	}
+	for _, current := range d.preamble {
+		totalBytes += len(current.text) + len(current.eol)
+	}
+	for _, candidate := range d.sections {
+		totalBytes += len(candidate.header.text) + len(candidate.header.eol)
+		for _, current := range candidate.body {
+			totalBytes += len(current.text) + len(current.eol)
+		}
+	}
 	var out bytes.Buffer
+	out.Grow(totalBytes)
 	if d.bom {
 		out.Write(utf8BOM)
 	}
+	writeLine := func(current line) {
+		out.WriteString(current.text)
+		out.WriteString(current.eol)
+	}
 	writeLines := func(lines []line) {
 		for _, current := range lines {
-			out.WriteString(current.text)
-			out.WriteString(current.eol)
+			writeLine(current)
 		}
 	}
 	writeLines(d.preamble)
 	for _, candidate := range d.sections {
-		writeLines([]line{candidate.header})
+		writeLine(candidate.header)
 		writeLines(candidate.body)
 	}
 	return out.Bytes()

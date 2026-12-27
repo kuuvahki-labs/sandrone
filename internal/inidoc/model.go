@@ -64,12 +64,16 @@ func RenderModel(model Model) ([]byte, error) {
 		return nil, &Error{Message: "model preamble and sections must be arrays"}
 	}
 
-	lines := make([]string, 0, len(model.Preamble)+len(model.Sections))
+	totalLines := len(model.Preamble) + len(model.Sections)
+	totalBytes := 0
+	if model.BOM {
+		totalBytes += len(utf8BOM)
+	}
 	for index, value := range model.Preamble {
 		if err := validateModelLine(value, "", index+1); err != nil {
 			return nil, err
 		}
-		lines = append(lines, value)
+		totalBytes += len(value)
 	}
 	for _, candidate := range model.Sections {
 		name := strings.TrimSpace(candidate.Name)
@@ -79,26 +83,48 @@ func RenderModel(model Model) ([]byte, error) {
 		if candidate.Lines == nil {
 			return nil, &Error{Section: name, Message: "model section lines must be an array"}
 		}
-		lines = append(lines, "["+name+"]")
+		totalLines += len(candidate.Lines)
+		totalBytes += len(name) + 2
 		for index, value := range candidate.Lines {
 			if err := validateModelLine(value, name, index+1); err != nil {
 				return nil, err
 			}
-			lines = append(lines, value)
+			totalBytes += len(value)
 		}
 	}
-	if model.TrailingNewline && len(lines) == 0 {
+	if model.TrailingNewline && totalLines == 0 {
 		return nil, &Error{Message: "model trailing_newline requires document content"}
+	}
+	if totalLines > 0 {
+		newlines := totalLines - 1
+		if model.TrailingNewline {
+			newlines = totalLines
+		}
+		totalBytes += newlines * len(model.Newline)
 	}
 
 	var out bytes.Buffer
+	out.Grow(totalBytes)
 	if model.BOM {
 		out.Write(utf8BOM)
 	}
-	for index, value := range lines {
-		out.WriteString(value)
-		if index+1 < len(lines) || model.TrailingNewline {
+	written := 0
+	writeLine := func(parts ...string) {
+		for _, part := range parts {
+			out.WriteString(part)
+		}
+		written++
+		if written < totalLines || model.TrailingNewline {
 			out.WriteString(model.Newline)
+		}
+	}
+	for _, value := range model.Preamble {
+		writeLine(value)
+	}
+	for _, candidate := range model.Sections {
+		writeLine("[", candidate.Name, "]")
+		for _, value := range candidate.Lines {
+			writeLine(value)
 		}
 	}
 	return out.Bytes(), nil
