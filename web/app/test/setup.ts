@@ -1,7 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
+
+import { resetApiSession } from "~/shared/storage/api-session";
 
 Object.defineProperty(navigator, "languages", {
   configurable: true,
@@ -16,4 +18,6 @@ Object.defineProperty(navigator, "language", {
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  resetApiSession();
+  vi.unstubAllGlobals();
 });

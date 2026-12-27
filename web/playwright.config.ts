@@ -15,6 +15,7 @@ export default defineConfig({
   testDir: "./e2e",
   timeout: 30_000,
   expect: { timeout: 5_000 },
+  ...(process.env.CI ? { workers: 4 } : {}),
   webServer: useWebServer
     ? {
         command: `pnpm build && pnpm start --port ${e2ePort} --strictPort`,

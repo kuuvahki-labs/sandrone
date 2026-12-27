@@ -72,7 +72,7 @@ export default defineConfig({
   test: {
     exclude: ["**/node_modules/**", "**/e2e/**"],
     pool: "threads",
-    isolate: true,
+    isolate: false,
     testTimeout: 15_000,
     experimental: {
       fsModuleCache: true,

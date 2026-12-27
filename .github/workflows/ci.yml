@@ -63,11 +63,21 @@ jobs:
       - name: Install Web UI dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck Web UI
-        run: pnpm typecheck
+      - name: Cache Web static check state
+        uses: actions/cache@v6
+        with:
+          path: web/node_modules/.cache
+          key: web-static-cache-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml', 'web/tsconfig.json', 'web/eslint.config.js') }}
+          restore-keys: |
+            web-static-cache-${{ runner.os }}-
 
-      - name: Lint Web UI
-        run: pnpm lint
+      - name: Typecheck and lint Web UI
+        shell: bash
+        run: |
+          pnpm typecheck &
+          typecheck_pid=$!
+          pnpm lint
+          wait "${typecheck_pid}"
 
   web-unit:
     name: Web unit checks
@@ -94,6 +104,14 @@ jobs:
 
       - name: Install Web UI dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Cache Vitest dependency optimizer and transform cache
+        uses: actions/cache@v6
+        with:
+          path: web/node_modules/.vite
+          key: web-vitest-cache-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml', 'web/vite.config.ts') }}
+          restore-keys: |
+            web-vitest-cache-${{ runner.os }}-
 
       - name: Test full Web UI suite
         run: pnpm test:run
@@ -123,6 +141,12 @@ jobs:
 
       - name: Install Web UI dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
 
       - name: Test built Web UI smoke in Chromium
         run: pnpm test:e2e
@@ -166,6 +190,16 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
+
+      - name: Cache Vercel CLI and rule-set catalog repositories
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.npm
+            ~/.cache/sandrone/ruleset-catalog
+          key: vercel-deploy-cache-${{ runner.os }}-${{ env.VERCEL_CLI_VERSION }}-${{ hashFiles('internal/tools/ruleset-catalog-gen/sources.lock') }}
+          restore-keys: |
+            vercel-deploy-cache-${{ runner.os }}-${{ env.VERCEL_CLI_VERSION }}-
 
       - name: Install Vercel CLI
         run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
