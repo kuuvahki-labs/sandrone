@@ -195,14 +195,20 @@ jobs:
         uses: actions/cache@v6
         with:
           path: |
-            ~/.npm
+            ~/.npm-global
             ~/.cache/sandrone/ruleset-catalog
-          key: vercel-deploy-cache-${{ runner.os }}-${{ env.VERCEL_CLI_VERSION }}-${{ hashFiles('internal/tools/ruleset-catalog-gen/sources.lock') }}
+          key: vercel-deploy-cache-v2-${{ runner.os }}-${{ env.VERCEL_CLI_VERSION }}-${{ hashFiles('internal/tools/ruleset-catalog-gen/sources.lock') }}
           restore-keys: |
-            vercel-deploy-cache-${{ runner.os }}-${{ env.VERCEL_CLI_VERSION }}-
+            vercel-deploy-cache-v2-${{ runner.os }}-${{ env.VERCEL_CLI_VERSION }}-
 
       - name: Install Vercel CLI
-        run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
+        shell: bash
+        run: |
+          export NPM_CONFIG_PREFIX="${HOME}/.npm-global"
+          echo "${NPM_CONFIG_PREFIX}/bin" >> "${GITHUB_PATH}"
+          if [[ ! -x "${NPM_CONFIG_PREFIX}/bin/vercel" ]]; then
+            npm install --global "vercel@${VERCEL_CLI_VERSION}"
+          fi
 
       - name: Pull Vercel project settings
         run: vercel pull --yes --environment="${VERCEL_ENVIRONMENT}" --token="${VERCEL_TOKEN}"
@@ -259,6 +265,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+        with:
+          cleanup: false
 
       - name: Build container image
         uses: docker/build-push-action@v7
@@ -322,6 +330,8 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
+        with:
+          cleanup: false
 
       - name: Log in to GHCR
         uses: docker/login-action@v4

@@ -23,6 +23,7 @@ web/e2e
 web/playwright-report
 web/playwright.config.ts
 web/test-results
+web/app/test
 web/**/*.test.ts
 web/**/*.test.tsx
 web/**/*.test.mjs

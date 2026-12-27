@@ -33,7 +33,6 @@ ARG TARGETARCH
 
 COPY go.mod go.sum ./
 RUN if [ -n "$GOPROXY" ]; then go env -w GOPROXY="$GOPROXY"; fi \
-  && go mod download \
   && CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" \
     go build -mod=readonly -tags=probe_singbox,with_quic,with_wireguard,with_utls,with_gvisor \
     std \
@@ -50,7 +49,8 @@ RUN if [ -n "$GOPROXY" ]; then go env -w GOPROXY="$GOPROXY"; fi \
     github.com/spf13/cobra \
     github.com/spf13/pflag \
     golang.org/x/net/http/httpguts \
-    gopkg.in/yaml.v3
+    gopkg.in/yaml.v3 \
+  && find "$(go env GOMODCACHE)/cache/download" -type f -name '*.zip' -delete
 
 COPY Makefile ./
 COPY scripts ./scripts
