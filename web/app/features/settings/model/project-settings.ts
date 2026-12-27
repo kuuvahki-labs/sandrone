@@ -81,19 +81,7 @@ export function completeProjectSettings(settings?: Partial<SettingsView>): Setti
 }
 
 export function settingsUpdateFromView(view: SettingsView): SettingsUpdate {
-  return {
-    schema_version: view.schema_version,
-    http: view.http,
-    mcp: view.mcp,
-    log: view.log,
-    remote_defaults: view.remote_defaults,
-    probe_defaults: view.probe_defaults,
-    script_defaults: view.script_defaults,
-    cache_defaults: view.cache_defaults,
-    appearance: view.appearance,
-    subscriptions: view.subscriptions,
-    scheduled_refresh: view.scheduled_refresh,
-  };
+  return { ...view };
 }
 
 export function defaultSettingsEnvelope(settings: SettingsView = defaultProjectSettings): SettingsEnvelope {

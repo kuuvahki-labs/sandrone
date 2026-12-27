@@ -9,18 +9,18 @@ import (
 
 // SubscriptionSchema returns the closed wire schema for a stored subscription.
 func SubscriptionSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"name":                 stringSchema(),
-		"display_name":         stringSchema(),
-		"type":                 enumSchema("remote", "local", "collection"),
+	return ClosedObject(map[string]*jsonschema.Schema{
+		"name":                 StringSchema(),
+		"display_name":         StringSchema(),
+		"type":                 EnumSchema("remote", "local", "collection"),
 		"format":               subscriptionFormatSchema(),
-		"content":              stringSchema(),
-		"remote":               remoteInputSchema(),
-		"inputs":               arraySchema(nodeInputSchema()),
-		"processors":           arraySchema(processorSpecSchema()),
-		"nodes":                arraySchema(openObjectSchema()),
-		"snapshot_ttl_seconds": boundedIntegerSchema(),
-		"meta":                 stringMapSchema(),
+		"content":              StringSchema(),
+		"remote":               RemoteInputSchema(),
+		"inputs":               ArraySchema(nodeInputSchema()),
+		"processors":           ArraySchema(ProcessorSpecSchema()),
+		"nodes":                ArraySchema(openObjectSchema()),
+		"snapshot_ttl_seconds": BoundedIntegerSchema(0, nil),
+		"meta":                 StringMapSchema(),
 	}, []string{"name", "type"})
 }
 
@@ -30,78 +30,82 @@ func FileSpecSchema(requireName bool) *jsonschema.Schema {
 	if requireName {
 		required = []string{"name", "kind", "source"}
 	}
-	return closedObject(map[string]*jsonschema.Schema{
-		"name":         stringSchema(),
-		"display_name": stringSchema(),
-		"kind":         enumSchema("static", "script", "mihomo", "sing-box", "shadowrocket"),
+	return ClosedObject(map[string]*jsonschema.Schema{
+		"name":         StringSchema(),
+		"display_name": StringSchema(),
+		"kind":         EnumSchema("static", "script", "mihomo", "sing-box", "shadowrocket"),
 		"source":       fileSourceSchema(),
 		"args":         ParameterSchema(nil),
 		"config":       fileConfigSchema(),
-		"processors":   arraySchema(processorSpecSchema()),
-		"meta":         stringMapSchema(),
+		"processors":   ArraySchema(ProcessorSpecSchema()),
+		"meta":         StringMapSchema(),
 	}, required)
 }
 
-func processorSpecSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"type":    stringSchema(),
-		"stage":   enumSchema("nodes", "file"),
-		"name":    stringSchema(),
+// ProcessorSpecSchema returns the shared JSON Schema for a ProcessorSpec entry.
+func ProcessorSpecSchema() *jsonschema.Schema {
+	return ClosedObject(map[string]*jsonschema.Schema{
+		"type":    StringSchema(),
+		"stage":   EnumSchema("nodes", "file"),
+		"name":    StringSchema(),
 		"enabled": {Type: "boolean"},
 		"params":  ParameterSchema(nil),
 	}, []string{"type"})
 }
 
 func fileConfigSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"subscriptions": arraySchema(stringSchema()),
+	return ClosedObject(map[string]*jsonschema.Schema{
+		"subscriptions": ArraySchema(StringSchema()),
 		"settings":      openObjectSchema(),
 	}, nil)
 }
 
 func fileSourceSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"type":    enumSchema("inline", "remote"),
-		"content": stringSchema(),
-		"remote":  remoteInputSchema(),
+	return ClosedObject(map[string]*jsonschema.Schema{
+		"type":    EnumSchema("inline", "remote"),
+		"content": StringSchema(),
+		"remote":  RemoteInputSchema(),
 	}, nil)
 }
 
-func remoteInputSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"url":               stringSchema(),
-		"user_agent":        stringSchema(),
-		"proxy":             stringSchema(),
-		"timeout_ms":        boundedIntegerSchema(),
-		"cache_ttl_seconds": boundedIntegerSchema(),
+// RemoteInputSchema returns the shared JSON Schema for a RemoteInput object.
+func RemoteInputSchema() *jsonschema.Schema {
+	return ClosedObject(map[string]*jsonschema.Schema{
+		"url":               StringSchema(),
+		"user_agent":        StringSchema(),
+		"proxy":             StringSchema(),
+		"timeout_ms":        BoundedIntegerSchema(0, nil),
+		"cache_ttl_seconds": BoundedIntegerSchema(0, nil),
 	}, []string{"url"})
 }
 
 func nodeInputSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"name":              stringSchema(),
+	return ClosedObject(map[string]*jsonschema.Schema{
+		"name":              StringSchema(),
 		"type":              nodeInputTypeSchema(),
 		"ref":               openObjectSchema(),
-		"format":            parseFormatSchema(),
-		"target":            stringSchema(),
-		"nodes":             arraySchema(openObjectSchema()),
-		"content":           stringSchema(),
-		"path":              stringSchema(),
-		"url":               stringSchema(),
-		"user_agent":        stringSchema(),
-		"proxy":             stringSchema(),
-		"timeout_ms":        boundedIntegerSchema(),
-		"cache_ttl_seconds": boundedIntegerSchema(),
+		"format":            ParseFormatSchema(),
+		"target":            StringSchema(),
+		"nodes":             ArraySchema(openObjectSchema()),
+		"content":           StringSchema(),
+		"path":              StringSchema(),
+		"url":               StringSchema(),
+		"user_agent":        StringSchema(),
+		"proxy":             StringSchema(),
+		"timeout_ms":        BoundedIntegerSchema(0, nil),
+		"cache_ttl_seconds": BoundedIntegerSchema(0, nil),
 		"required":          {Type: "boolean"},
-		"meta":              stringMapSchema(),
+		"meta":              StringMapSchema(),
 	}, []string{"name", "type"})
 }
 
-func closedObject(properties map[string]*jsonschema.Schema, required []string) *jsonschema.Schema {
+// ClosedObject builds a strict JSON Schema object disallowing unknown properties.
+func ClosedObject(properties map[string]*jsonschema.Schema, required []string, oneOf ...*jsonschema.Schema) *jsonschema.Schema {
 	return &jsonschema.Schema{
 		Type:                 "object",
 		Properties:           properties,
 		Required:             required,
+		OneOf:                oneOf,
 		AdditionalProperties: falseSchema(),
 	}
 }
@@ -110,22 +114,26 @@ func openObjectSchema() *jsonschema.Schema {
 	return &jsonschema.Schema{Type: "object"}
 }
 
-func stringSchema() *jsonschema.Schema {
+// StringSchema returns a string JSON Schema.
+func StringSchema() *jsonschema.Schema {
 	return &jsonschema.Schema{Type: "string"}
 }
 
-func stringMapSchema() *jsonschema.Schema {
+// StringMapSchema returns a string-to-string map JSON Schema.
+func StringMapSchema() *jsonschema.Schema {
 	return &jsonschema.Schema{
 		Type:                 "object",
-		AdditionalProperties: stringSchema(),
+		AdditionalProperties: StringSchema(),
 	}
 }
 
-func arraySchema(items *jsonschema.Schema) *jsonschema.Schema {
+// ArraySchema returns an array JSON Schema for the given item schema.
+func ArraySchema(items *jsonschema.Schema) *jsonschema.Schema {
 	return &jsonschema.Schema{Type: "array", Items: items}
 }
 
-func enumSchema(values ...string) *jsonschema.Schema {
+// EnumSchema returns a string enum JSON Schema.
+func EnumSchema(values ...string) *jsonschema.Schema {
 	enum := make([]any, len(values))
 	for index, value := range values {
 		enum[index] = value
@@ -133,24 +141,30 @@ func enumSchema(values ...string) *jsonschema.Schema {
 	return &jsonschema.Schema{Type: "string", Enum: enum}
 }
 
-func parseFormatSchema() *jsonschema.Schema {
-	return enumSchema("uri", "uri-list", "base64", "mihomo", "sing-box", "json-nodes")
+// ParseFormatSchema returns the canonical enum of supported node input formats.
+func ParseFormatSchema() *jsonschema.Schema {
+	return EnumSchema("uri", "uri-list", "base64", "mihomo", "sing-box", "json-nodes")
+}
+
+// RenderFormatSchema returns the canonical enum of supported node output formats.
+func RenderFormatSchema() *jsonschema.Schema {
+	return EnumSchema("base64", "mihomo-proxies", "shadowrocket-proxies", "sing-box-outbounds", "json-nodes", "uri-list")
 }
 
 func subscriptionFormatSchema() *jsonschema.Schema {
-	return enumSchema("auto", "uri", "uri-list", "base64", "mihomo", "sing-box", "json-nodes")
+	return EnumSchema("auto", "uri", "uri-list", "base64", "mihomo", "sing-box", "json-nodes")
 }
 
 func nodeInputTypeSchema() *jsonschema.Schema {
-	return enumSchema("inline_nodes", "inline", "local", "remote", "ref", "subscription")
+	return EnumSchema("inline_nodes", "inline", "local", "remote", "ref", "subscription")
 }
 
-func boundedIntegerSchema() *jsonschema.Schema {
-	const minimum = 0
-	floatMinimum := float64(minimum)
+// BoundedIntegerSchema returns an integer schema bounded by minimum and optional maximum.
+func BoundedIntegerSchema(minimum float64, maximum *float64) *jsonschema.Schema {
 	return &jsonschema.Schema{
 		Type:    "integer",
-		Minimum: &floatMinimum,
+		Minimum: &minimum,
+		Maximum: maximum,
 	}
 }
 
@@ -160,9 +174,9 @@ func falseSchema() *jsonschema.Schema {
 
 // ParameterSchema describes ordered parameter declarations; disabled values retain their JSON type.
 func ParameterSchema(values *jsonschema.Schema) *jsonschema.Schema {
-	item := closedObject(map[string]*jsonschema.Schema{"key": stringSchema(), "value": {}, "enabled": {Type: "boolean"}, "comment": stringSchema()}, []string{"key", "value", "enabled"})
+	item := ClosedObject(map[string]*jsonschema.Schema{"key": StringSchema(), "value": {}, "enabled": {Type: "boolean"}, "comment": StringSchema()}, []string{"key", "value", "enabled"})
 	item.Properties["key"].Pattern = `^\S(?:[\s\S]*\S)?$`
-	result := arraySchema(item)
+	result := ArraySchema(item)
 	if values == nil {
 		return result
 	}

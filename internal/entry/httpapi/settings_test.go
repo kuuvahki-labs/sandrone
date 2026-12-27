@@ -223,20 +223,7 @@ func TestSettingsEndpointLimitsRequestBody(t *testing.T) {
 }
 
 func settingsUpdate() domain.SettingsUpdate {
-	value := projectsettings.Default()
-	return domain.SettingsUpdate{
-		SchemaVersion:    value.SchemaVersion,
-		HTTP:             value.HTTP,
-		MCP:              value.MCP,
-		Log:              value.Log,
-		RemoteDefaults:   value.RemoteDefaults,
-		ProbeDefaults:    value.ProbeDefaults,
-		ScriptDefaults:   value.ScriptDefaults,
-		CacheDefaults:    value.CacheDefaults,
-		Appearance:       value.Appearance,
-		Subscriptions:    value.Subscriptions,
-		ScheduledRefresh: value.ScheduledRefresh,
-	}
+	return projectsettings.Default().Update()
 }
 
 func jsonBody(t *testing.T, value any) *bytes.Reader {

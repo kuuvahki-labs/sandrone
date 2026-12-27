@@ -176,17 +176,5 @@ func newProjectSettingsServiceWithState(stored, effective domain.Settings, overr
 }
 
 func settingsUpdate(value domain.SettingsView) domain.SettingsUpdate {
-	return domain.SettingsUpdate{
-		SchemaVersion:    value.SchemaVersion,
-		HTTP:             value.HTTP,
-		MCP:              value.MCP,
-		Log:              value.Log,
-		RemoteDefaults:   value.RemoteDefaults,
-		ProbeDefaults:    value.ProbeDefaults,
-		ScriptDefaults:   value.ScriptDefaults,
-		CacheDefaults:    value.CacheDefaults,
-		Appearance:       value.Appearance,
-		Subscriptions:    value.Subscriptions,
-		ScheduledRefresh: value.ScheduledRefresh,
-	}
+	return domain.SettingsUpdate(value)
 }

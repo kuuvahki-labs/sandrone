@@ -280,17 +280,5 @@ func TestScheduledRefreshUpdatesNextRun(t *testing.T) {
 }
 
 func scheduledRefreshSettingsUpdate(value domain.Settings) domain.SettingsUpdate {
-	return domain.SettingsUpdate{
-		SchemaVersion:    value.SchemaVersion,
-		HTTP:             value.HTTP,
-		MCP:              value.MCP,
-		Log:              value.Log,
-		RemoteDefaults:   value.RemoteDefaults,
-		ProbeDefaults:    value.ProbeDefaults,
-		ScriptDefaults:   value.ScriptDefaults,
-		CacheDefaults:    value.CacheDefaults,
-		Appearance:       value.Appearance,
-		Subscriptions:    value.Subscriptions,
-		ScheduledRefresh: value.ScheduledRefresh,
-	}
+	return value.Update()
 }

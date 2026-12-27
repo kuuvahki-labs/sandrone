@@ -14,7 +14,6 @@ import (
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 	"github.com/kuuvahki-labs/sandrone/internal/fetcher"
-	"github.com/kuuvahki-labs/sandrone/internal/probe"
 )
 
 const SchemaVersion = 1
@@ -110,8 +109,8 @@ func Default() domain.Settings {
 		ProbeDefaults: domain.ProbeDefaults{
 			Method:         string(domain.ProbeURLTest),
 			Core:           "sing-box",
-			URL:            probe.URLTestTarget(domain.ProbeRequest{Method: domain.ProbeURLTest}),
-			NTPServer:      probe.NTPServerFromRequest(domain.ProbeRequest{}),
+			URL:            domain.DefaultProbeURLTestURL,
+			NTPServer:      domain.DefaultProbeNTPServer,
 			ExpectedStatus: "200-299",
 			TimeoutMS:      5000,
 			Attempts:       1,
@@ -199,36 +198,11 @@ func Normalize(value domain.Settings) (domain.Settings, error) {
 }
 
 func ApplyUpdate(update domain.SettingsUpdate) (domain.Settings, error) {
-	next := domain.Settings{
-		SchemaVersion:    update.SchemaVersion,
-		HTTP:             update.HTTP,
-		MCP:              update.MCP,
-		Log:              update.Log,
-		RemoteDefaults:   update.RemoteDefaults,
-		ProbeDefaults:    update.ProbeDefaults,
-		ScriptDefaults:   update.ScriptDefaults,
-		Appearance:       update.Appearance,
-		Subscriptions:    update.Subscriptions,
-		ScheduledRefresh: update.ScheduledRefresh,
-	}
-	next.SpecifyCacheDefaults(update.CacheDefaults)
-	return Normalize(next)
+	return Normalize(domain.SettingsFromUpdate(update))
 }
 
 func View(value domain.Settings) domain.SettingsView {
-	return domain.SettingsView{
-		SchemaVersion:    value.SchemaVersion,
-		HTTP:             value.HTTP,
-		MCP:              value.MCP,
-		Log:              value.Log,
-		RemoteDefaults:   value.RemoteDefaults,
-		ProbeDefaults:    value.ProbeDefaults,
-		ScriptDefaults:   value.ScriptDefaults,
-		CacheDefaults:    value.CacheDefaults,
-		Appearance:       value.Appearance,
-		Subscriptions:    value.Subscriptions,
-		ScheduledRefresh: value.ScheduledRefresh,
-	}
+	return value.View()
 }
 
 func normalizeSubscriptionSettings(value domain.SubscriptionSettings) (domain.SubscriptionSettings, error) {
@@ -327,10 +301,10 @@ func normalizeProbeDefaults(value, defaults domain.ProbeDefaults) (domain.ProbeD
 	}
 	out := defaults
 	if method := strings.TrimSpace(value.Method); method != "" {
-		out.Method = string(probe.NormalizeMethod(domain.ProbeMethod(method)))
+		out.Method = string(domain.NormalizeProbeMethod(domain.ProbeMethod(method)))
 	}
 	if core := strings.TrimSpace(value.Core); core != "" {
-		out.Core = probe.NormalizeCore(core)
+		out.Core = domain.NormalizeProbeCore(core)
 	}
 	if target := strings.TrimSpace(value.URL); target != "" {
 		if err := validateHTTPURL("probe url", target); err != nil {
@@ -345,7 +319,7 @@ func normalizeProbeDefaults(value, defaults domain.ProbeDefaults) (domain.ProbeD
 	if expectedStatus == "" {
 		expectedStatus = defaults.ExpectedStatus
 	}
-	expectedStatus, err := probe.NormalizeExpectedStatus(expectedStatus)
+	expectedStatus, err := domain.NormalizeProbeExpectedStatus(expectedStatus)
 	if err != nil {
 		return domain.ProbeDefaults{}, invalid("invalid probe expected_status: %v", err)
 	}

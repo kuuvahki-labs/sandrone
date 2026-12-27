@@ -98,21 +98,6 @@ type ScriptSandboxDocument struct {
 	Sensitive  string `json:"sensitive_data"`
 }
 
-type scriptProbeOptions struct {
-	Method              string            `json:"method,omitempty" enum:"tcp_connect,udp_ntp,url_test"`
-	Core                string            `json:"core,omitempty"`
-	URL                 string            `json:"url,omitempty"`
-	NTPServer           string            `json:"ntp_server,omitempty"`
-	ExpectedStatus      string            `json:"expected_status,omitempty"`
-	TimeoutMS           int               `json:"timeout_ms,omitzero" minimum:"0"`
-	ConnectTimeoutMS    int               `json:"connect_timeout_ms,omitzero" minimum:"0"`
-	Attempts            int               `json:"attempts,omitzero" minimum:"0"`
-	Concurrency         int               `json:"concurrency,omitzero" minimum:"0"`
-	AutoDetectInterface *bool             `json:"auto_detect_interface,omitempty"`
-	CacheTTLSeconds     int               `json:"cache_ttl_seconds,omitzero" minimum:"0"`
-	Meta                map[string]string `json:"meta,omitempty"`
-}
-
 func ProcessorDetail(descriptor processor.Descriptor) (ProcessorCatalogDocument, error) {
 	schema, err := schemaForPrototype(descriptor.ParamsPrototype)
 	if err != nil {
@@ -338,7 +323,7 @@ func scriptMethodCatalog() ([]ScriptMethodDocument, error) {
 			stages: []domain.Stage{domain.StageNodes},
 			arguments: []argumentSpec{
 				{name: "nodes", prototype: []scriptproc.ScriptNode{}, required: true},
-				{name: "options", prototype: scriptProbeOptions{}, nullable: true},
+				{name: "options", prototype: scriptproc.ProbeOptions{}, nullable: true},
 			},
 			recommendedArity: "1-2", extraArgumentsIgnored: true, zeroArguments: "returns script_runtime error",
 			returnKind: "value", result: domain.ProbeResult{},

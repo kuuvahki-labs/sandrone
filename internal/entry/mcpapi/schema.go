@@ -10,18 +10,18 @@ import (
 )
 
 func convertInputSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"from_format":       parseFormatSchema(),
-		"to_format":         renderFormatSchema(),
-		"content":           stringSchema(),
-		"remote":            remoteInputSchema(),
+	return agentcatalog.ClosedObject(map[string]*jsonschema.Schema{
+		"from_format":       agentcatalog.ParseFormatSchema(),
+		"to_format":         agentcatalog.RenderFormatSchema(),
+		"content":           agentcatalog.StringSchema(),
+		"remote":            agentcatalog.RemoteInputSchema(),
 		"remote_batch":      remoteBatchInputSchema(),
-		"parse_processors":  arraySchema(processorSpecSchema()),
-		"render_processors": arraySchema(processorSpecSchema()),
-		"options": closedObject(map[string]*jsonschema.Schema{
-			"format": renderFormatSchema(),
+		"parse_processors":  agentcatalog.ArraySchema(agentcatalog.ProcessorSpecSchema()),
+		"render_processors": agentcatalog.ArraySchema(agentcatalog.ProcessorSpecSchema()),
+		"options": agentcatalog.ClosedObject(map[string]*jsonschema.Schema{
+			"format": agentcatalog.RenderFormatSchema(),
 		}, nil),
-		"meta": stringMapSchema(),
+		"meta": agentcatalog.StringMapSchema(),
 	}, []string{"to_format"},
 		&jsonschema.Schema{
 			Required: []string{"content", "from_format"},
@@ -36,143 +36,70 @@ func convertInputSchema() *jsonschema.Schema {
 }
 
 func remoteBatchInputSchema() *jsonschema.Schema {
-	sources := arraySchema(remoteInputSchema())
+	sources := agentcatalog.ArraySchema(agentcatalog.RemoteInputSchema())
 	sources.MinItems = new(1)
-	return closedObject(map[string]*jsonschema.Schema{
+	return agentcatalog.ClosedObject(map[string]*jsonschema.Schema{
 		"sources":     sources,
-		"concurrency": boundedIntegerSchema(0, new(float64(domain.MaxRemoteBatchConcurrency))),
+		"concurrency": agentcatalog.BoundedIntegerSchema(0, new(float64(domain.MaxRemoteBatchConcurrency))),
 	}, []string{"sources"})
 }
 
 func getFileInputSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"file":    stringSchema(),
-		"mode":    defaultedSchema(enumSchema("spec", "source", "render"), "render"),
-		"target":  stringSchema(),
-		"args":    stringMapSchema(),
+	return agentcatalog.ClosedObject(map[string]*jsonschema.Schema{
+		"file":    agentcatalog.StringSchema(),
+		"mode":    defaultedSchema(agentcatalog.EnumSchema("spec", "source", "render"), "render"),
+		"target":  agentcatalog.StringSchema(),
+		"args":    agentcatalog.StringMapSchema(),
 		"refresh": {Type: "boolean"},
 	}, []string{"file"})
 }
 
 func subscriptionPreviewInputSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"name": stringSchema(),
-		"args": stringMapSchema(),
+	return agentcatalog.ClosedObject(map[string]*jsonschema.Schema{
+		"name": agentcatalog.StringSchema(),
+		"args": agentcatalog.StringMapSchema(),
 	}, []string{"name"})
 }
 
 func subscriptionRenderInputSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"name":    stringSchema(),
-		"format":  renderFormatSchema(),
-		"args":    stringMapSchema(),
+	return agentcatalog.ClosedObject(map[string]*jsonschema.Schema{
+		"name":    agentcatalog.StringSchema(),
+		"format":  agentcatalog.RenderFormatSchema(),
+		"args":    agentcatalog.StringMapSchema(),
 		"refresh": {Type: "boolean"},
 	}, []string{"name", "format"})
 }
 
 func subscriptionTrafficInputSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"name":    stringSchema(),
+	return agentcatalog.ClosedObject(map[string]*jsonschema.Schema{
+		"name":    agentcatalog.StringSchema(),
 		"refresh": {Type: "boolean"},
 	}, []string{"name"})
 }
 
 func deleteSubscriptionInputSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"name": stringSchema(),
+	return agentcatalog.ClosedObject(map[string]*jsonschema.Schema{
+		"name": agentcatalog.StringSchema(),
 	}, []string{"name"})
 }
 
 func deleteFileInputSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"name": stringSchema(),
+	return agentcatalog.ClosedObject(map[string]*jsonschema.Schema{
+		"name": agentcatalog.StringSchema(),
 	}, []string{"name"})
 }
 
 func listResourcesInputSchema() *jsonschema.Schema {
 	maximum := float64(maxResourceListLimit)
-	return closedObject(map[string]*jsonschema.Schema{
-		"kind":   enumSchema("subscription", "file"),
-		"cursor": stringSchema(),
-		"limit":  defaultedSchema(boundedIntegerSchema(1, &maximum), defaultResourceListLimit),
+	return agentcatalog.ClosedObject(map[string]*jsonschema.Schema{
+		"kind":   agentcatalog.EnumSchema("subscription", "file"),
+		"cursor": agentcatalog.StringSchema(),
+		"limit":  defaultedSchema(agentcatalog.BoundedIntegerSchema(1, &maximum), defaultResourceListLimit),
 	}, nil)
 }
 
 func inspectInputSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{}, nil)
-}
-
-func processorSpecSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"type":    stringSchema(),
-		"stage":   enumSchema("nodes", "file"),
-		"name":    stringSchema(),
-		"enabled": {Type: "boolean"},
-		"params":  agentcatalog.ParameterSchema(nil),
-	}, []string{"type"})
-}
-
-func remoteInputSchema() *jsonschema.Schema {
-	return closedObject(map[string]*jsonschema.Schema{
-		"url":               stringSchema(),
-		"user_agent":        stringSchema(),
-		"proxy":             stringSchema(),
-		"timeout_ms":        boundedIntegerSchema(0, nil),
-		"cache_ttl_seconds": boundedIntegerSchema(0, nil),
-	}, []string{"url"})
-}
-
-func closedObject(properties map[string]*jsonschema.Schema, required []string, oneOf ...*jsonschema.Schema) *jsonschema.Schema {
-	return &jsonschema.Schema{
-		Type:                 "object",
-		Properties:           properties,
-		Required:             required,
-		OneOf:                oneOf,
-		AdditionalProperties: falseSchema(),
-	}
-}
-
-func stringSchema() *jsonschema.Schema {
-	return &jsonschema.Schema{Type: "string"}
-}
-
-func stringMapSchema() *jsonschema.Schema {
-	return &jsonschema.Schema{
-		Type:                 "object",
-		AdditionalProperties: stringSchema(),
-	}
-}
-
-func arraySchema(items *jsonschema.Schema) *jsonschema.Schema {
-	return &jsonschema.Schema{Type: "array", Items: items}
-}
-
-func enumSchema(values ...string) *jsonschema.Schema {
-	enum := make([]any, len(values))
-	for index, value := range values {
-		enum[index] = value
-	}
-	return &jsonschema.Schema{Type: "string", Enum: enum}
-}
-
-func parseFormatSchema() *jsonschema.Schema {
-	return enumSchema("uri", "uri-list", "base64", "mihomo", "sing-box", "json-nodes")
-}
-
-func renderFormatSchema() *jsonschema.Schema {
-	return enumSchema("base64", "mihomo-proxies", "shadowrocket-proxies", "sing-box-outbounds", "json-nodes", "uri-list")
-}
-
-func boundedIntegerSchema(minimum float64, maximum *float64) *jsonschema.Schema {
-	return &jsonschema.Schema{
-		Type:    "integer",
-		Minimum: &minimum,
-		Maximum: maximum,
-	}
-}
-
-func falseSchema() *jsonschema.Schema {
-	return &jsonschema.Schema{Not: &jsonschema.Schema{}}
+	return agentcatalog.ClosedObject(map[string]*jsonschema.Schema{}, nil)
 }
 
 func defaultedSchema(schema *jsonschema.Schema, value any) *jsonschema.Schema {

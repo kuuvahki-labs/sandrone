@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"strings"
 	"time"
 )
 
@@ -23,6 +24,46 @@ type ProbeDefaults struct {
 	Attempts            int    `json:"attempts,omitzero" yaml:"attempts,omitempty"`
 	Concurrency         int    `json:"concurrency,omitzero" yaml:"concurrency,omitempty"`
 	AutoDetectInterface bool   `json:"auto_detect_interface,omitzero" yaml:"auto_detect_interface,omitempty"`
+}
+
+// ApplyTo fills unset ProbeRequest fields from project ProbeDefaults and cache TTL defaults.
+func (d ProbeDefaults) ApplyTo(req ProbeRequest, defaultCacheTTLSeconds int) ProbeRequest {
+	out := req
+	if strings.TrimSpace(string(out.Method)) == "" {
+		out.Method = ProbeMethod(d.Method)
+	}
+	if strings.TrimSpace(out.Core) == "" {
+		out.Core = d.Core
+	}
+	if strings.TrimSpace(out.URL) == "" {
+		out.URL = d.URL
+	}
+	if strings.TrimSpace(out.NTPServer) == "" {
+		out.NTPServer = d.NTPServer
+	}
+	if out.Method == ProbeURLTest && strings.TrimSpace(out.ExpectedStatus) == "" {
+		out.ExpectedStatus = d.ExpectedStatus
+	}
+	if out.TimeoutMS <= 0 {
+		out.TimeoutMS = d.TimeoutMS
+	}
+	if out.ConnectTimeoutMS <= 0 {
+		out.ConnectTimeoutMS = d.ConnectTimeoutMS
+	}
+	if out.Attempts <= 0 {
+		out.Attempts = d.Attempts
+	}
+	if out.Concurrency <= 0 {
+		out.Concurrency = d.Concurrency
+	}
+	if out.AutoDetectInterface == nil && d.AutoDetectInterface {
+		enabled := true
+		out.AutoDetectInterface = &enabled
+	}
+	if out.CacheTTLSeconds <= 0 {
+		out.CacheTTLSeconds = defaultCacheTTLSeconds
+	}
+	return out
 }
 
 type ScriptDefaults struct {
@@ -149,6 +190,47 @@ type SettingsView struct {
 	Appearance       AppearanceSettings       `json:"appearance"`
 	Subscriptions    SubscriptionSettings     `json:"subscriptions"`
 	ScheduledRefresh ScheduledRefreshSettings `json:"scheduled_refresh"`
+}
+
+// View projects Settings into its public wire representation.
+func (s Settings) View() SettingsView {
+	return SettingsView{
+		SchemaVersion:    s.SchemaVersion,
+		HTTP:             s.HTTP,
+		MCP:              s.MCP,
+		Log:              s.Log,
+		RemoteDefaults:   s.RemoteDefaults,
+		ProbeDefaults:    s.ProbeDefaults,
+		ScriptDefaults:   s.ScriptDefaults,
+		CacheDefaults:    s.CacheDefaults,
+		Appearance:       s.Appearance,
+		Subscriptions:    s.Subscriptions,
+		ScheduledRefresh: s.ScheduledRefresh,
+	}
+}
+
+// Update converts Settings into a SettingsUpdate value with compile-time parity between View and Update.
+func (s Settings) Update() SettingsUpdate {
+	return SettingsUpdate(s.View())
+}
+
+// SettingsFromUpdate constructs Settings from a SettingsUpdate while marking cache_defaults specified.
+func SettingsFromUpdate(update SettingsUpdate) Settings {
+	view := SettingsView(update)
+	out := Settings{
+		SchemaVersion:    view.SchemaVersion,
+		HTTP:             view.HTTP,
+		MCP:              view.MCP,
+		Log:              view.Log,
+		RemoteDefaults:   view.RemoteDefaults,
+		ProbeDefaults:    view.ProbeDefaults,
+		ScriptDefaults:   view.ScriptDefaults,
+		Appearance:       view.Appearance,
+		Subscriptions:    view.Subscriptions,
+		ScheduledRefresh: view.ScheduledRefresh,
+	}
+	out.SpecifyCacheDefaults(view.CacheDefaults)
+	return out
 }
 
 type ScheduledRefreshStatus struct {

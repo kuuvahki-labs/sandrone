@@ -198,21 +198,7 @@ export interface SettingsView {
   };
 }
 
-export interface SettingsUpdate {
-  schema_version: number;
-  http: {
-    listen: string;
-  };
-  mcp: SettingsView["mcp"];
-  log: SettingsView["log"];
-  remote_defaults: RemoteDefaultsInput;
-  probe_defaults: ProbeDefaultsInput;
-  script_defaults: ScriptDefaultsInput;
-  cache_defaults: CacheDefaultsInput;
-  appearance: SettingsView["appearance"];
-  subscriptions: SettingsView["subscriptions"];
-  scheduled_refresh: SettingsView["scheduled_refresh"];
-}
+export type SettingsUpdate = SettingsView;
 
 export interface SettingsEnvelope {
   settings: SettingsView;

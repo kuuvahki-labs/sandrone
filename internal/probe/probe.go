@@ -20,8 +20,8 @@ const (
 	defaultAttempts    = 1
 	defaultConcurrency = 10
 	// DefaultURLTestURL is the target used when a URL-test request omits its URL.
-	DefaultURLTestURL = "https://cp.cloudflare.com"
-	defaultNTPServer  = "time.apple.com"
+	DefaultURLTestURL = domain.DefaultProbeURLTestURL
+	defaultNTPServer  = domain.DefaultProbeNTPServer
 )
 
 type Dialer interface {
@@ -252,31 +252,11 @@ func payloadForBackend(backend Backend, payloads []Payload) *Payload {
 }
 
 func NormalizeMethod(method domain.ProbeMethod) domain.ProbeMethod {
-	raw := strings.ToLower(strings.TrimSpace(string(method)))
-	raw = strings.ReplaceAll(raw, "-", "_")
-	switch raw {
-	case "":
-		return ""
-	case string(domain.ProbeTCPConnect):
-		return domain.ProbeTCPConnect
-	case string(domain.ProbeUDPNTP):
-		return domain.ProbeUDPNTP
-	case string(domain.ProbeURLTest), "urltest":
-		return domain.ProbeURLTest
-	default:
-		return domain.ProbeMethod(raw)
-	}
+	return domain.NormalizeProbeMethod(method)
 }
 
 func NormalizeCore(core string) string {
-	raw := strings.ToLower(strings.TrimSpace(core))
-	raw = strings.ReplaceAll(raw, "_", "-")
-	switch raw {
-	case "singbox":
-		return "sing-box"
-	default:
-		return raw
-	}
+	return domain.NormalizeProbeCore(core)
 }
 
 func normalizeRequest(req domain.ProbeRequest) domain.ProbeRequest {
@@ -316,18 +296,11 @@ func targetFromRequest(req domain.ProbeRequest, node domain.NodeIR) string {
 }
 
 func NTPServerFromRequest(req domain.ProbeRequest) string {
-	server := strings.TrimSpace(req.NTPServer)
-	if server == "" {
-		return defaultNTPServer
-	}
-	return server
+	return domain.ProbeNTPServerFromRequest(req)
 }
 
 func URLTestTarget(req domain.ProbeRequest) string {
-	if strings.TrimSpace(req.URL) != "" {
-		return strings.TrimSpace(req.URL)
-	}
-	return DefaultURLTestURL
+	return domain.ProbeURLTestTarget(req)
 }
 
 func timeoutFromRequest(req domain.ProbeRequest) time.Duration {

@@ -112,19 +112,10 @@ func (a *scriptAPI) jsWarn() func(call goja.FunctionCall) goja.Value {
 	}
 }
 
-type scriptProbeOptions struct {
-	Method              string            `json:"method,omitempty"`
-	Core                string            `json:"core,omitempty"`
-	URL                 string            `json:"url,omitempty"`
-	NTPServer           string            `json:"ntp_server,omitempty"`
-	ExpectedStatus      string            `json:"expected_status,omitempty"`
-	TimeoutMS           int               `json:"timeout_ms,omitzero"`
-	ConnectTimeoutMS    int               `json:"connect_timeout_ms,omitzero"`
-	Attempts            int               `json:"attempts,omitzero"`
-	Concurrency         int               `json:"concurrency,omitzero"`
-	AutoDetectInterface *bool             `json:"auto_detect_interface,omitempty"`
-	CacheTTLSeconds     int               `json:"cache_ttl_seconds,omitzero"`
-	Meta                map[string]string `json:"meta,omitempty"`
+// ProbeOptions configures JavaScript api.probe calls and their published JSON Schema.
+type ProbeOptions struct {
+	domain.ProbeOptions
+	Meta map[string]string `json:"meta,omitempty"`
 }
 
 func (a *scriptAPI) jsProbe(vm *goja.Runtime) func(call goja.FunctionCall) goja.Value {
@@ -155,32 +146,18 @@ func (a *scriptAPI) jsProbe(vm *goja.Runtime) func(call goja.FunctionCall) goja.
 			*a.warningSink = append(*a.warningSink, warnings...)
 		}
 
-		var options scriptProbeOptions
+		var options ProbeOptions
 		if len(call.Arguments) > 1 && !goja.IsUndefined(call.Argument(1)) && !goja.IsNull(call.Argument(1)) {
 			if err := exportJSValue(call.Argument(1), &options); err != nil {
 				panic(vm.NewGoError(fmt.Errorf("decode api.probe options: %w", err)))
 			}
 		}
-		req := domain.ProbeRequest{
-			Input: domain.NodeInput{
-				Name:  "script",
-				Type:  "inline_nodes",
-				Nodes: nodes,
-				Meta:  maps.Clone(options.Meta),
-			},
-			Method:              domain.ProbeMethod(options.Method),
-			Core:                options.Core,
-			URL:                 options.URL,
-			NTPServer:           options.NTPServer,
-			ExpectedStatus:      options.ExpectedStatus,
-			TimeoutMS:           options.TimeoutMS,
-			ConnectTimeoutMS:    options.ConnectTimeoutMS,
-			Attempts:            options.Attempts,
-			Concurrency:         options.Concurrency,
-			AutoDetectInterface: options.AutoDetectInterface,
-			CacheTTLSeconds:     options.CacheTTLSeconds,
-			Meta:                maps.Clone(options.Meta),
-		}
+		req := options.ToRequest(domain.NodeInput{
+			Name:  "script",
+			Type:  "inline_nodes",
+			Nodes: nodes,
+			Meta:  maps.Clone(options.Meta),
+		}, options.Meta)
 		ctx := a.ctx
 		if ctx == nil {
 			ctx = context.Background()
