@@ -16,7 +16,7 @@ RUN if [ -n "$PNPM_REGISTRY" ]; then pnpm config set registry "$PNPM_REGISTRY"; 
 COPY web/ ./
 RUN pnpm build
 
-FROM --platform=$BUILDPLATFORM golang:1.27.0-bookworm AS catalog
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm AS catalog
 WORKDIR /src
 
 COPY go.mod ./
@@ -24,7 +24,7 @@ COPY scripts/generate-ruleset-catalog.sh ./scripts/generate-ruleset-catalog.sh
 COPY internal/tools/ruleset-catalog-gen/main.go internal/tools/ruleset-catalog-gen/sources.lock ./internal/tools/ruleset-catalog-gen/
 RUN RULESET_CATALOG_CACHE_DIR= ./scripts/generate-ruleset-catalog.sh /out
 
-FROM --platform=$BUILDPLATFORM golang:1.27.0-bookworm AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm AS build
 WORKDIR /src
 
 ARG GOPROXY=""
