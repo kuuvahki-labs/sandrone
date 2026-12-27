@@ -1,5 +1,14 @@
 .DEFAULT_GOAL := check
 
+# Freeze raw command-line identity values as non-recursive variables BEFORE any
+# $(shell ...) expansion can construct a child environment.
+VERSION_ORIGIN := $(origin VERSION)
+REVISION_ORIGIN := $(origin REVISION)
+BUILD_TIME_ORIGIN := $(origin BUILD_TIME)
+override VERSION := $(value VERSION)
+override REVISION := $(value REVISION)
+override BUILD_TIME := $(value BUILD_TIME)
+
 GO ?= go
 GOFMT ?= $(shell $(GO) env GOROOT)/bin/gofmt
 GOFLAGS ?= -mod=readonly -tags=probe_singbox,with_quic,with_wireguard,with_utls,with_gvisor
@@ -13,34 +22,23 @@ GOLANGCI_LINT ?= golangci-lint
 TESTFLAGS ?=
 CHECK_JOBS ?= 4
 VERSION_FILE ?= $(CURDIR)/internal/buildinfo/VERSION
+ifneq ($(filter 3.%,$(MAKE_VERSION)),)
 DEFAULT_VERSION := $(strip $(shell tr -d '\r\n' < "$(VERSION_FILE)"))
-ifeq ($(origin VERSION),undefined)
-VERSION := $(DEFAULT_VERSION)
+else
+DEFAULT_VERSION := $(strip $(file <$(VERSION_FILE)))
 endif
-REVISION_ORIGIN := $(origin REVISION)
-BUILD_TIME_ORIGIN := $(origin BUILD_TIME)
+ifeq ($(VERSION_ORIGIN),undefined)
+override VERSION := $(DEFAULT_VERSION)
+endif
+ifeq ($(REVISION_ORIGIN),undefined)
+override REVISION := $(shell sh ./scripts/resolve-build-revision.sh)
+endif
+ifeq ($(BUILD_TIME_ORIGIN),undefined)
+override BUILD_TIME := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+endif
 LDFLAGS ?=
 DOCKER ?= docker
 SANDRONE_IMAGE ?= ghcr.io/kuuvahki-labs/sandrone:local
-
-# Freeze raw command-line identity values as non-recursive variables and export
-# them under non-command-line names so both GNU Make 3.81 (macOS) and GNU Make
-# 4.x validate them safely without expanding Make functions or shell tokens.
-override VERSION := $(value VERSION)
-ifeq ($(REVISION_ORIGIN),undefined)
-override REVISION := $(shell sh ./scripts/resolve-build-revision.sh)
-else
-override REVISION := $(value REVISION)
-endif
-ifeq ($(BUILD_TIME_ORIGIN),undefined)
-BUILD_TIME := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
-else
-override BUILD_TIME := $(value BUILD_TIME)
-endif
-SANDRONE_RAW_VERSION := $(value VERSION)
-SANDRONE_RAW_REVISION := $(value REVISION)
-SANDRONE_RAW_BUILD_TIME := $(value BUILD_TIME)
-export SANDRONE_RAW_VERSION SANDRONE_RAW_REVISION SANDRONE_RAW_BUILD_TIME
 
 BUILD_VERSION := $(value VERSION)
 
@@ -91,8 +89,21 @@ VALIDATED_TARGETS := help check check-go-gates check-fast check-webui check-all 
 
 $(VALIDATED_TARGETS): | validate-build-identity
 
+ifneq ($(filter 3.%,$(MAKE_VERSION)),)
+SANDRONE_RAW_VERSION := $(value VERSION)
+SANDRONE_RAW_REVISION := $(value REVISION)
+SANDRONE_RAW_BUILD_TIME := $(value BUILD_TIME)
+unexport VERSION REVISION BUILD_TIME
+export SANDRONE_RAW_VERSION SANDRONE_RAW_REVISION SANDRONE_RAW_BUILD_TIME
 validate-build-identity:
 	@VERSION="$$SANDRONE_RAW_VERSION" REVISION="$$SANDRONE_RAW_REVISION" BUILD_TIME="$$SANDRONE_RAW_BUILD_TIME" sh ./scripts/validate-build-identity.sh
+else
+validate-build-identity: override export VERSION := $(value VERSION)
+validate-build-identity: override export REVISION := $(value REVISION)
+validate-build-identity: override export BUILD_TIME := $(value BUILD_TIME)
+validate-build-identity:
+	@sh ./scripts/validate-build-identity.sh
+endif
 
 help: ## Show available targets.
 	@printf '%s\n' 'Common targets:'
