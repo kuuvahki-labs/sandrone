@@ -2,7 +2,6 @@ package mihomo
 
 import (
 	"cmp"
-	"strings"
 	"time"
 
 	"github.com/kuuvahki-labs/sandrone/internal/adapter/shared"
@@ -84,14 +83,7 @@ func parseMihomoHysteria2Ports(node *domain.NodeIR, proxy map[string]any) []stri
 			shared.AddRaw(node.Raw, "mihomo.ports", value)
 			return nil
 		}
-		parts := strings.Split(text, ",")
-		ports := make([]string, 0, len(parts))
-		for _, part := range parts {
-			if trimmed := strings.TrimSpace(part); trimmed != "" {
-				ports = append(ports, trimmed)
-			}
-		}
-		return ports
+		return shared.SplitCommaList(text)
 	}
 	return shared.StringSliceValue(proxy["server-ports"])
 }

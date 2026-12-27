@@ -220,7 +220,7 @@ func parseSingBoxAnyTLS(node *domain.NodeIR, outbound map[string]any) {
 	node.AnyTLS = &domain.AnyTLSOptions{
 		IdleSessionCheckInterval: shared.StringValue(outbound["idle_session_check_interval"]),
 		IdleSessionTimeout:       shared.StringValue(outbound["idle_session_timeout"]),
-		MinIdleSession:           intValueZero(outbound["min_idle_session"]),
+		MinIdleSession:           shared.IntValueZero(outbound["min_idle_session"]),
 	}
 }
 
@@ -278,9 +278,9 @@ func parseSingBoxMux(node *domain.NodeIR, outbound map[string]any) {
 	node.Multiplex = &domain.MultiplexOptions{
 		Enabled:        shared.BoolValue(mux["enabled"]),
 		Protocol:       shared.StringValue(mux["protocol"]),
-		MaxConnections: intValueZero(mux["max_connections"]),
-		MinStreams:     intValueZero(mux["min_streams"]),
-		MaxStreams:     intValueZero(mux["max_streams"]),
+		MaxConnections: shared.IntValueZero(mux["max_connections"]),
+		MinStreams:     shared.IntValueZero(mux["min_streams"]),
+		MaxStreams:     shared.IntValueZero(mux["max_streams"]),
 		Padding:        shared.BoolValue(mux["padding"]),
 	}
 }
@@ -296,7 +296,7 @@ func parseSingBoxUDPOverTCP(node *domain.NodeIR, outbound map[string]any) {
 	case map[string]any:
 		node.UDPOverTCP = &domain.UDPOverTCPOptions{
 			Enabled: shared.BoolValue(t["enabled"]),
-			Version: intValueZero(t["version"]),
+			Version: shared.IntValueZero(t["version"]),
 		}
 	}
 }
@@ -315,8 +315,8 @@ func parseSingBoxWireGuard(node *domain.NodeIR, outbound map[string]any) {
 	node.WireGuard = &domain.WireGuardOptions{
 		PrivateKey: shared.StringValue(outbound["private_key"]),
 		Address:    shared.StringSliceValue(outbound["address"]),
-		MTU:        intValueZero(outbound["mtu"]),
-		Workers:    intValueZero(outbound["workers"]),
+		MTU:        shared.IntValueZero(outbound["mtu"]),
+		Workers:    shared.IntValueZero(outbound["workers"]),
 	}
 	peerItems, _ := outbound["peers"].([]any)
 	for _, item := range peerItems {
@@ -331,8 +331,8 @@ func parseSingBoxWireGuard(node *domain.NodeIR, outbound map[string]any) {
 			PublicKey:           shared.StringValue(peerMap["public_key"]),
 			PreSharedKey:        shared.StringValue(peerMap["pre_shared_key"]),
 			AllowedIPs:          shared.StringSliceValue(peerMap["allowed_ips"]),
-			Reserved:            uint8SliceValue(peerMap["reserved"]),
-			PersistentKeepalive: intValueZero(peerMap["persistent_keepalive_interval"]),
+			Reserved:            shared.Uint8SliceValue(peerMap["reserved"]),
+			PersistentKeepalive: shared.IntValueZero(peerMap["persistent_keepalive_interval"]),
 		}
 		node.WireGuard.Peers = append(node.WireGuard.Peers, peer)
 	}
@@ -424,27 +424,4 @@ func singBoxWarningNodeContext(node domain.NodeIR, outbound map[string]any) doma
 		Port:   node.Port,
 		Raw:    outbound,
 	}
-}
-
-func intValueZero(v any) int {
-	n, err := shared.IntValue(v)
-	if err != nil {
-		return 0
-	}
-	return n
-}
-
-func uint8SliceValue(v any) []uint8 {
-	items, ok := v.([]any)
-	if !ok {
-		return nil
-	}
-	out := make([]uint8, 0, len(items))
-	for _, item := range items {
-		n, err := shared.IntValue(item)
-		if err == nil && n >= 0 && n <= 255 {
-			out = append(out, uint8(n))
-		}
-	}
-	return out
 }

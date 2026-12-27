@@ -70,7 +70,7 @@ func (singBoxFileDriver) Compile(_ context.Context, in CompileInput) ([]byte, er
 	}
 	nodeOutbounds := anyList(renderedDoc["outbounds"])
 	nodeEndpoints := anyList(renderedDoc["endpoints"])
-	names := namesFromSingBoxOutbounds(nodeOutbounds, nodeEndpoints)
+	names := namesFromRenderedObjects("tag", nodeOutbounds, nodeEndpoints)
 	doc["outbounds"] = singBoxOutboundsWithGroups(settings.Groups, names, nodeOutbounds)
 	if len(nodeEndpoints) > 0 {
 		doc["endpoints"] = nodeEndpoints

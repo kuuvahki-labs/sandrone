@@ -263,7 +263,7 @@ func SourceRefFor(format string, protocol domain.NodeType) domain.SourceRef {
 	if ref, ok := adapterSourceRefs[format][protocol]; ok {
 		return ref
 	}
-	if ref, ok := adapterSourceRefs[canonicalSourceFormat(format)][protocol]; ok {
+	if ref, ok := adapterSourceRefs[canonicalFormat(format)][protocol]; ok {
 		return ref
 	}
 	refs := SourceRefs(string(protocol))
@@ -277,19 +277,6 @@ func SourceRefFor(format string, protocol domain.NodeType) domain.SourceRef {
 		return domain.SourceRef{}
 	}
 	return refs[0]
-}
-
-func canonicalSourceFormat(format string) string {
-	switch format {
-	case "mihomo-proxies", "shadowrocket-proxies":
-		return "mihomo"
-	case "sing-box-outbounds":
-		return "sing-box"
-	case "uri", "uri-list", "base64":
-		return "uri-list"
-	default:
-		return format
-	}
 }
 
 var adapterSourceRefs = map[string]map[domain.NodeType]domain.SourceRef{

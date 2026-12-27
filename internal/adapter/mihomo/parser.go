@@ -411,7 +411,7 @@ func parseMihomoUDPOverTCP(node *domain.NodeIR, proxy map[string]any) {
 func parseMihomoSnell(node *domain.NodeIR, proxy map[string]any) {
 	node.Password = cmp.Or(shared.StringValue(proxy["psk"]), node.Password)
 	node.Snell = &domain.SnellOptions{
-		Version:           intValueZero(proxy["version"]),
+		Version:           shared.IntValueZero(proxy["version"]),
 		ClientFingerprint: shared.StringValue(proxy["client-fingerprint"]),
 	}
 	if _, ok := proxy["reuse"]; ok {
@@ -424,7 +424,7 @@ func parseMihomoSnell(node *domain.NodeIR, proxy map[string]any) {
 			node.Snell.ShadowTLS = &domain.ShadowTLSOptions{
 				Password:           shared.StringValue(opts["password"]),
 				Host:               shared.StringValue(opts["host"]),
-				Version:            intValueZero(opts["version"]),
+				Version:            shared.IntValueZero(opts["version"]),
 				ALPN:               shared.StringSliceValue(opts["alpn"]),
 				Fingerprint:        shared.StringValue(opts["fingerprint"]),
 				Certificate:        shared.StringValue(opts["certificate"]),
@@ -446,7 +446,7 @@ func parseMihomoAnyTLS(node *domain.NodeIR, proxy map[string]any) {
 	node.AnyTLS = &domain.AnyTLSOptions{
 		IdleSessionCheckInterval: mihomoDurationString(proxy["idle-session-check-interval"]),
 		IdleSessionTimeout:       mihomoDurationString(proxy["idle-session-timeout"]),
-		MinIdleSession:           intValueZero(proxy["min-idle-session"]),
+		MinIdleSession:           shared.IntValueZero(proxy["min-idle-session"]),
 	}
 }
 
@@ -469,7 +469,7 @@ func parseMihomoTUIC(node *domain.NodeIR, proxy map[string]any) {
 		ReduceRTT:            shared.BoolValue(proxy["reduce-rtt"]),
 		Heartbeat:            intString(proxy["heartbeat-interval"]),
 		UDPOverStream:        shared.BoolValue(proxy["udp-over-stream"]),
-		UDPOverStreamVersion: intValueZero(proxy["udp-over-stream-version"]),
+		UDPOverStreamVersion: shared.IntValueZero(proxy["udp-over-stream-version"]),
 	}
 }
 
@@ -488,9 +488,9 @@ func parseMihomoWireGuard(node *domain.NodeIR, proxy map[string]any) {
 		PrivateKey:          shared.StringValue(proxy["private-key"]),
 		IP:                  mihomoWireGuardAddress(shared.StringValue(proxy["ip"]), 32),
 		IPv6:                mihomoWireGuardAddress(shared.StringValue(proxy["ipv6"]), 128),
-		MTU:                 intValueZero(proxy["mtu"]),
-		Workers:             intValueZero(proxy["workers"]),
-		PersistentKeepalive: intValueZero(proxy["persistent-keepalive"]),
+		MTU:                 shared.IntValueZero(proxy["mtu"]),
+		Workers:             shared.IntValueZero(proxy["workers"]),
+		PersistentKeepalive: shared.IntValueZero(proxy["persistent-keepalive"]),
 	}
 	if node.WireGuard.IP != "" {
 		node.WireGuard.Address = append(node.WireGuard.Address, node.WireGuard.IP)
@@ -506,7 +506,7 @@ func parseMihomoWireGuard(node *domain.NodeIR, proxy map[string]any) {
 			PublicKey:    shared.StringValue(proxy["public-key"]),
 			PreSharedKey: shared.StringValue(proxy["pre-shared-key"]),
 			AllowedIPs:   mihomoWireGuardDefaultAllowedIPs(node.WireGuard.Address),
-			Reserved:     uint8SliceValue(proxy["reserved"]),
+			Reserved:     shared.Uint8SliceValue(proxy["reserved"]),
 		}}
 		return
 	}
@@ -522,7 +522,7 @@ func parseMihomoWireGuard(node *domain.NodeIR, proxy map[string]any) {
 			PublicKey:    shared.StringValue(peerMap["public-key"]),
 			PreSharedKey: shared.StringValue(peerMap["pre-shared-key"]),
 			AllowedIPs:   shared.StringSliceValue(peerMap["allowed-ips"]),
-			Reserved:     uint8SliceValue(peerMap["reserved"]),
+			Reserved:     shared.Uint8SliceValue(peerMap["reserved"]),
 		})
 	}
 }

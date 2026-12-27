@@ -144,9 +144,15 @@ func singBoxMemoryBytes(node *domain.NodeIR, values map[string]any, key string) 
 	if value == nil {
 		return 0
 	}
-	body, err := json.Marshal(value)
-	if err != nil {
-		return 0
+	var body []byte
+	if raw, ok := value.(jsontext.Value); ok {
+		body = raw
+	} else {
+		var err error
+		body, err = json.Marshal(value)
+		if err != nil {
+			return 0
+		}
 	}
 	var parsed byteformats.MemoryBytes
 	if err := json.Unmarshal(body, &parsed); err != nil {

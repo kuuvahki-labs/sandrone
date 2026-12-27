@@ -6,7 +6,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
@@ -52,14 +51,8 @@ func decodeTypedFileSettings[T any](kind domain.FileKind, raw jsontext.Value, ou
 		}
 		return domain.NewError(domain.CodeInvalidArgument, fmt.Sprintf("file kind %q config.settings: %v", kind, err))
 	}
-	names := make([]string, 0, len(fields))
-	for name := range fields {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
-		value := fields[name]
-		if string(bytes.TrimSpace(value)) == "null" {
+	for _, name := range sortedRawFieldNames(fields) {
+		if isJSONNull(fields[name]) {
 			return domain.NewError(domain.CodeInvalidArgument, fmt.Sprintf("file kind %q config.settings.%s must not be null", kind, name))
 		}
 	}

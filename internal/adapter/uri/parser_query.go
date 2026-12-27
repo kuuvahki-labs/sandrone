@@ -1,7 +1,7 @@
 package uri
 
 import (
-	"encoding/json/jsontext"
+	"maps"
 	"net/url"
 	"slices"
 	"strconv"
@@ -240,24 +240,17 @@ func positiveDecimal(value string) (int, bool) {
 }
 
 func preserveURIQuery(node *domain.NodeIR, values url.Values, known map[string]bool) {
-	for _, key := range sortedQueryKeys(values) {
+	for key := range values {
 		if known[key] {
 			continue
 		}
-		if node.Raw == nil {
-			node.Raw = map[string]jsontext.Value{}
-		}
+		shared.EnsureRaw(node)
 		shared.AddRaw(node.Raw, "uri.query."+key, values.Get(key))
 	}
 }
 
 func sortedQueryKeys(values url.Values) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	return keys
+	return slices.Sorted(maps.Keys(values))
 }
 
 func tcpHeaderTypeIsDefault(values url.Values) bool {
@@ -332,7 +325,7 @@ func preferredQueryBool(values url.Values, keys ...string) (bool, map[string]boo
 		if !ok {
 			continue
 		}
-		value, ok := strictQueryBool(raw)
+		value, ok := shared.ParseStrictBool(raw)
 		if !ok {
 			continue
 		}
@@ -349,17 +342,6 @@ func preferredQueryBool(values url.Values, keys ...string) (bool, map[string]boo
 	return selected, known
 }
 
-func strictQueryBool(value string) (bool, bool) {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "1", "true", "yes", "y", "on":
-		return true, true
-	case "0", "false", "no", "n", "off":
-		return false, true
-	default:
-		return false, false
-	}
-}
-
 func mergeKnownQueryKeys(known map[string]bool, additions map[string]bool) {
 	for key := range additions {
 		known[key] = true
@@ -367,13 +349,5 @@ func mergeKnownQueryKeys(known map[string]bool, additions map[string]bool) {
 }
 
 func splitList(s string) []string {
-	parts := strings.Split(s, ",")
-	out := make([]string, 0, len(parts))
-	for _, part := range parts {
-		part = strings.TrimSpace(part)
-		if part != "" {
-			out = append(out, part)
-		}
-	}
-	return out
+	return shared.SplitCommaList(s)
 }

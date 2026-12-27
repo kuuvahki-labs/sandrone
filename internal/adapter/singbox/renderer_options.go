@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/kuuvahki-labs/sandrone/internal/adapter/shared"
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
 
@@ -134,12 +135,12 @@ func applyTransport(out map[string]any, node domain.NodeIR) error {
 		return nil
 	}
 	if strings.TrimSpace(node.Transport.Type) == "" {
-		if transportHasDetails(node.Transport) {
+		if shared.TransportHasDetails(node.Transport) {
 			return domain.NewError(domain.CodeRenderFailed, "sing-box V2Ray transport has connection parameters but no transport type")
 		}
 		return nil
 	}
-	if isDefaultTCPTransport(node.Transport) {
+	if shared.IsDefaultTCPTransport(node.Transport) {
 		return nil
 	}
 	if isHTTPHeaderTransport(node.Transport) {
@@ -254,32 +255,6 @@ func singBoxSupportsTransport(transportType string) bool {
 	default:
 		return false
 	}
-}
-
-func isDefaultTCPTransport(transport *domain.TransportOptions) bool {
-	if transport == nil {
-		return false
-	}
-	typeName := strings.TrimSpace(strings.ToLower(transport.Type))
-	if typeName != "tcp" && typeName != "raw" {
-		return false
-	}
-	return !transportHasDetails(transport)
-}
-
-func transportHasDetails(transport *domain.TransportOptions) bool {
-	return transport != nil && (transport.HeaderType != "" ||
-		transport.Method != "" ||
-		transport.Path != "" ||
-		transport.Host != "" ||
-		len(transport.Hosts) > 0 ||
-		len(transport.Headers) > 0 ||
-		transport.ServiceName != "" ||
-		transport.MaxEarlyData != 0 ||
-		transport.EarlyDataHeaderName != "" ||
-		transport.V2RayHTTPUpgrade ||
-		transport.V2RayHTTPUpgradeFastOpen ||
-		transport.XHTTP != nil)
 }
 
 func applyMux(out map[string]any, node domain.NodeIR) {

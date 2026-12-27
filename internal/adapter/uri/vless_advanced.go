@@ -1,6 +1,7 @@
 package uri
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -65,7 +66,7 @@ func applyXHTTPExtra(transport *domain.TransportOptions, values url.Values) bool
 		return false
 	}
 	var extra xhttpExtraWire
-	if json.Unmarshal([]byte(raw), &extra) != nil {
+	if json.Unmarshal(raw, &extra) != nil {
 		return false
 	}
 	promoteXHTTPExtraFromWire(transport.XHTTP, &extra)
@@ -77,12 +78,13 @@ func applyVMessXHTTPExtra(transport *domain.TransportOptions, values url.Values)
 	if !ok {
 		return false
 	}
+	hasNull := jsonContainsNull(raw)
 	var extra xhttpExtraWire
-	if json.Unmarshal([]byte(raw), &extra) == nil && !jsonContainsNull(raw) {
+	if !hasNull && json.Unmarshal(raw, &extra) == nil {
 		promoteXHTTPExtraFromWire(transport.XHTTP, &extra)
-		return xhttpExtraComplete(raw)
+		return xhttpExtraCompleteChecked(raw, false)
 	}
-	if fields, ok := jsonObjectFields([]byte(raw)); ok {
+	if fields, ok := jsonObjectFields(raw); ok {
 		if xmux, exists := fields["xmux"]; exists {
 			transport.XHTTP.ReuseSettings = reuseFromJSON(xmux)
 		}
@@ -90,7 +92,7 @@ func applyVMessXHTTPExtra(transport *domain.TransportOptions, values url.Values)
 			transport.XHTTP.DownloadSettings = downloadFromJSON(download)
 		}
 	}
-	return xhttpExtraComplete(raw)
+	return xhttpExtraCompleteChecked(raw, hasNull)
 }
 
 func promoteXHTTPExtraFromWire(options *domain.XHTTPTransportOptions, extra *xhttpExtraWire) {
@@ -100,24 +102,28 @@ func promoteXHTTPExtraFromWire(options *domain.XHTTPTransportOptions, extra *xht
 	}
 }
 
-func prepareXHTTPExtra(transport *domain.TransportOptions, values url.Values) (string, bool) {
+func prepareXHTTPExtra(transport *domain.TransportOptions, values url.Values) ([]byte, bool) {
 	if transport == nil || transport.Type != "xhttp" {
-		return "", false
+		return nil, false
 	}
 	transport.XHTTP = &domain.XHTTPTransportOptions{Mode: values.Get("mode")}
 	raw := values.Get("extra")
-	return raw, raw != ""
+	if raw == "" {
+		return nil, false
+	}
+	return []byte(raw), true
 }
 
-func xhttpExtraComplete(raw string) bool {
+func xhttpExtraComplete(raw []byte) bool {
+	return xhttpExtraCompleteChecked(raw, jsonContainsNull(raw))
+}
+
+func xhttpExtraCompleteChecked(raw []byte, hasNull bool) bool {
+	if hasNull {
+		return false
+	}
 	var complete *xhttpExtraWire
-	if err := json.Unmarshal([]byte(raw), &complete, json.RejectUnknownMembers(true)); err != nil {
-		return false
-	}
-	if complete == nil {
-		return false
-	}
-	if jsonContainsNull(raw) {
+	if err := json.Unmarshal(raw, &complete, json.RejectUnknownMembers(true)); err != nil || complete == nil {
 		return false
 	}
 	return xhttpExtraValuesComplete(complete)
@@ -148,8 +154,11 @@ func xhttpExtraValuesComplete(extra *xhttpExtraWire) bool {
 	}
 }
 
-func jsonContainsNull(raw string) bool {
-	decoder := jsontext.NewDecoder(strings.NewReader(raw))
+func jsonContainsNull(raw []byte) bool {
+	if !bytes.Contains(raw, []byte("null")) {
+		return false
+	}
+	decoder := jsontext.NewDecoder(bytes.NewReader(raw))
 	for {
 		token, err := decoder.ReadToken()
 		if errors.Is(err, io.EOF) {
@@ -175,7 +184,7 @@ func jsonObjectFields(raw []byte) (map[string]jsontext.Value, bool) {
 func decodeJSONField[T any](fields map[string]jsontext.Value, name string) (T, bool) {
 	var value T
 	raw, ok := fields[name]
-	if !ok || jsonContainsNull(string(raw)) {
+	if !ok || jsonContainsNull(raw) {
 		return value, false
 	}
 	if json.Unmarshal(raw, &value) != nil {

@@ -76,7 +76,7 @@ func (mihomoFileDriver) Compile(_ context.Context, in CompileInput) ([]byte, err
 	if err != nil {
 		return nil, err
 	}
-	names := namesFromMihomoProxies(proxies)
+	names := namesFromRenderedObjects("name", proxies)
 	doc["proxies"] = proxies
 	doc["proxy-groups"] = expandConfigGroups(settings.Groups, names)
 	ruleProviders, err := mihomoRuleProvidersFromConfig(settings.RuleSets)

@@ -18,7 +18,7 @@ func mihomoStructuredLossWarnings(node domain.NodeIR, target string) []domain.Wa
 	}
 	if isHTTPHeaderTransport(node.Transport) && !mihomoSupportsHTTPHeaderTransport(node.Type, node.Transport) {
 		add("transport.header_type", "mihomo proxy schema for "+string(node.Type)+" does not support TCP HTTP header obfuscation")
-	} else if node.Transport != nil && node.Transport.Type != "" && !mihomoSupportsTransport(node.Type, node.Transport.Type) && !isDefaultTCPTransport(node.Transport) && !mihomoSupportsHTTPHeaderTransport(node.Type, node.Transport) {
+	} else if node.Transport != nil && node.Transport.Type != "" && !mihomoSupportsTransport(node.Type, node.Transport.Type) && !shared.IsDefaultTCPTransport(node.Transport) && !mihomoSupportsHTTPHeaderTransport(node.Type, node.Transport) {
 		add("transport.type", "mihomo proxy schema for "+string(node.Type)+" does not support "+node.Transport.Type+" transport")
 	}
 	if node.TLS != nil {

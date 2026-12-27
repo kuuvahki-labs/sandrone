@@ -32,11 +32,7 @@ func MaxHysteriaMbps() int {
 }
 
 func maxHysteriaMbpsUint64() uint64 {
-	max := uint64(math.MaxUint64 / 1_000_000)
-	if archMax := maxUint64ForArch(); archMax < max {
-		max = archMax
-	}
-	return max
+	return min(uint64(math.MaxUint64/1_000_000), uint64(math.MaxInt))
 }
 
 func checkedHysteriaMbpsInt(value uint64) (int, bool) {
@@ -220,7 +216,7 @@ func normalizeURIHysteriaRate(node *domain.NodeIR, source *domain.SourceInfo, va
 }
 
 func legacyHysteriaSourcePolicy(source string) (HysteriaImplicitUnit, bool, bool) {
-	switch canonicalSourceFormat(source) {
+	switch canonicalFormat(source) {
 	case "sing-box":
 		return HysteriaImplicitBps, true, false
 	case "mihomo", "uri-list":

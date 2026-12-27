@@ -130,7 +130,7 @@ func catalogNotes(format string, status FieldStatus) string {
 }
 
 func catalogFieldNames(format string, direction Direction, nodeType domain.NodeType, status FieldStatus) []string {
-	canonical := canonicalCapabilityFormat(format)
+	canonical := canonicalFormat(format)
 	switch status {
 	case FieldStatusSupported:
 		return supportedFieldNames(canonical, nodeType)
@@ -149,7 +149,7 @@ func catalogFieldNames(format string, direction Direction, nodeType domain.NodeT
 	}
 }
 
-func canonicalCapabilityFormat(format string) string {
+func canonicalFormat(format string) string {
 	switch format {
 	case "mihomo", "mihomo-proxies", "shadowrocket-proxies":
 		return "mihomo"

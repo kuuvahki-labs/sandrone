@@ -3,6 +3,7 @@ package shared
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"maps"
 	"slices"
 	"strings"
 
@@ -13,11 +14,7 @@ func ParseUnknownWarningsWithContext(node domain.NodeIR, raw map[string]jsontext
 	if len(raw) == 0 {
 		return nil
 	}
-	keys := make([]string, 0, len(raw))
-	for key := range raw {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
+	keys := slices.Sorted(maps.Keys(raw))
 	warnings := make([]domain.Warning, 0, len(keys))
 	for _, key := range keys {
 		warnings = append(warnings, domain.Warning{

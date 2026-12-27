@@ -2,9 +2,11 @@ package mihomo
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
+	"github.com/kuuvahki-labs/sandrone/internal/adapter/shared"
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
 
@@ -12,7 +14,7 @@ func renderMihomoSSPlugin(node domain.NodeIR) (string, map[string]any, error) {
 	plugin := node.Plugin
 	options := node.PluginOptions
 	outOptions := options
-	if isSimpleObfsPlugin(plugin) {
+	if shared.IsSimpleObfsPlugin(plugin) {
 		if normalized := mihomoSimpleObfsOptions(options); len(normalized) > 0 {
 			return "obfs", normalized, nil
 		}
@@ -31,15 +33,6 @@ func renderMihomoSSPlugin(node domain.NodeIR) (string, map[string]any, error) {
 	return plugin, outOptions, nil
 }
 
-func isSimpleObfsPlugin(plugin string) bool {
-	switch strings.ToLower(strings.TrimSpace(plugin)) {
-	case "obfs", "obfs-local", "simple-obfs":
-		return true
-	default:
-		return false
-	}
-}
-
 func mihomoSimpleObfsOptions(options map[string]any) map[string]any {
 	if len(options) == 0 {
 		return nil
@@ -48,10 +41,10 @@ func mihomoSimpleObfsOptions(options map[string]any) map[string]any {
 		return parseSIP002SimpleObfsOptions(fmt.Sprint(rawValue))
 	}
 	out := map[string]any{}
-	if mode, ok := firstNonEmptyOptionString(options, "mode", "obfs"); ok {
+	if mode, ok := shared.FirstNonEmptyOption(options, "mode", "obfs"); ok {
 		out["mode"] = mode
 	}
-	if host, ok := firstNonEmptyOptionString(options, "host", "obfs-host"); ok {
+	if host, ok := shared.FirstNonEmptyOption(options, "host", "obfs-host"); ok {
 		out["host"] = host
 	}
 	return out
@@ -108,12 +101,7 @@ func mihomoV2RayPluginOptions(options map[string]any) (map[string]any, []string)
 			issues[key] = true
 		}
 	}
-	issueKeys := make([]string, 0, len(issues))
-	for key := range issues {
-		issueKeys = append(issueKeys, key)
-	}
-	slices.Sort(issueKeys)
-	return out, issueKeys
+	return out, slices.Sorted(maps.Keys(issues))
 }
 
 func applyMihomoV2RayPluginOption(out map[string]any, rawKey, value string, hasValue, rejectConflict bool) bool {
@@ -131,14 +119,11 @@ func applyMihomoV2RayPluginOption(out map[string]any, rawKey, value string, hasV
 			normalized = true
 			break
 		}
-		switch strings.ToLower(value) {
-		case "true", "1", "yes", "y", "on":
-			normalized = true
-		case "false", "0", "no", "n", "off":
-			normalized = false
-		default:
+		parsed, ok := shared.ParseStrictBool(value)
+		if !ok {
 			return false
 		}
+		normalized = parsed
 	default:
 		return false
 	}
@@ -189,18 +174,4 @@ func splitSIP002PluginOption(raw string, delimiter byte) []string {
 	}
 	parts = append(parts, current.String())
 	return parts
-}
-
-func firstNonEmptyOptionString(options map[string]any, keys ...string) (string, bool) {
-	for _, key := range keys {
-		value, ok := options[key]
-		if !ok {
-			continue
-		}
-		text := strings.TrimSpace(fmt.Sprint(value))
-		if text != "" {
-			return text, true
-		}
-	}
-	return "", false
 }

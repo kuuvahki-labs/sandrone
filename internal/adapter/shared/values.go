@@ -38,7 +38,7 @@ func IntValue(v any) (int, error) {
 	case uint64:
 		return intFromUint64(t)
 	case float64:
-		if t > float64(maxIntValue()) || t < float64(minIntValue()) {
+		if t > float64(math.MaxInt) || t < float64(math.MinInt) {
 			return 0, fmt.Errorf("integer out of range: %v", t)
 		}
 		return int(t), nil
@@ -58,47 +58,41 @@ func IntValue(v any) (int, error) {
 	}
 }
 
+func IntValueZero(v any) int {
+	n, err := IntValue(v)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+func Uint8SliceValue(v any) []uint8 {
+	items, ok := v.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]uint8, 0, len(items))
+	for _, item := range items {
+		n, err := IntValue(item)
+		if err == nil && n >= 0 && n <= 255 {
+			out = append(out, uint8(n))
+		}
+	}
+	return out
+}
+
 func intFromInt64(value int64) (int, error) {
-	if value > maxInt64ForArch() || value < minInt64ForArch() {
+	if value > math.MaxInt || value < math.MinInt {
 		return 0, fmt.Errorf("integer out of range: %d", value)
 	}
-	return strconv.Atoi(strconv.FormatInt(value, 10))
+	return int(value), nil
 }
 
 func intFromUint64(value uint64) (int, error) {
-	if value > maxUint64ForArch() {
+	if value > uint64(math.MaxInt) {
 		return 0, fmt.Errorf("integer out of range: %d", value)
 	}
-	return strconv.Atoi(strconv.FormatUint(value, 10))
-}
-
-func maxIntValue() int {
-	if strconv.IntSize == 32 {
-		return 1<<31 - 1
-	}
-	return 1<<63 - 1
-}
-
-func minIntValue() int {
-	return -maxIntValue() - 1
-}
-
-func maxInt64ForArch() int64 {
-	if strconv.IntSize == 32 {
-		return 1<<31 - 1
-	}
-	return 1<<63 - 1
-}
-
-func minInt64ForArch() int64 {
-	return -maxInt64ForArch() - 1
-}
-
-func maxUint64ForArch() uint64 {
-	if strconv.IntSize == 32 {
-		return 1<<31 - 1
-	}
-	return 1<<63 - 1
+	return int(value), nil
 }
 
 func Uint16Value(v any) (uint16, error) {
@@ -143,17 +137,60 @@ func Uint64Value(v any) (uint64, error) {
 	}
 }
 
+func ParseStrictBool(value string) (bool, bool) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "true", "1", "yes", "y", "on":
+		return true, true
+	case "false", "0", "no", "n", "off":
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+func SplitCommaList(s string) []string {
+	out := make([]string, 0, strings.Count(s, ",")+1)
+	for part := range strings.SplitSeq(s, ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
+}
+
+func IsDefaultTCPTransport(transport *domain.TransportOptions) bool {
+	if transport == nil {
+		return false
+	}
+	typeName := strings.TrimSpace(strings.ToLower(transport.Type))
+	if typeName != "tcp" && typeName != "raw" {
+		return false
+	}
+	return !TransportHasDetails(transport)
+}
+
+func TransportHasDetails(transport *domain.TransportOptions) bool {
+	return transport != nil && (transport.HeaderType != "" ||
+		transport.Method != "" ||
+		transport.Path != "" ||
+		transport.Host != "" ||
+		len(transport.Hosts) > 0 ||
+		len(transport.Headers) > 0 ||
+		transport.ServiceName != "" ||
+		transport.MaxEarlyData != 0 ||
+		transport.EarlyDataHeaderName != "" ||
+		transport.V2RayHTTPUpgrade ||
+		transport.V2RayHTTPUpgradeFastOpen ||
+		transport.XHTTP != nil)
+}
+
 func BoolValue(v any) bool {
 	switch t := v.(type) {
 	case bool:
 		return t
 	case string:
-		switch strings.ToLower(t) {
-		case "true", "1", "yes", "y", "on":
-			return true
-		default:
-			return false
-		}
+		parsed, ok := ParseStrictBool(t)
+		return ok && parsed
 	case int:
 		return t != 0
 	case float64:
@@ -168,7 +205,7 @@ func StringSliceValue(v any) []string {
 	case nil:
 		return nil
 	case []string:
-		return append([]string{}, t...)
+		return slices.Clone(t)
 	case []any:
 		out := make([]string, 0, len(t))
 		for _, item := range t {
@@ -196,9 +233,7 @@ func StringMapValue(v any) map[string]string {
 	case nil:
 		return nil
 	case map[string]string:
-		out := make(map[string]string, len(t))
-		maps.Copy(out, t)
-		return out
+		return maps.Clone(t)
 	case map[string]any:
 		out := make(map[string]string, len(t))
 		for key, value := range t {
@@ -221,9 +256,7 @@ func AnyMapValue(v any) map[string]any {
 	case nil:
 		return nil
 	case map[string]any:
-		out := make(map[string]any, len(t))
-		maps.Copy(out, t)
-		return out
+		return maps.Clone(t)
 	case map[string]string:
 		out := make(map[string]any, len(t))
 		for key, value := range t {
@@ -263,16 +296,10 @@ func AddUnknownRaw(raw map[string]jsontext.Value, prefix string, doc map[string]
 	if raw == nil {
 		return
 	}
-	keys := make([]string, 0, len(doc))
-	for key := range doc {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	for _, key := range keys {
-		if known[key] {
-			continue
+	for key, value := range doc {
+		if !known[key] {
+			AddRaw(raw, prefix+key, value)
 		}
-		AddRaw(raw, prefix+key, doc[key])
 	}
 }
 
@@ -293,16 +320,16 @@ func AddKnownFields(fields map[string]bool, keys ...string) map[string]bool {
 }
 
 func SplitHostPortLoose(hostPart string) (string, string, error) {
-	if strings.HasPrefix(hostPart, "[") {
-		end := strings.Index(hostPart, "]")
-		if end < 0 {
+	if rest, ok := strings.CutPrefix(hostPart, "["); ok {
+		host, after, found := strings.Cut(rest, "]")
+		if !found {
 			return "", "", fmt.Errorf("invalid ipv6 host")
 		}
-		host := hostPart[1:end]
-		if len(hostPart) <= end+2 || hostPart[end+1] != ':' {
+		port, hasColon := strings.CutPrefix(after, ":")
+		if !hasColon || port == "" {
 			return "", "", fmt.Errorf("missing port")
 		}
-		return host, hostPart[end+2:], nil
+		return host, port, nil
 	}
 	host, port, err := net.SplitHostPort(hostPart)
 	if err == nil {

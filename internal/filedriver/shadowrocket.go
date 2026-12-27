@@ -74,13 +74,9 @@ func (shadowrocketFileDriver) Compile(_ context.Context, in CompileInput) ([]byt
 }
 
 func compileShadowrocketGroups(groups []ShadowrocketGroupSettings) ([]string, error) {
-	groupNames := make(map[string]bool, len(groups))
+	validMembers := make(map[string]bool, len(groups))
 	for _, group := range groups {
-		groupNames[group.Name] = true
-	}
-	validMembers := make(map[string]bool, len(groupNames))
-	for name := range groupNames {
-		validMembers[name] = true
+		validMembers[group.Name] = true
 	}
 
 	lines := make([]string, 0, len(groups))
@@ -141,8 +137,8 @@ func compileShadowrocketRules(ruleSets []ShadowrocketRuleSetSettings, rules []st
 	}
 	policies := map[string]bool{}
 	for _, line := range groupLines {
-		if separator := strings.Index(line, " = "); separator > 0 {
-			policies[strings.TrimSpace(line[:separator])] = true
+		if before, _, ok := strings.Cut(line, " = "); ok && before != "" {
+			policies[strings.TrimSpace(before)] = true
 		}
 	}
 	out := make([]string, 0, len(rules))

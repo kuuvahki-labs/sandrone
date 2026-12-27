@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -234,7 +235,7 @@ func parseHysteria2(raw string) (domain.NodeIR, *domain.SourceInfo, error) {
 		if len(node.Hysteria.ServerPorts) == 0 {
 			node.Hysteria.ServerPorts = mport
 			mportKnown = true
-		} else if equalStringLists(node.Hysteria.ServerPorts, mport) {
+		} else if slices.Equal(node.Hysteria.ServerPorts, mport) {
 			mportKnown = true
 		}
 	}

@@ -97,32 +97,20 @@ func parseHysteriaMPort(values url.Values) ([]string, bool) {
 	return ports, len(ports) > 0
 }
 
-func equalStringLists(left, right []string) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for i := range left {
-		if left[i] != right[i] {
-			return false
-		}
-	}
-	return true
-}
-
 func splitHysteria2Authority(authority string) (string, string, error) {
-	if strings.HasPrefix(authority, "[") {
-		end := strings.Index(authority, "]")
-		if end < 0 {
+	if rest, ok := strings.CutPrefix(authority, "["); ok {
+		host, after, found := strings.Cut(rest, "]")
+		if !found {
 			return "", "", fmt.Errorf("invalid ipv6 host")
 		}
-		host := authority[1:end]
-		if len(authority) == end+1 {
+		if after == "" {
 			return host, "", nil
 		}
-		if authority[end+1] != ':' {
+		portSpec, hasColon := strings.CutPrefix(after, ":")
+		if !hasColon {
 			return "", "", fmt.Errorf("invalid host port separator")
 		}
-		return host, authority[end+2:], nil
+		return host, portSpec, nil
 	}
 	if host, portSpec, ok := shared.SplitBareIPv6HostPort(authority); ok {
 		return host, portSpec, nil

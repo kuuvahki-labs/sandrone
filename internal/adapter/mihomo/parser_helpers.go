@@ -3,6 +3,7 @@ package mihomo
 import (
 	"encoding/json/jsontext"
 	"fmt"
+	"maps"
 	"slices"
 
 	"github.com/kuuvahki-labs/sandrone/internal/adapter/shared"
@@ -10,12 +11,7 @@ import (
 )
 
 func sortedMapKeys(values map[string]any) []string {
-	keys := make([]string, 0, len(values))
-	for key := range values {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	return keys
+	return slices.Sorted(maps.Keys(values))
 }
 
 func unknownWarnings(node domain.NodeIR, raw map[string]jsontext.Value, source string, nodeIndex int, nodeContext domain.WarningNodeContext) []domain.Warning {
@@ -56,29 +52,6 @@ func intString(v any) string {
 		return shared.StringValue(v)
 	}
 	return fmt.Sprint(n)
-}
-
-func intValueZero(v any) int {
-	n, err := shared.IntValue(v)
-	if err != nil {
-		return 0
-	}
-	return n
-}
-
-func uint8SliceValue(v any) []uint8 {
-	items, ok := v.([]any)
-	if !ok {
-		return nil
-	}
-	out := make([]uint8, 0, len(items))
-	for _, item := range items {
-		n, err := shared.IntValue(item)
-		if err == nil && n >= 0 && n <= 255 {
-			out = append(out, uint8(n))
-		}
-	}
-	return out
 }
 
 func firstStringSlice(values ...any) []string {

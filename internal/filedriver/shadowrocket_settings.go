@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"maps"
 	"net/url"
 	"slices"
 	"strings"
@@ -146,11 +147,6 @@ func decodeStrictJSONObject[T any](raw jsontext.Value, path string, out *T, allo
 		return err
 	}
 	if err := json.Unmarshal(raw, out, json.RejectUnknownMembers(true)); err != nil {
-		const prefix = "json: unknown field "
-		if strings.HasPrefix(err.Error(), prefix) {
-			name := strings.Trim(err.Error()[len(prefix):], `"`)
-			return fmt.Errorf("%s.%s: unknown field", path, name)
-		}
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	return nil
@@ -166,12 +162,7 @@ func rejectUnknownJSONFields(fields map[string]jsontext.Value, allowed map[strin
 }
 
 func sortedRawFieldNames(fields map[string]jsontext.Value) []string {
-	names := make([]string, 0, len(fields))
-	for name := range fields {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
+	return slices.Sorted(maps.Keys(fields))
 }
 
 func isJSONNull(raw jsontext.Value) bool {

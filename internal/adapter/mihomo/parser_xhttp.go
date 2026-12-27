@@ -19,7 +19,7 @@ func parseMihomoXHTTPReuseSettings(values map[string]any) *domain.XHTTPReuseSett
 		CMaxReuseTimes:   shared.StringValue(values["c-max-reuse-times"]),
 		HMaxRequestTimes: shared.StringValue(values["h-max-request-times"]),
 		HMaxReusableSecs: shared.StringValue(values["h-max-reusable-secs"]),
-		HKeepAlivePeriod: intValueZero(values["h-keep-alive-period"]),
+		HKeepAlivePeriod: shared.IntValueZero(values["h-keep-alive-period"]),
 	}
 }
 

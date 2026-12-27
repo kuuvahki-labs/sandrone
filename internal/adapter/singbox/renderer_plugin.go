@@ -6,14 +6,17 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kuuvahki-labs/sandrone/internal/adapter/shared"
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
+
+var singBoxPluginOptionReplacer = strings.NewReplacer(`\`, `\\`, `;`, `\;`, `=`, `\=`)
 
 func renderSingBoxSSPlugin(plugin string, options map[string]any) (string, string, error) {
 	if plugin == "" {
 		return "", pluginOptionsRaw(options), nil
 	}
-	if isSingBoxSimpleObfsPlugin(plugin) {
+	if shared.IsSimpleObfsPlugin(plugin) {
 		return "obfs-local", simpleObfsPluginOptionsRaw(options), nil
 	}
 	if strings.EqualFold(strings.TrimSpace(plugin), "v2ray-plugin") {
@@ -63,23 +66,7 @@ func singBoxV2RayPluginOptionsRaw(options map[string]any) (string, error) {
 }
 
 func pluginBoolValue(value any) (bool, bool) {
-	switch strings.ToLower(strings.TrimSpace(fmt.Sprint(value))) {
-	case "true", "1", "yes", "y", "on":
-		return true, true
-	case "false", "0", "no", "n", "off":
-		return false, true
-	default:
-		return false, false
-	}
-}
-
-func isSingBoxSimpleObfsPlugin(plugin string) bool {
-	switch strings.ToLower(strings.TrimSpace(plugin)) {
-	case "obfs", "obfs-local", "simple-obfs":
-		return true
-	default:
-		return false
-	}
+	return shared.ParseStrictBool(fmt.Sprint(value))
 }
 
 func simpleObfsPluginOptionsRaw(options map[string]any) string {
@@ -94,10 +81,10 @@ func simpleObfsPluginOptionsRaw(options map[string]any) string {
 		return simpleObfsPluginOptionsRaw(parsed)
 	}
 	mapped := map[string]any{}
-	if mode, ok := firstNonEmptyPluginOption(options, "obfs", "mode"); ok {
+	if mode, ok := shared.FirstNonEmptyOption(options, "obfs", "mode"); ok {
 		mapped["obfs"] = mode
 	}
-	if host, ok := firstNonEmptyPluginOption(options, "obfs-host", "host"); ok {
+	if host, ok := shared.FirstNonEmptyOption(options, "obfs-host", "host"); ok {
 		mapped["obfs-host"] = host
 	}
 	return pluginOptionsRaw(mapped)
@@ -126,11 +113,7 @@ func pluginOptionsRaw(options map[string]any) string {
 	if raw, ok := options["raw"]; ok {
 		return fmt.Sprint(raw)
 	}
-	keys := make([]string, 0, len(options))
-	for key := range options {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
+	keys := slices.Sorted(maps.Keys(options))
 	parts := make([]string, 0, len(keys))
 	for _, key := range keys {
 		parts = append(parts, escapePluginOption(key)+"="+escapePluginOption(fmt.Sprint(options[key])))
@@ -138,21 +121,6 @@ func pluginOptionsRaw(options map[string]any) string {
 	return strings.Join(parts, ";")
 }
 
-func firstNonEmptyPluginOption(options map[string]any, keys ...string) (string, bool) {
-	for _, key := range keys {
-		value, ok := options[key]
-		if !ok {
-			continue
-		}
-		text := strings.TrimSpace(fmt.Sprint(value))
-		if text != "" {
-			return text, true
-		}
-	}
-	return "", false
-}
-
 func escapePluginOption(value string) string {
-	replacer := strings.NewReplacer(`\`, `\\`, `;`, `\;`, `=`, `\=`)
-	return replacer.Replace(value)
+	return singBoxPluginOptionReplacer.Replace(value)
 }

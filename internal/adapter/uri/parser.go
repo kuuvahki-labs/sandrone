@@ -93,17 +93,18 @@ func (p *Parser) parseList(in []byte, strict bool) ([]domain.NodeIR, *domain.Sou
 	}
 	nodes := []domain.NodeIR{}
 	info := &domain.SourceInfo{Format: "uri-list"}
-	lines := strings.Split(raw, "\n")
-	for i, rawLine := range lines {
+	lineNumber := 0
+	for rawLine := range strings.SplitSeq(raw, "\n") {
+		lineNumber++
 		line := strings.TrimSpace(rawLine)
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}
-		parsed, source := p.parseListLine(line, i+1, strict)
+		parsed, source := p.parseListLine(line, lineNumber, strict)
 		nodeIndex := len(nodes)
 		if source != nil {
 			info.SourceRefs = append(info.SourceRefs, source.SourceRefs...)
-			source.Warnings = append(source.Warnings, parseListUnknownWarnings(parsed, line, i+1, nodeIndex)...)
+			source.Warnings = append(source.Warnings, parseListUnknownWarnings(parsed, line, lineNumber, nodeIndex)...)
 			info.Warnings = append(info.Warnings, source.Warnings...)
 		}
 		nodes = append(nodes, parsed...)

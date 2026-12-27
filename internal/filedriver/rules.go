@@ -19,16 +19,17 @@ func singBoxOutboundsWithGroups(groups []map[string]any, names []string, nodeOut
 func normalizeConfigMap(value any) any {
 	switch typed := value.(type) {
 	case jsontext.Value:
-		if integer, err := strconv.ParseInt(string(typed), 10, 64); err == nil {
+		raw := typed.String()
+		if integer, err := strconv.ParseInt(raw, 10, 64); err == nil {
 			return integer
 		}
-		if unsigned, err := strconv.ParseUint(typed.String(), 10, 64); err == nil {
+		if unsigned, err := strconv.ParseUint(raw, 10, 64); err == nil {
 			return unsigned
 		}
-		if decimal, err := strconv.ParseFloat(string(typed), 64); err == nil {
+		if decimal, err := strconv.ParseFloat(raw, 64); err == nil {
 			return decimal
 		}
-		return typed.String()
+		return raw
 	case map[string]any:
 		out := make(map[string]any, len(typed))
 		for key, value := range typed {

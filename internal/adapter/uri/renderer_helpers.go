@@ -2,6 +2,7 @@ package uri
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"net/url"
 	"slices"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
 )
+
+var uriPluginOptionReplacer = strings.NewReplacer(`\`, `\\`, `;`, `\;`, `:`, `\:`, `=`, `\=`)
 
 func hostPort(host string, port uint16) string {
 	return net.JoinHostPort(host, strconv.Itoa(int(port)))
@@ -44,11 +47,7 @@ func renderSIP002Plugin(plugin string, options map[string]any) string {
 	if raw, ok := options["raw"]; ok && fmt.Sprint(raw) != "" {
 		return plugin + ";" + fmt.Sprint(raw)
 	}
-	keys := make([]string, 0, len(options))
-	for key := range options {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
+	keys := slices.Sorted(maps.Keys(options))
 	parts := make([]string, 0, len(keys)+1)
 	parts = append(parts, plugin)
 	for _, key := range keys {
@@ -58,8 +57,7 @@ func renderSIP002Plugin(plugin string, options map[string]any) string {
 }
 
 func escapePluginOption(value string) string {
-	replacer := strings.NewReplacer(`\`, `\\`, `;`, `\;`, `:`, `\:`, `=`, `\=`)
-	return replacer.Replace(value)
+	return uriPluginOptionReplacer.Replace(value)
 }
 
 func withFragment(raw, name string) string {

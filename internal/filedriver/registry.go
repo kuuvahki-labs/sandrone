@@ -60,8 +60,8 @@ func (r *Registry) register(driver Driver) error {
 	if driver == nil {
 		return fmt.Errorf("typed file driver is nil")
 	}
-	kind := driver.Descriptor().Kind
 	descriptor := driver.Descriptor()
+	kind := descriptor.Kind
 	if kind == "" {
 		return fmt.Errorf("typed file driver kind is required")
 	}

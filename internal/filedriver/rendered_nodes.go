@@ -14,45 +14,24 @@ func renderedYAMLList(body []byte, key string) ([]any, error) {
 	return anyList(doc[key]), nil
 }
 
-func namesFromMihomoProxies(proxies []any) []string {
+func namesFromRenderedObjects(key string, lists ...[]any) []string {
+	seen := map[string]bool{}
 	names := []string{}
-	for _, item := range proxies {
-		proxy, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		if name, ok := proxy["name"].(string); ok && name != "" {
+	for _, items := range lists {
+		for _, item := range items {
+			obj, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			name, ok := obj[key].(string)
+			if !ok || name == "" || seen[name] {
+				continue
+			}
+			seen[name] = true
 			names = append(names, name)
 		}
 	}
-	return uniqueStrings(names)
-}
-
-func namesFromSingBoxOutbounds(outbounds []any, endpoints []any) []string {
-	names := []string{}
-	for _, item := range append(outbounds, endpoints...) {
-		outbound, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		if tag, ok := outbound["tag"].(string); ok && tag != "" {
-			names = append(names, tag)
-		}
-	}
-	return uniqueStrings(names)
-}
-
-func uniqueStrings(values []string) []string {
-	seen := map[string]bool{}
-	out := []string{}
-	for _, value := range values {
-		if value == "" || seen[value] {
-			continue
-		}
-		seen[value] = true
-		out = append(out, value)
-	}
-	return out
+	return names
 }
 
 func anyList(value any) []any {
