@@ -24,6 +24,8 @@ const LinkBehavior = React.forwardRef<
 
 LinkBehavior.displayName = "LinkBehavior";
 
+const isTestEnv = import.meta.env.MODE === "test";
+
 export const appTheme = createTheme({
   cssVariables: {
     colorSchemeSelector: "data-mui-color-scheme",
@@ -32,6 +34,13 @@ export const appTheme = createTheme({
     light: true,
     dark: true,
   },
+  ...(isTestEnv
+    ? {
+        transitions: {
+          create: () => "none",
+        },
+      }
+    : {}),
   typography: {
     fontFamily: [
       "Roboto",
@@ -56,8 +65,24 @@ export const appTheme = createTheme({
     MuiButtonBase: {
       defaultProps: {
         LinkComponent: LinkBehavior,
+        ...(isTestEnv ? { disableRipple: true, disableTouchRipple: true } : {}),
       },
     },
+    ...(isTestEnv
+      ? {
+          MuiCollapse: { defaultProps: { timeout: 0 } },
+          MuiDialog: { defaultProps: { transitionDuration: 0 } },
+          MuiMenu: { defaultProps: { transitionDuration: 0 } },
+          MuiPopover: { defaultProps: { transitionDuration: 0 } },
+          MuiTooltip: {
+            defaultProps: {
+              enterDelay: 0,
+              leaveDelay: 0,
+              slotProps: { transition: { timeout: 0 } },
+            },
+          },
+        }
+      : {}),
   },
 });
 

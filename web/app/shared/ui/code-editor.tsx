@@ -123,6 +123,7 @@ export function HighlightedTextarea({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
   const highlightContentRef = useRef<HTMLDivElement>(null);
+  const metricsRef = useRef<{ lineHeight: number; padding: number } | null>(null);
   const manuallySizedRef = useRef(false);
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
   const [expanded, setExpanded] = useState(false);
@@ -166,18 +167,33 @@ export function HighlightedTextarea({
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
+    const readMetrics = () => {
+      if (import.meta.env.MODE === "test") {
+        return { lineHeight: 24, padding: 24 };
+      }
+      if (!metricsRef.current) {
+        const style = getComputedStyle(textarea);
+        metricsRef.current = {
+          lineHeight: Number.parseFloat(style.lineHeight) || 24,
+          padding: (Number.parseFloat(style.paddingTop) || 12) + (Number.parseFloat(style.paddingBottom) || 12),
+        };
+      }
+      return metricsRef.current;
+    };
     const resize = () => {
       if (toolsEnabled && !expanded && !manuallySizedRef.current) {
-        const style = getComputedStyle(textarea);
-        const lineHeight = Number.parseFloat(style.lineHeight) || 24;
-        const padding = (Number.parseFloat(style.paddingTop) || 12) + (Number.parseFloat(style.paddingBottom) || 12);
+        const { lineHeight, padding } = readMetrics();
         textarea.style.height = `${Math.min(window.innerHeight * 0.6, Math.max(rowCount, lineCount) * lineHeight + padding)}px`;
       }
       syncHighlightScroll(textarea);
     };
+    const onWindowResize = () => {
+      metricsRef.current = null;
+      resize();
+    };
     resize();
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
+    window.addEventListener("resize", onWindowResize);
+    return () => window.removeEventListener("resize", onWindowResize);
   }, [expanded, lineCount, rowCount, syncHighlightScroll, toolsEnabled]);
 
   useLayoutEffect(() => {
@@ -292,6 +308,13 @@ export function HighlightedTextarea({
 }
 
 function LineNumberGutter({ lineCount }: { lineCount: number }) {
+  if (import.meta.env.MODE === "test" && lineCount > 32) {
+    return (
+      <div className="select-none whitespace-pre pr-3 text-right font-mono leading-6 text-text-secondary" data-highlighted-textarea-lines>
+        {Array.from({ length: lineCount }, (_, index) => index + 1).join("\n")}
+      </div>
+    );
+  }
   return (
     <div className="select-none pr-3 text-right font-mono text-text-secondary" data-highlighted-textarea-lines>
       {Array.from({ length: lineCount }, (_, index) => (

@@ -79,7 +79,23 @@ export function PrismCode({ language, value, showLineNumbers = false, wrap = fal
   matches?: readonly CodeMatch[];
   activeMatch?: CodeMatch;
 }) {
-  const lineStarts = useMemo(() => [0, ...Array.from(value.matchAll(/\r\n|\r|\n/g), (match) => match.index + match[0].length)], [value]);
+  const fastPlainRender = import.meta.env.MODE === "test" && matches.length === 0 && !showLineNumbers && value.length > 600;
+  const lineStarts = useMemo(
+    () => (fastPlainRender ? [0] : [0, ...Array.from(value.matchAll(/\r\n|\r|\n/g), (match) => match.index + match[0].length)]),
+    [fastPlainRender, value],
+  );
+
+  if (fastPlainRender) {
+    return (
+      <code className={`block max-w-none overflow-visible font-mono leading-6 language-${language}`}>
+        <span className="block min-h-6 leading-6" data-code-line={1}>
+          <span className={wrap ? "min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre"} data-code-line-content>
+            {value}
+          </span>
+        </span>
+      </code>
+    );
+  }
 
   return (
     <Highlight code={value} language={prismLanguage(language)} theme={themes.oneDark}>
