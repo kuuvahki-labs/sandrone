@@ -3,7 +3,12 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vitest/config";
 
 const backendTarget = process.env.SANDRONE_DEV_API_TARGET || "http://127.0.0.1:1137";
-const muiOptimizerInclude = Object.freeze(["@mui/material/**"]);
+const muiOptimizerInclude = Object.freeze([
+  "@mui/material/**",
+  "@mui/icons-material/**",
+  "@emotion/react",
+  "@emotion/styled",
+]);
 
 export default defineConfig({
   plugins: [tailwindcss(), !process.env.VITEST && reactRouter()],
@@ -68,7 +73,6 @@ export default defineConfig({
     exclude: ["**/node_modules/**", "**/e2e/**"],
     pool: "threads",
     isolate: true,
-    maxWorkers: 4,
     testTimeout: 15_000,
     experimental: {
       fsModuleCache: true,
@@ -81,6 +85,7 @@ export default defineConfig({
           environment: "node",
           include: ["app/**/*.test.ts"],
           exclude: ["app/**/*.dom.test.ts"],
+          setupFiles: ["./app/test/setup-node.ts"],
           deps: {
             optimizer: {
               ssr: {

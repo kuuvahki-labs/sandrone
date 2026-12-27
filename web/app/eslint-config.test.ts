@@ -8,13 +8,10 @@ const appDir = dirname(fileURLToPath(import.meta.url));
 const webRoot = dirname(appDir);
 const configFile = join(webRoot, "eslint.config.js");
 
-function createESLint() {
-  return new ESLint({ cwd: webRoot, overrideConfigFile: configFile });
-}
+const eslint = new ESLint({ cwd: webRoot, overrideConfigFile: configFile });
 
 describe("eslint frontend boundaries", () => {
   it("allows parent imports, re-exports, and MUI in routes", async () => {
-    const eslint = createESLint();
     const [result] = await eslint.lintText(
       `import Button from "@mui/material/Button";
 
@@ -37,7 +34,6 @@ void document;
 void window;
 void navigator;
 `;
-    const eslint = createESLint();
     const [[nodeResult], [domResult], [componentResult]] = await Promise.all([
       eslint.lintText(source, { filePath: join(appDir, "example.test.ts") }),
       eslint.lintText(source, { filePath: join(appDir, "example.dom.test.ts") }),
@@ -72,7 +68,6 @@ void process;
 void Buffer;
 void structuredClone;
 `;
-    const eslint = createESLint();
     const [[nodeBrowserResult], [domResult], [componentResult], [nodeGlobalsResult]] = await Promise.all([
       eslint.lintText(browserOnlySource, { filePath: join(appDir, "example.test.ts") }),
       eslint.lintText(browserOnlySource, { filePath: join(appDir, "example.dom.test.ts") }),
