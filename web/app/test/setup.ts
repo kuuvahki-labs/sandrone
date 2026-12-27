@@ -19,5 +19,7 @@ afterEach(() => {
   cleanup();
   localStorage.clear();
   resetApiSession();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });

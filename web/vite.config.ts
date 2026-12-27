@@ -9,6 +9,10 @@ const muiOptimizerInclude = Object.freeze([
   "@emotion/react",
   "@emotion/styled",
 ]);
+const moduleMockedDomTests = [
+  "app/features/shares/pages/shares-page.test.tsx",
+  "app/routes/settings-routes.test.tsx",
+];
 
 export default defineConfig({
   plugins: [tailwindcss(), !process.env.VITEST && reactRouter()],
@@ -101,7 +105,27 @@ export default defineConfig({
         test: {
           name: "jsdom",
           environment: "jsdom",
+          isolate: false,
           include: ["app/**/*.test.tsx", "app/**/*.dom.test.ts"],
+          exclude: moduleMockedDomTests,
+          setupFiles: ["./app/test/setup.ts"],
+          deps: {
+            optimizer: {
+              client: {
+                enabled: true,
+                include: [...muiOptimizerInclude],
+              },
+            },
+          },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "jsdom-isolated",
+          environment: "jsdom",
+          isolate: true,
+          include: moduleMockedDomTests,
           setupFiles: ["./app/test/setup.ts"],
           deps: {
             optimizer: {
