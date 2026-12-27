@@ -3,7 +3,7 @@
 GO ?= go
 GOFMT ?= $(shell $(GO) env GOROOT)/bin/gofmt
 GOFLAGS ?= -mod=readonly -tags=probe_singbox,with_quic,with_wireguard,with_utls,with_gvisor
-PKGS ?= ./...
+PKGS ?= ./api/... ./cmd/... ./internal/... ./pkg/...
 CMD_PKG ?= ./cmd/sandrone
 BIN ?= sandrone
 TMPDIR ?= /tmp
@@ -11,8 +11,9 @@ BUILD_BIN ?= $(TMPDIR)/sandrone-build
 RULESET_CATALOG_DIR ?= $(CURDIR)/internal/service/catalog_builtin
 GOLANGCI_LINT ?= golangci-lint
 TESTFLAGS ?=
+CHECK_JOBS ?= 4
 VERSION_FILE ?= $(CURDIR)/internal/buildinfo/VERSION
-DEFAULT_VERSION := $(strip $(file <$(VERSION_FILE)))
+DEFAULT_VERSION := $(strip $(shell tr -d '\r\n' < "$(VERSION_FILE)"))
 ifeq ($(origin VERSION),undefined)
 VERSION := $(DEFAULT_VERSION)
 endif
@@ -22,9 +23,9 @@ LDFLAGS ?=
 DOCKER ?= docker
 SANDRONE_IMAGE ?= ghcr.io/kuuvahki-labs/sandrone:local
 
-# Freeze raw command-line identity values as non-recursive variables. The
-# validate-build-identity prerequisite checks them before any public target can
-# expand them in a recipe, including on GNU Make 4.3.
+# Freeze raw command-line identity values as non-recursive variables and export
+# them under non-command-line names so both GNU Make 3.81 (macOS) and GNU Make
+# 4.x validate them safely without expanding Make functions or shell tokens.
 override VERSION := $(value VERSION)
 ifeq ($(REVISION_ORIGIN),undefined)
 override REVISION := $(shell sh ./scripts/resolve-build-revision.sh)
@@ -36,6 +37,11 @@ BUILD_TIME := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 else
 override BUILD_TIME := $(value BUILD_TIME)
 endif
+SANDRONE_RAW_VERSION := $(value VERSION)
+SANDRONE_RAW_REVISION := $(value REVISION)
+SANDRONE_RAW_BUILD_TIME := $(value BUILD_TIME)
+export SANDRONE_RAW_VERSION SANDRONE_RAW_REVISION SANDRONE_RAW_BUILD_TIME
+
 BUILD_VERSION := $(value VERSION)
 
 BUILD_REVISION := $(value REVISION)
@@ -55,6 +61,8 @@ REVISION_X := -X github.com/kuuvahki-labs/sandrone/internal/buildinfo.rawRevisio
 endif
 
 BUILD_TIME_X := -X github.com/kuuvahki-labs/sandrone/internal/buildinfo.rawBuildTime=$(BUILD_TIME)
+CHECK_BUILD_TIME := $(if $(filter undefined,$(BUILD_TIME_ORIGIN)),1970-01-01T00:00:00Z,$(BUILD_TIME))
+CHECK_BUILD_TIME_X := -X github.com/kuuvahki-labs/sandrone/internal/buildinfo.rawBuildTime=$(CHECK_BUILD_TIME)
 
 ifneq ($(strip $(BUILD_VERSION)$(BUILD_REVISION)$(BUILD_TIME)),)
 ifneq ($(findstring -ldflags,$(GOFLAGS)),)
@@ -67,27 +75,37 @@ BUILD_LDFLAGS_ARG :=
 ifneq ($(BUILD_LDFLAGS),)
 BUILD_LDFLAGS_ARG := -ldflags "$(BUILD_LDFLAGS)"
 endif
-BUILD_VCS_ARG := $(if $(BUILD_REVISION),,-buildvcs=false)
 
-VALIDATED_TARGETS := help check fmt fmt-check vet test test-webui test-webui-e2e build build-bin build-check build-webui image lint ruleset-catalog release-artifacts snapshot-artifacts
+CHECK_BUILD_LDFLAGS := $(strip $(LDFLAGS) $(VERSION_X) $(REVISION_X) $(CHECK_BUILD_TIME_X))
+CHECK_BUILD_LDFLAGS_ARG :=
+ifneq ($(CHECK_BUILD_LDFLAGS),)
+CHECK_BUILD_LDFLAGS_ARG := -ldflags "$(CHECK_BUILD_LDFLAGS)"
+endif
+
+BUILD_VCS_ARG := $(if $(BUILD_REVISION),,-buildvcs=false)
+SUBMAKE_JOBS = $(if $(filter -j% --jobserver%,$(MAKEFLAGS)),,-j$(1))
+
+VALIDATED_TARGETS := help check check-go-gates check-fast check-webui check-all fmt fmt-check vet test typecheck-webui lint-webui test-webui test-webui-e2e build build-bin build-check compile-check build-webui image lint ruleset-catalog release-artifacts snapshot-artifacts
 
 .PHONY: validate-build-identity $(VALIDATED_TARGETS)
 
 $(VALIDATED_TARGETS): | validate-build-identity
 
-validate-build-identity: override export VERSION := $(value VERSION)
-validate-build-identity: override export REVISION := $(value REVISION)
-validate-build-identity: override export BUILD_TIME := $(value BUILD_TIME)
 validate-build-identity:
-	@sh ./scripts/validate-build-identity.sh
+	@VERSION="$$SANDRONE_RAW_VERSION" REVISION="$$SANDRONE_RAW_REVISION" BUILD_TIME="$$SANDRONE_RAW_BUILD_TIME" sh ./scripts/validate-build-identity.sh
 
 help: ## Show available targets.
 	@printf '%s\n' 'Common targets:'
-	@printf '  %-28s %s\n' 'check' 'Run fmt-check, vet, lint, build-check, and test.'
+	@printf '  %-28s %s\n' 'check' 'Run Go fmt-check, then parallel vet, lint, compile-check, and test.'
+	@printf '  %-28s %s\n' 'check-fast' 'Run targeted Go and Web checks on modified files in the worktree.'
+	@printf '  %-28s %s\n' 'check-webui' 'Run Web UI typecheck, lint, and unit tests in parallel.'
+	@printf '  %-28s %s\n' 'check-all' 'Run full Go and Web UI checks in parallel.'
 	@printf '  %-28s %s\n' 'fmt' 'Format Go files and sort imports with golangci-lint.'
 	@printf '  %-28s %s\n' 'fmt-check' 'Check Go formatting without changing files.'
 	@printf '  %-28s %s\n' 'vet' 'Run go vet.'
 	@printf '  %-28s %s\n' 'test' 'Run default Go tests.'
+	@printf '  %-28s %s\n' 'typecheck-webui' 'Run Web UI React Router typegen and TypeScript check.'
+	@printf '  %-28s %s\n' 'lint-webui' 'Run Web UI ESLint with incremental cache.'
 	@printf '  %-28s %s\n' 'test-webui' 'Run Web UI unit tests once.'
 	@printf '  %-28s %s\n' 'test-webui-e2e' 'Run Web UI Playwright smoke tests.'
 	@printf '  %-28s %s\n' 'build' 'Generate the rule-set catalog and build the CLI to BUILD_BIN.'
@@ -99,13 +117,25 @@ help: ## Show available targets.
 	@printf '  %-28s %s\n' 'image' 'Build a locally tagged container image.'
 	@printf '  %-28s %s\n' 'lint' 'Run golangci-lint with .golangci.yml.'
 
-check: fmt-check vet lint build-check test
+check: fmt-check
+	@$(MAKE) $(call SUBMAKE_JOBS,$(CHECK_JOBS)) --no-print-directory check-go-gates
+
+check-go-gates: vet lint compile-check test
+
+check-fast:
+	@GO="$(GO)" GOFMT="$(GOFMT)" GOFLAGS="$(GOFLAGS)" bash ./scripts/check-changed.sh
+
+check-webui:
+	@$(MAKE) $(call SUBMAKE_JOBS,3) --no-print-directory typecheck-webui lint-webui test-webui
+
+check-all: fmt-check
+	@$(MAKE) $(call SUBMAKE_JOBS,$(CHECK_JOBS)) --no-print-directory vet lint compile-check test typecheck-webui lint-webui test-webui
 
 fmt:
 	$(GOLANGCI_LINT) fmt $(PKGS)
 
 fmt-check:
-	@unformatted="$$(find . -type f -name '*.go' -not -path './.git/*' -not -path './.claude/*' -exec "$(GOFMT)" -l {} +)" || exit $$?; \
+	@unformatted="$$(find . \( -path './.git' -o -path './.claude' -o -path './.local' -o -path './web' -o -path './data' -o -path './dist' \) -prune -o -type f -name '*.go' -exec "$(GOFMT)" -l {} +)" || exit $$?; \
 	test -z "$$unformatted"
 
 vet:
@@ -113,6 +143,12 @@ vet:
 
 test:
 	$(GO) test $(GOFLAGS) $(TESTFLAGS) $(PKGS)
+
+typecheck-webui:
+	cd web && pnpm typecheck
+
+lint-webui:
+	cd web && pnpm lint
 
 test-webui:
 	cd web && pnpm test:run
@@ -131,6 +167,9 @@ build-bin: ruleset-catalog
 
 build-check:
 	$(GO) build $(GOFLAGS) $(BUILD_VCS_ARG) $(BUILD_LDFLAGS_ARG) -o $(BUILD_BIN) $(CMD_PKG)
+
+compile-check:
+	$(GO) build $(GOFLAGS) $(BUILD_VCS_ARG) $(CHECK_BUILD_LDFLAGS_ARG) -o $(BUILD_BIN) $(CMD_PKG)
 
 release-artifacts: build-webui
 	ARTIFACT_KIND=release VERSION="$(BUILD_VERSION)" REVISION="$(BUILD_REVISION)" BUILD_TIME="$(BUILD_TIME)" ./scripts/build-release-artifacts.sh
@@ -152,4 +191,4 @@ image:
 		.
 
 lint:
-	$(GOLANGCI_LINT) run
+	$(GOLANGCI_LINT) run $(PKGS)

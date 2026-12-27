@@ -387,7 +387,7 @@ func TestMakeInjectsBuildRevision(t *testing.T) {
 	revision := "deadbeefcafe0123456789abcdef0123456789ab"
 	buildTime := "2026-08-30T03:15:42Z"
 
-	output, err := runMake(t, "build-check", "BUILD_BIN="+binary, "REVISION="+revision, "BUILD_TIME="+buildTime)
+	output, err := runMake(t, "build-check", "GOFLAGS=-mod=readonly", "BUILD_BIN="+binary, "REVISION="+revision, "BUILD_TIME="+buildTime)
 	if err != nil {
 		t.Fatalf("make build-check failed: %v\n%s", err, output)
 	}
@@ -412,6 +412,7 @@ func TestMakeBuildWithoutRevisionForcesDevVersion(t *testing.T) {
 	output, err := runMake(
 		t,
 		"build-check",
+		"GOFLAGS=-mod=readonly",
 		"BUILD_BIN="+binary,
 		"VERSION=9.9.9",
 		"REVISION=",
@@ -1097,7 +1098,10 @@ func runMakeAt(dir string, args ...string) ([]byte, error) {
 
 func newGitRepo(t *testing.T) (string, string) {
 	t.Helper()
-	repo := t.TempDir()
+	repo, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	runCommandOK(t, repo, "git", "init", "--quiet")
 	runCommandOK(t, repo, "git", "config", "user.name", "Sandrone Test")
 	runCommandOK(t, repo, "git", "config", "user.email", "test@example.invalid")
@@ -1116,7 +1120,10 @@ func newMakeFixtureRepo(t *testing.T) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo := t.TempDir()
+	repo, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, name := range []string{
 		"Makefile",
 		filepath.Join("internal", "buildinfo", "VERSION"),

@@ -4,10 +4,11 @@
 
 ## 准备开发环境
 
-在仓库根目录运行 Go 命令。Go 版本见 [go.mod](go.mod)，`golangci-lint` 版本见
-[CI](.github/workflows/ci.yml)。Makefile 使用 GNU Make，macOS 可用 `gmake`。
-Web 环境和依赖安装见 [Web README](web/README.md#环境与安装)，验证容器运行路径需要
-Docker 与 Docker Compose。
+在仓库根目录运行 Go 与 Make 命令。Go 版本见 [go.mod](go.mod)，`golangci-lint` 版本见
+[CI](.github/workflows/ci.yml)。Makefile 兼容 macOS 自带 GNU Make 3.81 与 GNU Make 4.x。
+Web 环境和依赖安装见 [Web README](web/README.md#环境与安装)（Corepack 按 `web/package.json`
+解析 `pnpm` 版本，直接执行 `pnpm` 时需先进入 `web/` 目录，或在根目录使用 `make *-webui` targets），
+验证容器运行路径需要 Docker 与 Docker Compose。
 
 运行 `make help` 可以查看维护的 Make targets。`make build` 和 `make build-bin` 会按锁定
 版本生成规则集目录快照；默认质量门 `make check` 使用已有源码完成检查，不依赖该下载
@@ -42,15 +43,17 @@ Docker 与 Docker Compose。
 | --- | --- |
 | 纯文档、规则说明、Skill 指令 | 检查相关链接/锚点、命令与规则一致性、示例脱敏；Skill 另做结构校验。不要求 Go/Web 全量检查。 |
 | Go 实现 | 相关包或行为窄测后运行 `make check`，包含 Go lint。 |
-| Web 局部逻辑或组件 | 相关 Vitest（行为变化时）、`pnpm --dir web typecheck` 与 `pnpm --dir web lint`；纯文案/样式无需新增单元测试。 |
-| Web 共享模型、状态、驱动或依赖 | 在上项基础上运行 `pnpm --dir web test:run`；涉及构建或依赖时加 `pnpm --dir web build`。 |
-| Web 路由、浏览器集成或响应式布局 | 在相关静态检查基础上运行对应 Playwright 用例：`pnpm --dir web test:e2e` 可带用例路径。合并 Web 变更或发版前运行完整 smoke。 |
+| Web 局部逻辑或组件 | 相关 Vitest（行为变化时）、`make typecheck-webui` 与 `make lint-webui`（或在 `web/` 下运行 `pnpm typecheck`、`pnpm lint`）；纯文案/样式无需新增单元测试。 |
+| Web 共享模型、状态、驱动或依赖 | 运行 `make check-webui`（并行执行 typecheck、lint 与 `test:run`）；涉及构建或依赖时加 `(cd web && pnpm build)`。 |
+| Web 路由、浏览器集成或响应式布局 | 在相关静态检查基础上运行对应 Playwright 用例：`(cd web && pnpm test:e2e)` 可带用例路径，或运行 `make test-webui-e2e`。合并 Web 变更或发版前运行完整 smoke。 |
 | Shell、构建、CI 或部署配置 | 语法/配置校验及受影响命令或构建路径的验证；不因文件后缀是文档就省略可执行示例的必要检查。 |
 
-`make check` 是完整 Go 门禁：格式检查、`go vet`、Go lint、CLI 构建和默认 Go 测试，
-不包含 Web 检查。远端 [CI](.github/workflows/ci.yml) 将 Web 静态检查、完整 Vitest
-与 built SPA Playwright smoke 拆为并行 job；三者通过后才进入部署或发布阶段。
-迭代时可单独运行 `make test`、`make vet` 或 `make lint`；完整门禁通过后无需重复运行单项。
+`make check` 是完整 Go 门禁：格式检查后并行执行 `go vet`、Go lint、CLI 编译检查和默认 Go 测试，
+不包含 Web 检查；跨前后端改动可用 `make check-all` 并行执行完整 Go 与 Web 检查。远端
+[CI](.github/workflows/ci.yml) 将 Web 静态检查、完整 Vitest 与 built SPA Playwright smoke
+拆为并行 job；三者通过后才进入部署或发布阶段。日常编码迭代时可运行 `make check-fast`
+仅针对当前工作树修改的 Go 包与关联 Web 用例执行秒级增量检查，或单独运行 `make test`、
+`make vet`、`make lint`（均支持 `PKGS=./internal/...`）；完整门禁通过后无需重复运行单项。
 
 使用 `make fmt` 自动格式化 Go 文件并排序 import，按标准库、第三方、本项目分组；
 `make lint` 会检查同一套 `gci` / `goimports` 规则。不要手动调整 import 排序。
