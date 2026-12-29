@@ -297,10 +297,9 @@ describe("file driver default bases", () => {
       },
       experimental: {
         cache_file: { enabled: true, store_fakeip: true },
-        clash_api: { external_controller: "127.0.0.1:9090" },
       },
     });
-    expect(base).not.toMatch(/auto_redirect|"stack"|"path"|cache_id/);
+    expect(base).not.toMatch(/auto_redirect|"stack"|"path"|cache_id|clash_api/);
     expect(JSON.parse(base).dns.rules.findIndex((rule: Record<string, unknown>) =>
       Array.isArray(rule.domain_suffix) && rule.domain_suffix.includes("push.apple.com"))).toBeLessThan(
       JSON.parse(base).dns.rules.findIndex((rule: Record<string, unknown>) =>
@@ -376,7 +375,6 @@ describe("file driver default bases", () => {
     expect(mihomoDefaultCapabilities(mihomo)).toEqual(singBoxDefaultCapabilities(singBox));
     expect(singBoxDefaultCapabilities(singBox)).toEqual({
       cacheFakeIP: true,
-      controlAPI: true,
       dnsHijack: true,
       fakeIPv4: true,
       ipv4OnlyByDefault: true,
@@ -428,7 +426,6 @@ function mihomoDefaultCapabilities(base: Record<string, unknown>) {
   const allowedIPs = stringList(base["lan-allowed-ips"]);
   return {
     cacheFakeIP: asRecord(base.profile)["store-fake-ip"] === true,
-    controlAPI: base["external-controller"] === "127.0.0.1:9090",
     dnsHijack: stringList(tun["dns-hijack"]).includes("any:53"),
     fakeIPv4: dns["enhanced-mode"] === "fake-ip",
     ipv4OnlyByDefault: base.ipv6 === false && dns.ipv6 === false,
@@ -452,7 +449,6 @@ function singBoxDefaultCapabilities(base: Record<string, unknown>) {
   const fakeIP = dnsServers.find((server) => server.tag === "dns-fakeip") ?? {};
   return {
     cacheFakeIP: asRecord(asRecord(base.experimental).cache_file).store_fakeip === true,
-    controlAPI: asRecord(asRecord(base.experimental).clash_api).external_controller === "127.0.0.1:9090",
     dnsHijack: routeRules.some((rule) => rule.action === "hijack-dns"),
     fakeIPv4: fakeIP.type === "fakeip" && fakeIP.inet4_range === "198.18.0.0/15",
     ipv4OnlyByDefault: dns.strategy === "ipv4_only",
