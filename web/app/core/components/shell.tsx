@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import AccountTreeOutlinedIcon from "@mui/icons-material/AccountTreeOutlined";
 import DescriptionOutlinedIcon from "@mui/icons-material/DescriptionOutlined";
+import RssFeedOutlinedIcon from "@mui/icons-material/RssFeedOutlined";
 import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import ShareOutlinedIcon from "@mui/icons-material/ShareOutlined";
 import BottomNavigation from "@mui/material/BottomNavigation";
@@ -18,11 +18,11 @@ import { type TranslationKey, useI18n } from "~/shared/i18n/context";
 import { BrandLogo } from "./brand-logo";
 
 const navItems = [
-  { path: "/subscriptions", labelKey: "nav.subscriptions", icon: AccountTreeOutlinedIcon },
+  { path: "/subscriptions", labelKey: "nav.subscriptions", icon: RssFeedOutlinedIcon },
   { path: "/files", labelKey: "nav.files", icon: DescriptionOutlinedIcon },
   { path: "/shares", labelKey: "nav.shares", icon: ShareOutlinedIcon },
   { path: "/settings", labelKey: "nav.settings", icon: SettingsOutlinedIcon },
-] satisfies Array<{ icon: typeof AccountTreeOutlinedIcon; labelKey: TranslationKey; path: string }>;
+] satisfies Array<{ icon: typeof RssFeedOutlinedIcon; labelKey: TranslationKey; path: string }>;
 
 interface ShellFrameProps {
   activePath: string;

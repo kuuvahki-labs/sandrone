@@ -113,12 +113,13 @@ describe("shares page", () => {
     render(<SharesPage items={shares} onCopy={onCopy} onCopyUrl={vi.fn()} onDelete={onDelete} onGenerateConvertLink={vi.fn()} />);
 
     expect(screen.getByRole("heading", { name: "分享" })).toBeInTheDocument();
-    expect(screen.getByText("https://example.com/s/sh_123")).toBeInTheDocument();
+    expect(screen.queryByText("https://example.com/s/sh_123")).not.toBeInTheDocument();
     expect(screen.getAllByText("有效").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole("button", { name: "查看详情：mobile" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "查看详情：mobile" }));
     const dialog = screen.getByRole("dialog", { name: "分享详情" });
+    expect(within(dialog).getByText("https://example.com/s/sh_123")).toBeInTheDocument();
     expect(within(dialog).getByText("sh_123")).toBeInTheDocument();
     expect(within(dialog).getByRole("textbox", { name: "分享目标" })).toHaveValue("default.yaml");
     expect(within(dialog).getByRole("textbox", { name: "age X25519 加密公钥" })).toHaveValue("age1recipient");
@@ -137,20 +138,26 @@ describe("shares page", () => {
     expect(onDelete).toHaveBeenCalledWith(shares[0]);
   });
 
-  it("selects the public URL without triggering the card copy action", async () => {
+  it("selects the public URL in details without triggering the copy action", async () => {
     const user = userEvent.setup();
     const onCopy = vi.fn().mockResolvedValue({ copied: true });
     render(<SharesPage items={shares} onCopy={onCopy} onCopyUrl={vi.fn()} onDelete={vi.fn()} onGenerateConvertLink={vi.fn()} />);
 
-    await user.click(screen.getByText(shares[0].publicUrl));
+    expect(screen.queryByText(shares[0].publicUrl)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "查看详情：mobile" }));
+    const dialog = screen.getByRole("dialog", { name: "分享详情" });
+    await user.click(within(dialog).getByText(shares[0].publicUrl));
 
     expect(window.getSelection()?.toString()).toBe(shares[0].publicUrl);
     expect(onCopy).not.toHaveBeenCalled();
   });
 
-  it("preserves a partial public URL selection made by dragging", () => {
+  it("preserves a partial public URL selection in details made by dragging", async () => {
+    const user = userEvent.setup();
     render(<SharesPage items={shares} onCopy={vi.fn().mockResolvedValue({ copied: true })} onCopyUrl={vi.fn()} onDelete={vi.fn()} onGenerateConvertLink={vi.fn()} />);
-    const publicUrl = screen.getByText(shares[0].publicUrl);
+    await user.click(screen.getByRole("button", { name: "查看详情：mobile" }));
+    const dialog = screen.getByRole("dialog", { name: "分享详情" });
+    const publicUrl = within(dialog).getByText(shares[0].publicUrl);
     const text = publicUrl.firstChild;
     const selection = window.getSelection();
     const range = document.createRange();
@@ -258,6 +265,62 @@ describe("shares page", () => {
 
     expect(onGenerateConvertLink).toHaveBeenCalledOnce();
     expect(screen.getByText("还没有分享链接")).toBeInTheDocument();
+  });
+
+  it("deduplicates same-name targets, renders target-aware icons, and summarizes enabled args and validity", () => {
+    const futureValidUntil = new Date(Date.now() + 5 * 86_400_000).toISOString();
+    const sameNameFileShare: ShareItem = {
+      id: "sh_same",
+      title: "sing-box.json",
+      targetKind: "file",
+      targetType: "sing-box",
+      targetName: "sing-box.json",
+      args: [
+        { key: "subscription", value: "claude", enabled: true },
+        { key: "disabled_arg", value: "1", enabled: false },
+      ],
+      status: "valid",
+      publicUrl: "https://example.com/s/sh_same/sing-box.json",
+    };
+    const subShare: ShareItem = {
+      id: "sh_sub",
+      title: "主力节点",
+      targetKind: "subscription",
+      targetType: "collection",
+      targetName: "provider",
+      targetFormat: "mihomo-proxies",
+      args: [
+        { key: "a", value: "1", enabled: true },
+        { key: "b", value: "2", enabled: true },
+        { key: "c", value: "3", enabled: true },
+      ],
+      validUntil: futureValidUntil,
+      status: "valid",
+      publicUrl: "https://example.com/s/sh_sub/provider.yaml?format=mihomo-proxies",
+    };
+
+    const { container } = render(
+      <SharesPage
+        items={[sameNameFileShare, subShare]}
+        onCopy={vi.fn().mockResolvedValue({ copied: true })}
+        onCopyUrl={vi.fn().mockResolvedValue({ copied: true })}
+        onDelete={vi.fn()}
+        onGenerateConvertLink={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("永久有效")).toBeInTheDocument();
+    expect(screen.queryByText(/→ sing-box\.json/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/参数/)).not.toBeInTheDocument();
+    expect(screen.getByText("→ provider")).toBeInTheDocument();
+    expect(screen.getByText("格式 mihomo-proxies")).toBeInTheDocument();
+    expect(screen.getByText("剩 5 天")).toBeInTheDocument();
+    expect(screen.queryByText(sameNameFileShare.publicUrl)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^复制：/ })).not.toBeInTheDocument();
+    expect(Array.from(container.querySelectorAll("[data-share-icon]"), (el) => el.getAttribute("data-share-icon"))).toEqual([
+      "sing-box",
+      "mihomo",
+    ]);
   });
 
 });

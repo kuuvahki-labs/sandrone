@@ -7,7 +7,8 @@ import { CodeBlock, HighlightedTextarea } from "./code-editor";
 import { SelectField } from "./form-fields";
 import { PageHeader } from "./page";
 import { ProbeURLField } from "./probe-url-field";
-import { CreateSpeedDial } from "./resource-list";
+import { ShareTargetIcon } from "./resource-icons";
+import { CreateSpeedDial, DestinationListItem, firstLineSummary, renderListMeta, StatusDotPill } from "./resource-list";
 import { SnapshotCachePolicyField } from "./snapshot-cache-policy-field";
 
 const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
@@ -397,6 +398,92 @@ describe("shared UI primitives", () => {
 
     expect(onRemote).toHaveBeenCalledTimes(1);
     expect(onLocal).not.toHaveBeenCalled();
+  });
+
+  it("renders DestinationListItem inline slug, badges, single-instance aside, and isolates secondary clicks", async () => {
+    const user = userEvent.setup();
+    const onPrimary = vi.fn();
+    const onQuickPreview = vi.fn();
+    const onAsideAction = vi.fn();
+    const onMenuDelete = vi.fn();
+
+    render(
+      <DestinationListItem
+        actions={[{ label: "删除", onSelect: onMenuDelete, tone: "danger" }]}
+        actionTitle="机场主订阅 (provider)"
+        aside={(
+          <div>
+            <span>aside-single-instance</span>
+            <button type="button" onClick={onAsideAction}>复制摘要</button>
+          </div>
+        )}
+        badges={<StatusDotPill label="远程订阅暂时不可用" tone="warning" />}
+        icon={<span aria-hidden>S</span>}
+        primaryLabel="编辑"
+        quickActions={[{ icon: <span aria-hidden>P</span>, label: "预览", onSelect: onQuickPreview }]}
+        slug="provider"
+        subtitle={renderListMeta(["2 个处理器", "主力线路"])}
+        title="机场主订阅"
+        trailingMeta="2026-06-27"
+        onPrimaryAction={onPrimary}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { level: 3, name: "机场主订阅" })).toBeInTheDocument();
+    const slugNode = screen.getByText("provider");
+    expect(slugNode.tagName.toLowerCase()).toBe("code");
+    expect(slugNode).not.toHaveClass("bg-action-hover");
+    expect(screen.getByText("远程订阅暂时不可用")).toBeInTheDocument();
+    expect(screen.getByText("2 个处理器")).toBeInTheDocument();
+    expect(screen.getByText("主力线路")).toBeInTheDocument();
+    expect(screen.getByText("2026-06-27")).toBeInTheDocument();
+    expect(screen.getAllByText("aside-single-instance")).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "复制摘要" }));
+    expect(onAsideAction).toHaveBeenCalledTimes(1);
+    expect(onPrimary).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "预览：机场主订阅 (provider)" }));
+    expect(onQuickPreview).toHaveBeenCalledTimes(1);
+    expect(onPrimary).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "机场主订阅 (provider) 更多操作" }));
+    await user.click(screen.getByRole("menuitem", { name: "删除" }));
+    expect(onMenuDelete).toHaveBeenCalledTimes(1);
+    expect(onPrimary).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "编辑：机场主订阅 (provider)" }));
+    expect(onPrimary).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps ShareTargetIcon base icons across subscription formats, subscription types, and file kinds", () => {
+    const { container } = render(
+      <div>
+        <ShareTargetIcon active targetFormat="sing-box-outbounds" targetKind="subscription" targetType="remote" />
+        <ShareTargetIcon active targetFormat="shadowrocket-proxies" targetKind="subscription" />
+        <ShareTargetIcon active targetFormat="base64" targetKind="subscription" targetType="collection" />
+        <ShareTargetIcon active targetKind="subscription" targetType="local" />
+        <ShareTargetIcon active={false} targetKind="file" targetType="script" />
+      </div>,
+    );
+
+    const icons = Array.from(container.querySelectorAll("[data-share-icon]"));
+    expect(icons.map((el) => el.getAttribute("data-share-icon"))).toEqual([
+      "sing-box",
+      "shadowrocket",
+      "collection",
+      "local",
+      "script",
+    ]);
+    expect(icons[4]).toHaveClass("opacity-70");
+  });
+
+  it("summarizes multi-line descriptions to their first non-empty line with an ellipsis", () => {
+    expect(firstLineSummary("")).toBe("");
+    expect(firstLineSummary("  \n  单行说明  \n ")).toBe("单行说明");
+    expect(firstLineSummary("https://a.example\nhttps://b.example")).toBe("https://a.example…");
+    expect(firstLineSummary("已有省略号…\n第二行")).toBe("已有省略号…");
+    expect(firstLineSummary("dots...\nsecond")).toBe("dots...");
   });
 });
 

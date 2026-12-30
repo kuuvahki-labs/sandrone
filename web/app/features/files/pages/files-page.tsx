@@ -22,6 +22,11 @@ import {
   type CreateSpeedDialAction,
   type DestinationListAction,
   DestinationListItem,
+  firstLineSummary,
+  formatListMetaTitle,
+  formatProcessorCount,
+  formatShortDate,
+  renderListMeta,
 } from "~/shared/ui/resource-list";
 
 export interface FilesPageProps {
@@ -56,6 +61,7 @@ export function FilesPage({ createActions, items, loaded = true, onCopy, onDelet
         item.sourceSummary,
         item.kind,
         fileUsageLabel(item, t),
+        ...(item.subscriptions ?? []),
       ].some((value) => String(value ?? "").toLowerCase().includes(normalized));
     });
   }, [fileFilter, items, query, t]);
@@ -130,21 +136,23 @@ export function FilesPage({ createActions, items, loaded = true, onCopy, onDelet
       {filtered.length ? (
         <List aria-label={t("files.list")} className="grid gap-3 p-0">
           {filtered.map((item) => {
-            const secondaryName = resourceSecondaryName(item);
+            const metaParts = fileMetaParts(item, t);
             return (
               <DestinationListItem
                 actions={fileActions(item, { onCopy, onDelete, onExport, onPreview, onShare }, t)}
                 actionTitle={resourceOptionText(item)}
+                badges={item.kind && !fileDriver(item.kind) ? (
+                  <Chip label={item.kind} size="small" variant="outlined" />
+                ) : undefined}
                 icon={fileIcon(item)}
                 key={item.name}
-                meta={(
-                  <>
-                    <Chip label={fileUsageLabel(item, t)} size="small" variant="outlined" />
-                  </>
-                )}
                 primaryLabel={t("actions.edit")}
-                subtitle={secondaryName}
+                quickActions={fileQuickActions(item, { onPreview, onShare }, t)}
+                slug={resourceSecondaryName(item)}
+                subtitle={renderListMeta(metaParts)}
+                subtitleTitle={formatListMetaTitle(metaParts)}
                 title={item.title}
+                trailingMeta={formatShortDate(item.updatedAt)}
                 onPrimaryAction={() => onEdit(item)}
               />
             );
@@ -194,6 +202,65 @@ function fileUsageLabel(item: FileItem, t: Translator): string {
 function isConfigFile(item: FileItem): boolean {
   const driver = fileDriver(item.kind);
   return driver !== undefined && driver.configuration.mode !== "none";
+}
+
+function fileMetaParts(item: FileItem, t: Translator): Array<string | undefined> {
+  return [
+    fileOriginSummary(item, t),
+    fileSubscriptionsSummary(item.subscriptions, t),
+    formatProcessorCount(item.processorCount, t),
+    firstLineSummary(item.description),
+  ];
+}
+
+function fileOriginSummary(item: FileItem, t: Translator): string | undefined {
+  if (isConfigFile(item)) {
+    return item.sourceType === "remote" ? t("files.usage.remote") : undefined;
+  }
+  const driver = fileDriver(item.kind);
+  const chipShowsOrigin = !(driver && item.kind === "script") && !(item.kind && !driver);
+  if (chipShowsOrigin) {
+    return undefined;
+  }
+  if (item.sourceType === "remote") {
+    return t("files.usage.remote");
+  }
+  if (item.sourceType) {
+    return t("files.usage.local");
+  }
+  return undefined;
+}
+
+function fileSubscriptionsSummary(subscriptions: string[] | undefined, t: Translator): string | undefined {
+  if (!subscriptions?.length) {
+    return undefined;
+  }
+  const names = subscriptions.slice(0, 3).join(", ");
+  return subscriptions.length > 3
+    ? t("files.meta.subscriptionsMore", { names })
+    : t("files.meta.subscriptions", { names });
+}
+
+function fileQuickActions(
+  item: FileItem,
+  handlers: {
+    onPreview: (item: FileItem) => void;
+    onShare: (item: FileItem) => void;
+  },
+  t: Translator,
+): DestinationListAction[] {
+  return [
+    {
+      icon: <VisibilityOutlinedIcon aria-hidden fontSize="small" />,
+      label: t("common.preview"),
+      onSelect: () => handlers.onPreview(item),
+    },
+    {
+      icon: <ShareOutlinedIcon aria-hidden fontSize="small" />,
+      label: t("actions.share"),
+      onSelect: () => handlers.onShare(item),
+    },
+  ];
 }
 
 function fileActions(

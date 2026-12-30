@@ -19,6 +19,7 @@ import {
 } from "~/features/settings/model/scheduled-refresh-targets";
 import type { ScheduledRefreshTarget } from "~/shared/api/client";
 import { useI18n } from "~/shared/i18n/context";
+import { ResourceKindIcon, ResourceName } from "~/shared/ui/resource-icons";
 
 export function ScheduledRefreshTargetPicker({ targets, resources, onChange }: {
   targets: ScheduledRefreshTarget[];
@@ -99,6 +100,8 @@ export function ScheduledRefreshTargetPicker({ targets, resources, onChange }: {
                     {group.map((option) => {
                       const key = targetKey(option);
                       const checked = selectedKeys.has(key);
+                      const displayTitle = option.title ?? option.label;
+                      const slug = !option.missing && option.title && option.title !== option.name ? option.name : undefined;
                       return (
                         <Paper className={`min-w-0 px-2 py-1 ${checked ? "border-primary" : "border-divider"}`} key={key} variant="outlined">
                           <FormControlLabel
@@ -113,7 +116,14 @@ export function ScheduledRefreshTargetPicker({ targets, resources, onChange }: {
                             )}
                             label={(
                               <span className="grid min-w-0 gap-0.5">
-                                <Typography className="break-words [overflow-wrap:anywhere]" component="span" variant="body2">{option.label}</Typography>
+                                <span className="flex min-w-0 items-center gap-2">
+                                  {!option.missing ? (
+                                    <ResourceKindIcon fontSize="small" kind={option.kind} resourceType={option.resourceType} />
+                                  ) : null}
+                                  <Typography className="min-w-0" component="span" variant="body2">
+                                    <ResourceName slug={slug} title={displayTitle} />
+                                  </Typography>
+                                </span>
                                 {option.missing ? (
                                   <Typography color="warning.main" component="span" variant="caption">{t("settings.scheduledRefresh.missing")}</Typography>
                                 ) : null}

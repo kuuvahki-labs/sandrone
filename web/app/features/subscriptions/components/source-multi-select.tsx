@@ -9,12 +9,13 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 
 import type { SubscriptionItem } from "~/features/subscriptions/model/types";
-import { type Translator, useI18n } from "~/shared/i18n/context";
+import { useI18n } from "~/shared/i18n/context";
 import {
   resourceOptionText,
   resourceSecondaryName,
   resourceTitle,
 } from "~/shared/resources/labels";
+import { ResourceName, SubscriptionKindIcon } from "~/shared/ui/resource-icons";
 
 const LONG_SOURCE_LIST_THRESHOLD = 8;
 
@@ -85,36 +86,32 @@ export function SourceMultiSelect({ defaultValue, excludeName, onDirty, subscrip
       ) : null}
       <div className={`mt-2 grid gap-2 ${isLongList ? "max-h-[min(42vh,320px)] overflow-y-auto pr-1" : ""}`}>
         {visibleSourceItems.length ? visibleSourceItems.map((item) => {
-          const label = subscriptionKindLabel(item, t);
-          const detail = item.format ? `${label} · ${item.format}` : label;
           const secondaryName = resourceSecondaryName(item);
 
           return (
             <Paper
               key={item.name}
               variant="outlined"
-              className={`min-w-0 px-3 py-1 ${selected.has(item.name) ? "border-primary" : "border-divider"}`}
+              className={`min-w-0 px-3 py-0.5 ${selected.has(item.name) ? "border-primary" : "border-divider"}`}
             >
               <FormControlLabel
                 control={(
                   <Checkbox
                     checked={selected.has(item.name)}
-                    slotProps={{ input: { "aria-label": `${resourceOptionText(item)} ${detail}` } }}
+                    slotProps={{ input: { "aria-label": resourceOptionText(item) } }}
                     onChange={(event) => toggleSource(item.name, event.target.checked)}
                   />
                 )}
                 label={(
-                  <span className="grid min-w-0 gap-0.5">
-                    <Typography className="break-words" variant="body2">
-                      {resourceTitle(item)}
-                    </Typography>
-                    <Typography color="text.secondary" variant="caption">
-                      {secondaryName ? <><span>{secondaryName}</span> · </> : null}
-                      {detail}
+                  <span className="flex min-w-0 items-center gap-2">
+                    <SubscriptionKindIcon fontSize="small" kind={item.kind} />
+                    <Typography className="min-w-0" component="span" variant="body2">
+                      <ResourceName slug={secondaryName} title={resourceTitle(item)} />
                     </Typography>
                   </span>
                 )}
                 className="m-0 w-full items-center"
+                slotProps={{ typography: { className: "min-w-0" } }}
               />
             </Paper>
           );
@@ -130,17 +127,6 @@ export function SourceMultiSelect({ defaultValue, excludeName, onDirty, subscrip
 
 function sourceSearchText(item: SubscriptionItem): string {
   return [item.name, item.title, item.label, item.format].filter(Boolean).join(" ").toLowerCase();
-}
-
-function subscriptionKindLabel(item: SubscriptionItem, t: Translator): string {
-  switch (item.kind) {
-    case "remote":
-      return t("model.subscription.remote");
-    case "local":
-      return t("model.subscription.local");
-    case "collection":
-      return t("model.subscription.collection");
-  }
 }
 
 function selectedSourceSet(defaultValue: string[] | undefined, sourceNames: string[]): Set<string> {

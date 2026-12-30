@@ -79,7 +79,8 @@ describe("config node source section", () => {
     expect(within(section).queryByText("hk")).not.toBeInTheDocument();
     await user.click(expand);
     expect(within(section).getByText("hk")).toBeInTheDocument();
-    expect(within(section).getByText("ss · hk.example:8388")).toBeInTheDocument();
+    expect(within(section).getByText("ss")).toBeInTheDocument();
+    expect(within(section).getByText("hk.example:8388")).toBeInTheDocument();
     expect(within(section).queryByText("removed")).not.toBeInTheDocument();
     expect(within(section).getByRole("button", { name: "刷新节点" })).toHaveTextContent("刷新");
     expect(currentState()).toMatchObject({
@@ -135,10 +136,10 @@ describe("config node source section", () => {
     expect(await within(section).findByText(/重复节点名称.*duplicate/)).toBeInTheDocument();
     expect(within(section).getByText(/1 个节点没有名称/)).toBeInTheDocument();
     expect(within(section).getByRole("heading", { name: "告警（1）" })).toBeInTheDocument();
-    expect(within(section).getByRole("heading", { name: "parse_unknown_field · field preserved in NodeIR Raw" })).toBeInTheDocument();
+    expect(within(section).getByRole("heading", { name: "parse_unknown_field: field preserved in NodeIR Raw" })).toBeInTheDocument();
     const warningDetail = within(section).getByRole("button", { name: /duplicate.*警告详情/ });
     expect(within(warningDetail).getByText("duplicate").parentElement?.parentElement).toHaveTextContent(
-      "node: duplicate · source: uri-list · field: uri.query.mode",
+      "node: duplicate source: uri-list field: uri.query.mode",
     );
     expect(section).not.toHaveTextContent("secret://credential");
     expect(currentState()).toMatchObject({

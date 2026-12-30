@@ -214,15 +214,12 @@ function TemplateCounts({ choice, copy, id }: { choice: ConfigTemplateChoice; co
 
   return (
     <>
-      {id ? <span className="sr-only" id={id}>{metrics.map((metric) => metric.value).join(" · ")}</span> : null}
-      <span aria-hidden={id ? true : undefined} className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-text-secondary">
-        {metrics.map((metric, index) => (
-          <span className="inline-flex items-center gap-1" key={metric.key}>
-            {index > 0 ? <span>·</span> : null}
-            <Typography className="whitespace-nowrap" component="span" variant="caption">
-              {metric.value}
-            </Typography>
-          </span>
+      {id ? <span className="sr-only" id={id}>{metrics.map((metric) => metric.value).join(", ")}</span> : null}
+      <span aria-hidden={id ? true : undefined} className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-text-secondary">
+        {metrics.map((metric) => (
+          <Typography className="whitespace-nowrap" component="span" key={metric.key} variant="caption">
+            {metric.value}
+          </Typography>
         ))}
       </span>
     </>

@@ -101,7 +101,7 @@ function WarningListItem({ onIgnore, warning }: { onIgnore?: (warning: PreviewWa
   const location = warningLocation(warning, t);
   const title = warningSubtitle(warning) || location;
   const context = warningContext(warning);
-  const detailTitle = [location, title].filter(Boolean).join(" · ");
+  const detailTitle = [location, title].filter(Boolean).join(" ");
 
   return (
     <ListItem className="block min-w-0" disablePadding>
@@ -197,10 +197,10 @@ function WarningSummary({
           </Typography>
         ) : null}
         {context.length ? (
-          <Typography className="break-words [overflow-wrap:anywhere]" color="text.secondary" component="span" variant="caption">
+          <Typography className="flex flex-wrap gap-x-3 gap-y-0.5 break-words [overflow-wrap:anywhere]" color="text.secondary" component="span" variant="caption">
             {context.map(([key, value], index) => (
               <span key={key}>
-                {index ? " · " : null}
+                {index ? " " : null}
                 {key}: <span>{value}</span>
               </span>
             ))}
@@ -232,7 +232,10 @@ function warningLocation(warning: PreviewWarning, t: ReturnType<typeof useI18n>[
 }
 
 function warningSubtitle(warning: PreviewWarning): string {
-  return [warning.code, warning.message].filter(Boolean).join(" · ");
+  if (warning.code && warning.message) {
+    return `${warning.code}: ${warning.message}`;
+  }
+  return warning.code || warning.message || "";
 }
 
 function warningContext(warning: PreviewWarning): [string, string][] {

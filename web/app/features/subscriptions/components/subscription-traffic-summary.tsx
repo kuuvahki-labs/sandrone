@@ -4,39 +4,34 @@ import Typography from "@mui/material/Typography";
 import type { SubscriptionTraffic, SubscriptionTrafficItem } from "~/features/subscriptions/model/types";
 
 export function SubscriptionTrafficSummary({ traffic }: { traffic: SubscriptionTraffic }) {
-  return (
-    <div className="grid gap-3">
-      <SubscriptionTrafficUsage traffic={traffic} />
-    </div>
-  );
-}
-
-function SubscriptionTrafficUsage({ traffic }: { traffic: SubscriptionTraffic }) {
   const item = traffic.traffic;
   if (!item) {
     return null;
   }
-  return (
-    <div className="grid gap-3">
-      <div className="grid gap-2">
-        <SubscriptionTrafficCard item={item} />
-      </div>
-    </div>
-  );
+  return <SubscriptionTrafficCard item={item} />;
 }
 
 function SubscriptionTrafficCard({ item }: { item: SubscriptionTrafficItem }) {
   const summaryText = trafficSummaryText(item);
   const progress = item.totalBytes && item.totalBytes !== 0 ? clampPercent((item.usedBytes / item.totalBytes) * 100) : undefined;
   return (
-    <div className="grid min-w-0 gap-2">
+    <div className="grid w-full max-w-full min-w-0 gap-1 min-[820px]:w-56">
       {item.planName ? (
-        <Typography className="break-words" component="h6" variant="subtitle2">
+        <Typography className="truncate font-medium" color="text.primary" component="span" title={item.planName} variant="caption">
           {item.planName}
         </Typography>
       ) : null}
-      <Typography color="text.secondary" variant="body2">{summaryText}</Typography>
-      {progress !== undefined ? <LinearProgress aria-label={summaryText} value={progress} variant="determinate" /> : null}
+      {progress !== undefined ? (
+        <LinearProgress
+          aria-label={summaryText}
+          sx={{ height: 4, borderRadius: 2 }}
+          value={progress}
+          variant="determinate"
+        />
+      ) : null}
+      <Typography className="truncate tabular-nums" color="text.secondary" title={summaryText} variant="caption">
+        {summaryText}
+      </Typography>
     </div>
   );
 }
@@ -52,7 +47,7 @@ function trafficSummaryText(item: SubscriptionTrafficItem): string {
   if (item.remainingDays !== undefined) {
     parts.push(formatRemainingDays(item.remainingDays));
   }
-  return parts.join(" · ");
+  return parts.join(" ");
 }
 
 function formatRemainingDays(days: number): string {

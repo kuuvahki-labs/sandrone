@@ -109,7 +109,7 @@ describe("FilePreviewPage", () => {
       />,
     );
 
-    expect(screen.getByText("1 组警告 · 1 条记录")).toBeInTheDocument();
+    expect(screen.getByText("1 组警告，1 条记录")).toBeInTheDocument();
     expect(screen.queryByText(/processor kept output/)).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "最终文件内容" })).toHaveTextContent("processor output");
 
@@ -253,15 +253,15 @@ describe("FilePreviewPage", () => {
 });
 
 describe("FilesPage", () => {
-  it("searches files and dispatches list actions", async () => {
+  it("searches files, renders compact metadata, and dispatches list actions", async () => {
     const user = userEvent.setup();
     const items: FileItem[] = [
-      { ...files[0], displayName: "移动端配置", title: "移动端配置", description: "不应显示的描述", processorCount: 1 },
+      { ...files[0], displayName: "移动端配置", title: "移动端配置", description: "主力配置\n多端共用", processorCount: 1 },
       { name: "inline.yaml", title: "inline.yaml", kind: "static", sourceType: "inline", sourceSummary: "本地" },
-      { name: "summary-only.yaml", title: "summary-only.yaml", kind: "static", sourceSummary: "远程" },
-      { name: "client.yaml", title: "client.yaml", kind: "mihomo", sourceType: "inline", sourceSummary: "本地" },
-      { name: "client.json", title: "client.json", kind: "sing-box", sourceType: "remote", sourceSummary: "远程" },
-      { name: "client.conf", title: "client.conf", kind: "shadowrocket", sourceType: "inline", sourceSummary: "本地" },
+      { name: "rename.js", title: "rename.js", kind: "script", sourceType: "inline", sourceSummary: "本地", processorCount: 1 },
+      { name: "client.yaml", title: "client.yaml", kind: "mihomo", sourceType: "inline", sourceSummary: "本地", subscriptions: ["all", "备用节点"] },
+      { name: "client.json", title: "client.json", kind: "sing-box", sourceType: "remote", sourceSummary: "远程", subscriptions: ["a", "b", "c", "d"], processorCount: 2 },
+      { name: "custom.bin", title: "custom.bin", kind: "future-client", sourceType: "inline", sourceSummary: "本地" },
     ];
     const onCreateRemote = vi.fn();
     const onDelete = vi.fn();
@@ -284,9 +284,18 @@ describe("FilesPage", () => {
     );
 
     expect(screen.getByText("移动端配置")).toBeInTheDocument();
-    expect(screen.getByText("default.yaml")).toBeInTheDocument();
-    expect(screen.queryByText("不应显示的描述")).not.toBeInTheDocument();
+    expect(screen.getByText("default.yaml").tagName.toLowerCase()).toBe("code");
+    expect(screen.getByText("default.yaml")).not.toHaveClass("bg-action-hover");
+    expect(screen.getByText("主力配置…")).toBeInTheDocument();
+    expect(within(screen.getByRole("button", { name: "编辑：rename.js" })).getByText("本地")).toBeInTheDocument();
+    expect(screen.getByText("订阅: all, 备用节点")).toBeInTheDocument();
+    expect(screen.getByText("订阅: a, b, c 等")).toBeInTheDocument();
+    expect(screen.getByText("2 个处理器")).toBeInTheDocument();
+    expect(screen.getByText("future-client")).toBeInTheDocument();
     const searchbox = screen.getByRole("searchbox", { name: "搜索文件" });
+    fireEvent.change(searchbox, { target: { value: "脚本" } });
+    expect(screen.getByText("rename.js")).toBeInTheDocument();
+    expect(screen.queryByText("inline.yaml")).not.toBeInTheDocument();
     fireEvent.change(searchbox, { target: { value: "移动端" } });
     expect(screen.getByText("移动端配置")).toBeInTheDocument();
     expect(screen.queryByText("inline.yaml")).not.toBeInTheDocument();
@@ -303,6 +312,10 @@ describe("FilesPage", () => {
 
     await user.click(screen.getByRole("button", { name: "新建文件" }));
     await user.click(await screen.findByRole("menuitem", { name: "远程" }));
+    await user.click(screen.getByRole("button", { name: "预览：client.yaml" }));
+    expect(onPreview).toHaveBeenCalledWith(items[3]);
+    expect(onEdit).not.toHaveBeenCalled();
+
     await user.click(screen.getByRole("button", { name: "编辑：移动端配置 (default.yaml)" }));
     await user.click(screen.getByRole("button", { name: "移动端配置 (default.yaml) 更多操作" }));
     await user.click(screen.getByRole("menuitem", { name: "预览文件" }));

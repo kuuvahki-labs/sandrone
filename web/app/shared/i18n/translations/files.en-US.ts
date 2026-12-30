@@ -1,5 +1,7 @@
 export const fileEnUS = {
   "files.defaultArgs": "Default arguments",
+  "files.meta.subscriptions": "Subscriptions: {names}",
+  "files.meta.subscriptionsMore": "Subscriptions: {names}, etc.",
   "files.kind.script": "Script",
   "files.edit.unknownKindReadonly": "This file kind is not registered. Its definition is read-only, but preview remains available.",
   "files.edit.rawDefinition": "Raw file definition",

@@ -1,15 +1,13 @@
 import { useMemo, useState } from "react";
-import AccountTreeOutlinedIcon from "@mui/icons-material/AccountTreeOutlined";
 import CloudDownloadOutlinedIcon from "@mui/icons-material/CloudDownloadOutlined";
 import ContentCopyOutlinedIcon from "@mui/icons-material/ContentCopyOutlined";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
+import DnsOutlinedIcon from "@mui/icons-material/DnsOutlined";
 import DownloadOutlinedIcon from "@mui/icons-material/DownloadOutlined";
-import LinkOutlinedIcon from "@mui/icons-material/LinkOutlined";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import SearchIcon from "@mui/icons-material/Search";
 import ShareOutlinedIcon from "@mui/icons-material/ShareOutlined";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
-import Chip from "@mui/material/Chip";
 import InputAdornment from "@mui/material/InputAdornment";
 import List from "@mui/material/List";
 import TextField from "@mui/material/TextField";
@@ -22,11 +20,17 @@ import { type Translator, useI18n } from "~/shared/i18n/context";
 import { resourceOptionText, resourceSecondaryName } from "~/shared/resources/labels";
 import { EmptyState } from "~/shared/ui/feedback";
 import { Metric, MetricGroup, PageHeader } from "~/shared/ui/page";
+import { CollectionMergeIcon } from "~/shared/ui/resource-icons";
 import {
   CreateSpeedDial,
   type CreateSpeedDialAction,
   type DestinationListAction,
   DestinationListItem,
+  firstLineSummary,
+  formatListMetaTitle,
+  formatProcessorCount,
+  formatShortDate,
+  renderListMeta,
 } from "~/shared/ui/resource-list";
 
 export interface SubscriptionsPageProps {
@@ -61,13 +65,27 @@ export function SubscriptionsPage({
   const [query, setQuery] = useState("");
   const [queryFocused, setQueryFocused] = useState(false);
   const summary = subscriptionSummary(items);
+  const sourceNameByRef = useMemo(
+    () => new Map(items.map((item) => [item.name, item.displayName || item.title || item.name])),
+    [items],
+  );
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return items.filter((item) => {
       if (kindFilter !== "all" && item.kind !== kindFilter) return false;
-      return !normalized || [item.title, item.name, item.format, item.description, item.warning].some((value) => String(value ?? "").toLowerCase().includes(normalized));
+      if (!normalized) return true;
+      const sourceNames = (item.sourceRefs ?? []).flatMap((ref) => [ref, sourceNameByRef.get(ref) ?? ""]);
+      return [
+        item.title,
+        item.name,
+        item.format,
+        item.description,
+        item.warning,
+        subscriptionKindLabel(item.kind, t),
+        ...sourceNames,
+      ].some((value) => String(value ?? "").toLowerCase().includes(normalized));
     });
-  }, [items, kindFilter, query]);
+  }, [items, kindFilter, query, sourceNameByRef, t]);
 
   return (
     <section className="grid gap-6">
@@ -143,28 +161,27 @@ export function SubscriptionsPage({
           {filtered.map((item) => {
             const trafficKey = getTrafficKey(item);
             const traffic = trafficByKey?.[trafficKey] ?? null;
+            const hasTraffic = Boolean(traffic?.traffic);
+            const metaParts = subscriptionMetaParts(item, t);
             return (
               <DestinationListItem
                 actions={subscriptionActions(item, traffic, { onCopy, onDelete, onExport, onPreview, onShare }, t)}
                 actionTitle={resourceOptionText(item)}
+                aside={hasTraffic && traffic ? <SubscriptionTrafficSummary traffic={traffic} /> : undefined}
                 icon={subscriptionIcon(item.kind)}
                 key={`${item.kind}:${item.name}`}
-                details={traffic ? (
-                  <SubscriptionListTraffic traffic={traffic} />
+                meta={item.warning ? (
+                  <Typography className="break-words" color="warning.main" component="span" variant="body2">
+                    {item.warning}
+                  </Typography>
                 ) : undefined}
-                meta={(
-                  <>
-                    <Chip label={subscriptionKindLabel(item.kind, t)} size="small" variant="outlined" />
-                    {item.warning ? (
-                      <Typography className="break-words" color="warning.main" component="span" variant="body2">
-                        {item.warning}
-                      </Typography>
-                    ) : null}
-                  </>
-                )}
                 primaryLabel={t("actions.edit")}
-                subtitle={resourceSecondaryName(item)}
+                quickActions={subscriptionQuickActions(item, traffic, { onPreview, onShare }, t)}
+                slug={resourceSecondaryName(item)}
+                subtitle={renderListMeta(metaParts)}
+                subtitleTitle={formatListMetaTitle(metaParts)}
                 title={item.title}
+                trailingMeta={!hasTraffic ? formatShortDate(item.updatedAt) : undefined}
                 onPrimaryAction={() => onEdit(item)}
               />
             );
@@ -180,23 +197,67 @@ export function SubscriptionsPage({
 
 type SubscriptionListFilter = "all" | SubscriptionKind;
 
-function SubscriptionListTraffic({
-  traffic,
-}: {
-  traffic?: SubscriptionTraffic | null;
-}) {
-  if (!traffic) {
-    return null;
-  }
-  return (
-    <div className="grid min-w-0 gap-2">
-      <SubscriptionTrafficSummary traffic={traffic} />
-    </div>
-  );
-}
-
 function defaultTrafficKey(item: SubscriptionItem): string {
   return `${item.kind}:${item.name}`;
+}
+
+function subscriptionMetaParts(
+  item: SubscriptionItem,
+  t: Translator,
+): Array<string | undefined> {
+  const processors = formatProcessorCount(item.processorCount, t);
+  const description = firstLineSummary(item.description);
+  if (item.kind === "collection") {
+    return [
+      collectionSourcesSummary(item, t),
+      processors,
+      description,
+    ];
+  }
+  return [
+    processors,
+    description,
+  ];
+}
+
+function collectionSourcesSummary(
+  item: SubscriptionItem,
+  t: Translator,
+): string | undefined {
+  const count = Math.max(item.inputCount ?? 0, (item.sourceRefs ?? []).length);
+  if (count > 0) {
+    return t("subscriptions.meta.collectionSourceCount", { count });
+  }
+  return undefined;
+}
+
+function subscriptionQuickActions(
+  item: SubscriptionItem,
+  traffic: SubscriptionTraffic | null,
+  handlers: {
+    onPreview: (item: SubscriptionItem) => void;
+    onShare: (item: SubscriptionItem) => void;
+  },
+  t: Translator,
+): DestinationListAction[] {
+  const appUrl = subscriptionAppUrl(traffic);
+  return [
+    ...(appUrl ? [{
+      icon: <OpenInNewIcon aria-hidden fontSize="small" />,
+      label: t("subscriptions.traffic.portal"),
+      onSelect: () => window.open(appUrl, "_blank", "noopener,noreferrer"),
+    }] satisfies DestinationListAction[] : []),
+    {
+      icon: <VisibilityOutlinedIcon aria-hidden fontSize="small" />,
+      label: t("common.preview"),
+      onSelect: () => handlers.onPreview(item),
+    },
+    {
+      icon: <ShareOutlinedIcon aria-hidden fontSize="small" />,
+      label: t("actions.share"),
+      onSelect: () => handlers.onShare(item),
+    },
+  ];
 }
 
 function subscriptionActions(
@@ -260,9 +321,9 @@ function subscriptionIcon(kind: SubscriptionKind) {
     case "remote":
       return <CloudDownloadOutlinedIcon aria-hidden color="action" />;
     case "local":
-      return <LinkOutlinedIcon aria-hidden color="action" />;
+      return <DnsOutlinedIcon aria-hidden color="action" />;
     case "collection":
-      return <AccountTreeOutlinedIcon aria-hidden color="primary" />;
+      return <CollectionMergeIcon aria-hidden color="primary" />;
   }
 }
 

@@ -52,7 +52,7 @@ export default function NewFileRoute() {
       remoteDefaults={remoteInputDefaultsFromSettings(app.effectiveSettings)}
       scriptFiles={files.items.map(({ name, title, kind }) => ({ name, title, kind }))}
       scriptTimeoutMS={app.effectiveSettings.script_defaults.timeout_ms}
-      subscriptions={subscriptions.items.map(({ name, title }) => ({ name, title }))}
+      subscriptions={subscriptions.items.map(({ name, title, kind }) => ({ name, title, kind }))}
     />
   );
 }

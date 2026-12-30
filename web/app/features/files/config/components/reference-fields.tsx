@@ -127,7 +127,7 @@ export function CreatableReferenceField({ label, onChange, options, value }: {
           <span className="grid min-w-0 gap-0.5">
             <Typography className="break-words" component="span" variant="body2">{option.value}</Typography>
             <Typography className="break-words" color="text.secondary" component="span" variant="caption">
-              {[t(referenceKindKey(option.kind)), option.detail].filter(Boolean).join(" · ")}
+              {[t(referenceKindKey(option.kind)), option.detail].filter(Boolean).join(" ")}
             </Typography>
           </span>
         </li>

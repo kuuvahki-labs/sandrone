@@ -76,10 +76,10 @@ export function ConfigRowSummary({ primary, secondary = [] }: { primary: ReactNo
         {primary}
       </Typography>
       {secondary.length ? (
-        <Typography className="min-w-0 break-words whitespace-normal [overflow-wrap:anywhere]" color="text.secondary" component="span" variant="caption">
+        <Typography className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 break-words whitespace-normal [overflow-wrap:anywhere]" color="text.secondary" component="span" variant="caption">
           {secondary.map((item, index) => (
             <span className="[overflow-wrap:anywhere]" key={index}>
-              {index > 0 ? <span> · </span> : null}
+              {index > 0 ? " " : null}
               {item}
             </span>
           ))}

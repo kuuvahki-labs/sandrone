@@ -38,6 +38,7 @@ function shareItemFromRecord(item: Record<string, unknown>, publicBaseUrl: strin
   const targetName = stringField(item.target_name);
   const targetKind = shareTargetKindFromAPI(item.target_kind);
   if (!id || !targetKind) return null;
+  const targetType = stringField(item.target_type) || undefined;
   const targetFormat = stringField(item.target_format) || undefined;
   const validFrom = stringField(item.valid_from) || undefined;
   const validUntil = stringField(item.valid_until) || undefined;
@@ -56,6 +57,7 @@ function shareItemFromRecord(item: Record<string, unknown>, publicBaseUrl: strin
     title: stringField(item.name) || id,
     name: stringField(item.name),
     targetKind,
+    ...(targetType ? { targetType } : {}),
     targetName,
     targetFormat,
     validFrom,

@@ -1,7 +1,6 @@
 import { useNavigate } from "react-router";
-import AccountTreeOutlinedIcon from "@mui/icons-material/AccountTreeOutlined";
 import CloudDownloadOutlinedIcon from "@mui/icons-material/CloudDownloadOutlined";
-import LinkOutlinedIcon from "@mui/icons-material/LinkOutlined";
+import DnsOutlinedIcon from "@mui/icons-material/DnsOutlined";
 
 import { LoadingScreen } from "~/core/components/loading-screen";
 import { useSandrone } from "~/core/provider/context";
@@ -13,6 +12,7 @@ import { SubscriptionsPage } from "~/features/subscriptions/pages/subscriptions-
 import type { SubscriptionInput } from "~/shared/api/client";
 import { useI18n } from "~/shared/i18n/context";
 import { subscriptionEditPath, subscriptionNewPath, subscriptionPreviewPath } from "~/shared/routing/paths";
+import { CollectionMergeIcon } from "~/shared/ui/resource-icons";
 import { ResourceImportIcon, useResourceTransferController } from "~/shared/ui/resource-transfer-controller";
 
 export function SubscriptionsRoute() {
@@ -57,13 +57,13 @@ export function SubscriptionsRoute() {
           },
           {
             ariaLabel: t("subscriptions.create.local"),
-            icon: <LinkOutlinedIcon aria-hidden />,
+            icon: <DnsOutlinedIcon aria-hidden />,
             label: t("model.subscription.localShort"),
             onSelect: () => navigate(subscriptionNewPath("local")),
           },
           {
             ariaLabel: t("subscriptions.create.collection"),
-            icon: <AccountTreeOutlinedIcon aria-hidden />,
+            icon: <CollectionMergeIcon aria-hidden />,
             label: t("model.subscription.collectionShort"),
             onSelect: () => navigate(subscriptionNewPath("collection")),
           },

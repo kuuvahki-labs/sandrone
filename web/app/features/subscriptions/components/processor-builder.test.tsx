@@ -410,11 +410,14 @@ describe("ProcessorBuilder", () => {
     await user.click(within(scriptGroup).getByRole("button", { name: "文件" }));
     expect(within(scriptGroup).queryByRole("textbox", { name: "代码" })).not.toBeInTheDocument();
     const scriptFileSelect = within(scriptGroup).getByRole("combobox", { name: "文件" });
-    expect(scriptFileSelect).toHaveValue("rename.js");
-    expect(within(scriptFileSelect).getByRole("option", { name: "Rename Nodes (rename.js)" })).toBeInTheDocument();
+    expect(scriptFileSelect).toHaveTextContent("Rename Nodes");
+    expect(scriptFileSelect).toHaveTextContent("rename.js");
     expect(within(scriptGroup).queryByRole("textbox", { name: "脚本路径" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "default.yaml" })).not.toBeInTheDocument();
-    await user.selectOptions(scriptFileSelect, "other.js");
+    await user.click(scriptFileSelect);
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).getByRole("option", { name: "Rename Nodes (rename.js)" })).toBeInTheDocument();
+    expect(within(listbox).queryByRole("option", { name: "default.yaml" })).not.toBeInTheDocument();
+    await user.click(within(listbox).getByRole("option", { name: "other.js" }));
     fireEvent.change(argsInput, { target: { value: "in=zh\nflag=true\nthreshold=2" } });
 
     expect(serializedProcessors()).toEqual([

@@ -4,6 +4,7 @@ import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
 import Button from "@mui/material/Button";
 import Collapse from "@mui/material/Collapse";
+import InputAdornment from "@mui/material/InputAdornment";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import TextField from "@mui/material/TextField";
@@ -15,10 +16,15 @@ import {
   type ConfigNodePreviewInput,
 } from "~/features/files/config/model/node-source";
 import { useI18n } from "~/shared/i18n/context";
-import { resourceOptionText } from "~/shared/resources/labels";
+import {
+  resourceOptionText,
+  resourceSecondaryName,
+  resourceTitle,
+} from "~/shared/resources/labels";
 import type { ResourceOption } from "~/shared/resources/types";
 import { useVisiblePreviewWarnings } from "~/shared/resources/warning-preferences";
 import { WarningList } from "~/shared/resources/warnings";
+import { ResourceName, SubscriptionKindIcon } from "~/shared/ui/resource-icons";
 
 import { WorkbenchGroupSection } from "./editor-shared";
 
@@ -137,7 +143,37 @@ export function ConfigNodeSourceSection({ disabled = false, loadPreview, onSelec
         value={selectedItem}
         getOptionLabel={resourceOptionText}
         isOptionEqualToValue={(option, value) => option.name === value.name}
-        renderInput={(params) => <TextField {...params} label={t("files.config.subscription")} />}
+        renderInput={(params) => (
+          <TextField
+            {...params}
+            label={t("files.config.subscription")}
+            slotProps={{
+              ...params.slotProps,
+              input: {
+                ...params.slotProps.input,
+                startAdornment: selectedItem?.kind ? (
+                  <>
+                    <InputAdornment className="mr-1 ml-1" position="start">
+                      <SubscriptionKindIcon fontSize="small" kind={selectedItem.kind} />
+                    </InputAdornment>
+                    {params.slotProps.input.startAdornment}
+                  </>
+                ) : params.slotProps.input.startAdornment,
+              },
+            }}
+          />
+        )}
+        renderOption={({ key: _key, ...optionProps }, option) => {
+          const secondaryName = resourceSecondaryName(option);
+          return (
+            <li key={option.name} {...optionProps} aria-label={resourceOptionText(option)}>
+              <span className="flex min-w-0 items-center gap-2">
+                <SubscriptionKindIcon fontSize="small" kind={option.kind} />
+                <ResourceName slug={secondaryName} title={resourceTitle(option)} truncate />
+              </span>
+            </li>
+          );
+        }}
         onChange={(_event, item) => onSelectedChange(item?.name ?? "")}
       />
       {pending ? <Typography color="text.secondary" role="status" variant="body2">{t("files.config.nodeSourceLoading")}</Typography> : null}
@@ -192,7 +228,11 @@ export function ConfigNodeSourceSection({ disabled = false, loadPreview, onSelec
                 {preview.nodes.map((node) => (
                   <ListItem className="grid min-w-0 gap-1 px-0" key={node.key}>
                     <Typography className="break-words" component="span" variant="body2">{node.name}</Typography>
-                    <Typography className="break-words" color="text.secondary" component="span" variant="caption">{node.type ?? "-"} · {node.endpoint}</Typography>
+                    <Typography className="inline-flex flex-wrap items-center gap-x-2 break-words" color="text.secondary" component="span" variant="caption">
+                      <span>{node.type ?? "-"}</span>
+                      {" "}
+                      <span>{node.endpoint}</span>
+                    </Typography>
                   </ListItem>
                 ))}
               </List>

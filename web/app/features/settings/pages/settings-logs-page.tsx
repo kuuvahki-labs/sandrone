@@ -83,7 +83,7 @@ export function SettingsLogsPage({ client, onBack }: { client: Pick<ApiClient, "
             t("settings.logs.description"),
             snapshot ? t("settings.logs.level", { level: snapshot.level.toUpperCase() }) : "",
             snapshot ? t("settings.logs.updated", { time: timestampFormat.format(new Date(snapshot.snapshot_time)) }) : "",
-          ].filter(Boolean).join(" · ")}>
+          ].filter(Boolean).join(" | ")}>
             <IconButton size="small" aria-label={t("settings.logs.info")}><InfoOutlinedIcon fontSize="small" /></IconButton>
           </Tooltip>
         </div>

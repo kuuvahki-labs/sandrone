@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from "react";
 import FormControl from "@mui/material/FormControl";
 import InputLabel from "@mui/material/InputLabel";
+import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
 import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
@@ -18,9 +19,14 @@ import {
   numberOrEmpty,
   stringValue,
 } from "~/shared/processors/model";
-import { resourceOptionText } from "~/shared/resources/labels";
+import {
+  resourceOptionText,
+  resourceSecondaryName,
+  resourceTitle,
+} from "~/shared/resources/labels";
 import type { RemoteInputDefaults, ResourceOption } from "~/shared/resources/types";
 import { HighlightedTextarea } from "~/shared/ui/code-editor";
+import { JavaScriptBadgeIcon, ResourceName } from "~/shared/ui/resource-icons";
 
 type ScriptSourceMode = "inline" | "file" | "remote";
 
@@ -114,20 +120,39 @@ export function defaultScriptParams(): Record<string, unknown> {
 function ScriptFileSelect({ onChange, options, t, value }: { onChange: (value: string) => void; options: ScriptFileOption[]; t: ReturnType<typeof useI18n>["t"]; value: string }) {
   const labelId = useId();
   const selectId = useId();
+  const selectedOption = options.find((option) => option.value === value);
   return (
     <FormControl className="md:col-span-2" fullWidth>
-      <InputLabel htmlFor={selectId} id={labelId}>{t("script.file")}</InputLabel>
+      <InputLabel id={labelId} shrink={value === "" ? true : undefined}>{t("script.file")}</InputLabel>
       <Select
-        native
+        displayEmpty
         id={selectId}
         label={t("script.file")}
         labelId={labelId}
+        renderValue={(selectedValue) => {
+          const selected = String(selectedValue ?? "");
+          if (!selected) {
+            return <span className="text-text-secondary">{t("script.selectFile")}</span>;
+          }
+          const matched = selectedOption ?? { slug: undefined, title: selected };
+          return (
+            <span className="flex min-w-0 items-center gap-2">
+              <JavaScriptBadgeIcon aria-hidden className="shrink-0" color="action" fontSize="small" />
+              <ResourceName slug={matched.slug} title={matched.title} truncate />
+            </span>
+          );
+        }}
         value={value}
         onChange={(event) => onChange(String(event.target.value))}
       >
-        <option disabled value="">{t("script.selectFile")}</option>
+        <MenuItem disabled value="">{t("script.selectFile")}</MenuItem>
         {options.map((option) => (
-          <option key={option.value} value={option.value}>{option.label}</option>
+          <MenuItem aria-label={option.label} key={option.value} value={option.value}>
+            <span className="flex min-w-0 items-center gap-2">
+              <JavaScriptBadgeIcon aria-hidden className="shrink-0" color="action" fontSize="small" />
+              <ResourceName slug={option.slug} title={option.title} truncate />
+            </span>
+          </MenuItem>
         ))}
       </Select>
     </FormControl>
@@ -153,6 +178,8 @@ function RemoteScriptFields({ onChange, remoteDefaults, source, t }: { onChange:
 
 type ScriptFileOption = {
   label: string;
+  slug?: string;
+  title: string;
   value: string;
 };
 
@@ -172,14 +199,19 @@ type ScriptSourceDraft =
 type RemoteScriptSourceDraft = { type: "remote"; remote: RemoteScriptDraft; sha256?: string };
 
 function scriptFileOptionsFor(files: ResourceOption[], currentPath: string): ScriptFileOption[] {
-  const options = files
+  const options: ScriptFileOption[] = files
     .filter((file) => file.kind === "script")
-    .map((file) => ({ label: resourceOptionText(file), value: file.name }))
+    .map((file) => ({
+      label: resourceOptionText(file),
+      slug: resourceSecondaryName(file),
+      title: resourceTitle(file),
+      value: file.name,
+    }))
     .sort((left, right) => left.value.localeCompare(right.value));
   const seen = new Set(options.map((option) => option.value));
   const current = currentPath.trim();
   if (current && !seen.has(current)) {
-    options.unshift({ label: current, value: current });
+    options.unshift({ label: current, title: current, value: current });
   }
   return options;
 }

@@ -2,6 +2,8 @@ import type { ScheduledRefreshTarget } from "~/shared/api/client";
 
 export interface ScheduledRefreshResourceChoice extends ScheduledRefreshTarget {
   label: string;
+  resourceType?: string;
+  title?: string;
 }
 
 export interface ScheduledRefreshTargetOption extends ScheduledRefreshResourceChoice {

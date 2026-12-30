@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
@@ -22,9 +22,14 @@ describe("script file references", () => {
     const user = userEvent.setup();
     render(<Harness />);
     const select = screen.getByRole("combobox", { name: "文件" });
-    expect(select).toHaveValue("legacy.js");
-    expect(screen.queryByRole("option", { name: "General JS (general.js)" })).not.toBeInTheDocument();
-    await user.selectOptions(select, "typed-code");
+    expect(select).toHaveTextContent("legacy.js");
+    await user.click(select);
+    const listbox = await screen.findByRole("listbox");
+    expect(within(listbox).queryByRole("option", { name: "General JS (general.js)" })).not.toBeInTheDocument();
+    const typedOption = within(listbox).getByRole("option", { name: "Typed script (typed-code)" });
+    expect(within(typedOption).getByText("typed-code").tagName.toLowerCase()).toBe("code");
+    await user.click(typedOption);
+    expect(select).toHaveTextContent("Typed script");
     expect(JSON.parse(document.querySelector<HTMLInputElement>('input[name="params"]')!.value)).toEqual({ ...initial, source: { type: "file", name: "typed-code" } });
   });
 });

@@ -1,8 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from "react";
-import AccountTreeOutlinedIcon from "@mui/icons-material/AccountTreeOutlined";
 import CloudDownloadOutlinedIcon from "@mui/icons-material/CloudDownloadOutlined";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import LinkOutlinedIcon from "@mui/icons-material/LinkOutlined";
+import DnsOutlinedIcon from "@mui/icons-material/DnsOutlined";
 import Button from "@mui/material/Button";
 import FormControl from "@mui/material/FormControl";
 import IconButton from "@mui/material/IconButton";
@@ -22,6 +21,7 @@ import type { ProcessorDetail, RemoteInputDefaults, ResourceOption } from "~/sha
 import type { SubscriptionCreateType } from "~/shared/routing/paths";
 import { HighlightedTextarea } from "~/shared/ui/code-editor";
 import { CountBadge } from "~/shared/ui/count-badge";
+import { CollectionMergeIcon } from "~/shared/ui/resource-icons";
 import { SnapshotCachePolicyField } from "~/shared/ui/snapshot-cache-policy-field";
 
 import { ProcessorBuilder } from "./processor-builder";
@@ -199,8 +199,8 @@ function SubscriptionTypeOptions({ active, ariaLabel, onSelect }: { active: Subs
   const { t } = useI18n();
   const options: Array<{ icon: ReactNode; label: string; value: SubscriptionCreateType }> = [
     { icon: <CloudDownloadOutlinedIcon aria-hidden fontSize="small" />, label: t("model.subscription.remoteShort"), value: "remote" },
-    { icon: <LinkOutlinedIcon aria-hidden fontSize="small" />, label: t("model.subscription.localShort"), value: "local" },
-    { icon: <AccountTreeOutlinedIcon aria-hidden fontSize="small" />, label: t("model.subscription.collectionShort"), value: "collection" },
+    { icon: <DnsOutlinedIcon aria-hidden fontSize="small" />, label: t("model.subscription.localShort"), value: "local" },
+    { icon: <CollectionMergeIcon aria-hidden fontSize="small" />, label: t("model.subscription.collectionShort"), value: "collection" },
   ];
 
   return (

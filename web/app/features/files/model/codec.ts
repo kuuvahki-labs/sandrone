@@ -39,9 +39,12 @@ export function filesFromResourceList(list: unknown): FileItem[] {
     const meta = asRecord(item.meta);
     const name = stringField(item.name);
     const displayName = stringField(item.display_name) || undefined;
+    const hasProcessors = Array.isArray(item.processors);
     const processors = arrayField(item.processors).map(processorFromAPI).filter((processor) => processor.type);
+    const enabledProcessorCount = processors.filter((processor) => processor.enabled !== false).length;
     const kind = stringField(item.target);
     const sourceType = stringField(item.type) || stringField(asRecord(item.source).type) || "inline";
+    const subscriptions = arrayField(item.subscriptions).map(stringField).filter(Boolean);
     return {
       name,
       kind,
@@ -52,7 +55,8 @@ export function filesFromResourceList(list: unknown): FileItem[] {
       updatedAt: stringField(item.updated_at) || undefined,
       sourceType,
       sourceSummary: fileSourceSummary({ type: sourceType }),
-      processorCount: numberField(item.processor_count) || processors.length,
+      processorCount: hasProcessors ? enabledProcessorCount : numberField(item.processor_count),
+      ...(subscriptions.length ? { subscriptions } : {}),
     };
   }).filter((item) => item.name);
 }

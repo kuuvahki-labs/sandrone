@@ -142,8 +142,8 @@ describe("SubscriptionEditPage", () => {
 
     expect(screen.getByRole("button", { name: "组合" })).toHaveAttribute("aria-pressed", "true");
     const sourcePicker = screen.getByRole("group", { name: "包含订阅" });
-    const warnSource = within(sourcePicker).getByRole("checkbox", { name: "warn 远程订阅 · uri-list" });
-    expect(within(sourcePicker).queryByRole("checkbox", { name: "provider 远程订阅 · uri-list" })).not.toBeInTheDocument();
+    const warnSource = within(sourcePicker).getByRole("checkbox", { name: "warn" });
+    expect(within(sourcePicker).queryByRole("checkbox", { name: "provider" })).not.toBeInTheDocument();
     expect(warnSource).not.toBeChecked();
 
     await user.click(warnSource);

@@ -19,6 +19,9 @@ export interface SubscriptionItem {
   createdAt?: string;
   updatedAt?: string;
   warning?: string;
+  processorCount?: number;
+  sourceRefs?: string[];
+  inputCount?: number;
 }
 
 export interface SubscriptionDefinition {

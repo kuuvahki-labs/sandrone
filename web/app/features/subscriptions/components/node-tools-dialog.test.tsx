@@ -100,8 +100,8 @@ describe("NodeInfoDialog", () => {
 
     expect(onLookupIP).toHaveBeenCalledWith(node);
     expect(await screen.findByText("8.8.8.8")).toBeInTheDocument();
-    expect(screen.getByText("United States (US) · North America (NA)")).toBeInTheDocument();
-    expect(screen.getByText("AS64500 · Example Network · example.net")).toBeInTheDocument();
+    expect(screen.getByText("United States (US), North America (NA)")).toBeInTheDocument();
+    expect(screen.getByText("AS64500, Example Network, example.net")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "ipwho.is" })).toHaveAttribute("href", "https://ipwho.is");
   });
 

@@ -38,11 +38,13 @@ import type {
 } from "~/features/subscriptions/model/types";
 import { type Translator, useI18n } from "~/shared/i18n/context";
 import { PreviewPendingStatus } from "~/shared/preview/preview-pending-status";
+import { resourceSecondaryName } from "~/shared/resources/labels";
 import { groupPreviewWarnings } from "~/shared/resources/warning-groups";
 import { CollapsibleWarningPanel } from "~/shared/resources/warning-panel";
 import { useVisiblePreviewWarnings } from "~/shared/resources/warning-preferences";
 import { CodeBlock } from "~/shared/ui/code-editor";
 import { Metric, MetricGroup, PageHeader } from "~/shared/ui/page";
+import { ResourceName, SubscriptionKindIcon } from "~/shared/ui/resource-icons";
 
 type PreviewFilter = SubscriptionPreviewStatus | "final";
 type PreviewDetailMode = "diff" | "meta";
@@ -280,7 +282,7 @@ function summarizeSourceInputs(inputs: SubscriptionPreviewInput[], t: Translator
   if (failedCount > 0) {
     parts.push(t("subscriptions.preview.sourcesFailed", { count: failedCount }));
   }
-  return parts.join(" · ");
+  return parts.join("，");
 }
 
 function sourceErrorReason(input: SubscriptionPreviewInput): { summary: string; tooltip: string } | undefined {
@@ -293,7 +295,7 @@ function sourceErrorReason(input: SubscriptionPreviewInput): { summary: string; 
   if (!summary) {
     return undefined;
   }
-  const tooltip = code && message && code !== message ? `${code} · ${message}` : summary;
+  const tooltip = code && message && code !== message ? `${code}: ${message}` : summary;
   return { summary, tooltip };
 }
 
@@ -345,6 +347,7 @@ function CollapsibleSourcePanel({
           {inputs.map((input) => {
             const matched = input.refName ? sourceByName.get(input.refName) : undefined;
             const title = previewInputTitle(input, sourceByName);
+            const slug = matched ? resourceSecondaryName(matched) : undefined;
             const selected = selectedIndex === input.index;
             const isError = input.status === "error";
             const isEmpty = !isError && input.afterCount === 0;
@@ -376,8 +379,9 @@ function CollapsibleSourcePanel({
                   <span className="grid min-w-0 gap-0.5">
                     <span className="flex min-w-0 items-center gap-2">
                       <span aria-hidden className={`size-2 shrink-0 rounded-full ${dotClass}`} />
-                      <Typography className="truncate font-medium" component="span" variant="body2">
-                        {title}
+                      {matched ? <SubscriptionKindIcon fontSize="small" kind={matched.kind} /> : null}
+                      <Typography className="min-w-0 truncate font-medium" component="span" variant="body2">
+                        <ResourceName slug={slug} title={title} truncate />
                       </Typography>
                     </span>
                     {errorReason ? (
@@ -581,7 +585,7 @@ function previewProbePresentation(probe: SubscriptionPreviewProbe | undefined, l
   if (!probe.alive && probe.errorCode) {
     details.push(t("subscriptions.preview.probeErrorCode", { errorCode: probe.errorCode }));
   }
-  return { accessibleLabel, alive: probe.alive, label, tooltip: details.join(" · ") };
+  return { accessibleLabel, alive: probe.alive, label, tooltip: details.join(", ") };
 }
 
 function formatPreviewCheckedAt(value: string, locale: string): string {
@@ -613,8 +617,16 @@ function PreviewNodeSummary({ diff, sourceLabel, children }: { diff: Subscriptio
           </Typography>
           {children}
         </div>
-        <Typography className="break-words [overflow-wrap:anywhere]" color="text.secondary" variant="body2">
-          {node?.type ?? "-"} · {node?.endpoint ?? "-"}{sourceLabel ? ` · ${sourceLabel}` : ""}
+        <Typography className="flex flex-wrap items-center gap-x-2.5 break-words [overflow-wrap:anywhere]" color="text.secondary" variant="body2">
+          <span>{node?.type ?? "-"}</span>
+          {" "}
+          <span>{node?.endpoint ?? "-"}</span>
+          {sourceLabel ? (
+            <>
+              {" "}
+              <span>{sourceLabel}</span>
+            </>
+          ) : null}
         </Typography>
       </div>
       {visibleChanges.length ? (

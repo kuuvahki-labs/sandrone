@@ -27,9 +27,10 @@ describe("SourceMultiSelect", () => {
     );
 
     const sourcePicker = screen.getByRole("group", { name: "包含订阅" });
-    const provider = within(sourcePicker).getByRole("checkbox", { name: "Provider Main (provider) 远程订阅 · uri-list" });
+    const provider = within(sourcePicker).getByRole("checkbox", { name: "Provider Main (provider)" });
     expect(within(sourcePicker).getByText("Provider Main")).toBeInTheDocument();
-    expect(within(sourcePicker).getByText("provider")).toBeInTheDocument();
+    expect(within(sourcePicker).getByText("provider").tagName.toLowerCase()).toBe("code");
+    expect(within(sourcePicker).queryByText(/uri-list/)).not.toBeInTheDocument();
 
     await user.click(provider);
     await user.click(screen.getByRole("button", { name: "保存" }));
@@ -52,8 +53,8 @@ describe("SourceMultiSelect", () => {
     );
 
     const sourcePicker = screen.getByRole("group", { name: "包含订阅" });
-    expect(within(sourcePicker).getByRole("checkbox", { name: "provider 远程订阅 · uri-list" })).not.toBeChecked();
-    expect(within(sourcePicker).getByRole("checkbox", { name: "warn 远程订阅 · uri-list" })).not.toBeChecked();
+    expect(within(sourcePicker).getByRole("checkbox", { name: "provider" })).not.toBeChecked();
+    expect(within(sourcePicker).getByRole("checkbox", { name: "warn" })).not.toBeChecked();
     await user.click(screen.getByRole("button", { name: "保存" }));
 
     expect(submittedSources[0]).toEqual([]);
@@ -80,8 +81,8 @@ describe("SourceMultiSelect", () => {
 
     fireEvent.change(sourceSearch, { target: { value: "source-12" } });
 
-    expect(within(sourcePicker).getByRole("checkbox", { name: "source-12 远程订阅 · uri-list" })).toBeChecked();
-    expect(within(sourcePicker).queryByRole("checkbox", { name: "source-01 远程订阅 · uri-list" })).not.toBeInTheDocument();
+    expect(within(sourcePicker).getByRole("checkbox", { name: "source-12" })).toBeChecked();
+    expect(within(sourcePicker).queryByRole("checkbox", { name: "source-01" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "保存" }));
 
     expect(submittedSources[0]).toEqual(manySourceSubscriptions.map((item) => item.name));
@@ -147,8 +148,8 @@ describe("SourceMultiSelect", () => {
     );
 
     const sourcePicker = screen.getByRole("group", { name: "包含订阅" });
-    const provider = within(sourcePicker).getByRole("checkbox", { name: "provider 远程订阅 · uri-list" });
-    warn.current = within(sourcePicker).getByRole("checkbox", { name: "warn 远程订阅 · uri-list" });
+    const provider = within(sourcePicker).getByRole("checkbox", { name: "provider" });
+    warn.current = within(sourcePicker).getByRole("checkbox", { name: "warn" });
     act(() => provider.click());
     fireEvent.click(screen.getByRole("button", { name: "保存" }));
 

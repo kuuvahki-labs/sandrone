@@ -17,6 +17,7 @@ export interface FileItem {
   sourceType?: string;
   sourceSummary?: string;
   processorCount?: number;
+  subscriptions?: string[];
 }
 
 export type FileKind = string;

@@ -7,9 +7,14 @@ import Typography from "@mui/material/Typography";
 import { WorkbenchGroupSection } from "~/features/files/config/components/editor-shared";
 import type { FileConfigDetail } from "~/features/files/model/types";
 import { useI18n } from "~/shared/i18n/context";
-import { resourceOptionText } from "~/shared/resources/labels";
+import {
+  resourceOptionText,
+  resourceSecondaryName,
+  resourceTitle,
+} from "~/shared/resources/labels";
 import type { ResourceOption } from "~/shared/resources/types";
 import { HighlightedTextarea } from "~/shared/ui/code-editor";
+import { ResourceName, SubscriptionKindIcon } from "~/shared/ui/resource-icons";
 
 export function RawFileConfigEditor({
   baseEditor,
@@ -63,7 +68,18 @@ export function RawFileConfigEditor({
           onChange={(event) => setSelected(event.target.value)}
         >
           <MenuItem value="">—</MenuItem>
-          {subscriptions.map((subscription) => <MenuItem key={subscription.name} value={subscription.name}>{resourceOptionText(subscription)}</MenuItem>)}
+          {subscriptions.map((subscription) => (
+            <MenuItem aria-label={resourceOptionText(subscription)} key={subscription.name} value={subscription.name}>
+              <span className="flex min-w-0 items-center gap-2">
+                <SubscriptionKindIcon fontSize="small" kind={subscription.kind} />
+                <ResourceName
+                  slug={resourceSecondaryName(subscription)}
+                  title={resourceTitle(subscription)}
+                  truncate
+                />
+              </span>
+            </MenuItem>
+          ))}
         </TextField>
         {multipleSubscriptions ? <Alert severity="error">{t("files.config.multipleSubscriptions", { names: originalSubscriptions.join(", ") })}</Alert> : null}
         <HighlightedTextarea

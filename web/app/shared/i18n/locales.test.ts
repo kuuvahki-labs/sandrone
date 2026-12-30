@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { detectPreferredLocale, isLocale } from "./locales";
+import { enUS } from "./translations/en-US";
+import { zhCN } from "./translations/zh-CN";
 
 describe("locale helpers", () => {
+  it("keeps translation keys in parity across zh-CN and en-US", () => {
+    expect(Object.keys(enUS).sort()).toEqual(Object.keys(zhCN).sort());
+  });
+
   it("accepts only supported locales", () => {
     expect(isLocale("zh-CN")).toBe(true);
     expect(isLocale("en-US")).toBe(true);

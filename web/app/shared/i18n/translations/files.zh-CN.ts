@@ -1,5 +1,7 @@
 export const fileZhCN = {
   "files.defaultArgs": "默认参数",
+  "files.meta.subscriptions": "订阅: {names}",
+  "files.meta.subscriptionsMore": "订阅: {names} 等",
   "files.kind.script": "脚本",
   "files.edit.unknownKindReadonly": "此文件类型未注册，只能查看定义和预览。",
   "files.edit.rawDefinition": "原始文件定义",

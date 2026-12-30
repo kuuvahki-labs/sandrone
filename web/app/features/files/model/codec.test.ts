@@ -77,6 +77,40 @@ describe("file model codec", () => {
     ]);
   });
 
+  it("counts only enabled processors and decodes subscriptions on file list items", () => {
+    expect(filesFromResourceList({
+      items: [
+        {
+          name: "sing-box.json",
+          target: "sing-box",
+          type: "inline",
+          subscriptions: ["all", "provider-b", "hk", "sg"],
+          processors: [
+            { type: "merge", stage: "file" },
+            { type: "script", stage: "file", enabled: false },
+          ],
+        },
+        {
+          name: "count-fallback.yaml",
+          target: "mihomo",
+          processor_count: 2,
+        },
+      ],
+    })).toEqual([
+      expect.objectContaining({
+        name: "sing-box.json",
+        kind: "sing-box",
+        processorCount: 1,
+        subscriptions: ["all", "provider-b", "hk", "sg"],
+      }),
+      expect.objectContaining({
+        name: "count-fallback.yaml",
+        kind: "mihomo",
+        processorCount: 2,
+      }),
+    ]);
+  });
+
   it("maps file specs into editable file details", () => {
     expect(fileDetailFromAPI({
       name: "remote.yaml",

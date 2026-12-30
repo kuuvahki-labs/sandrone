@@ -33,6 +33,48 @@ describe("subscription model codec", () => {
     ]);
   });
 
+  it("decodes enabled processor count, upstream source refs, and input count from subscription summaries", () => {
+    expect(subscriptionsFromResourceList({
+      items: [
+        {
+          name: "bundle",
+          type: "collection",
+          subscriptions: ["provider-a", "provider-b", "provider-a"],
+          input_count: 2,
+          processors: [
+            { type: "filter", stage: "nodes" },
+            { type: "rename", stage: "nodes", enabled: false },
+            { type: "sort", stage: "nodes", enabled: true },
+          ],
+        },
+        {
+          name: "fallback-bundle",
+          type: "collection",
+          inputs: [
+            { type: "subscription", ref: { kind: "subscription", name: "alpha" } },
+            { type: "ref", ref: { kind: "file", name: "ignored.yaml" } },
+            { type: "subscription", name: "beta" },
+          ],
+          processor_count: 3,
+        },
+      ],
+    })).toEqual([
+      expect.objectContaining({
+        kind: "collection",
+        name: "bundle",
+        processorCount: 2,
+        sourceRefs: ["provider-a", "provider-b"],
+        inputCount: 2,
+      }),
+      expect.objectContaining({
+        kind: "collection",
+        name: "fallback-bundle",
+        processorCount: 3,
+        sourceRefs: ["alpha", "beta"],
+      }),
+    ]);
+  });
+
   it("maps collection definitions into editable subscription refs and processors", () => {
     expect(subscriptionDefinitionFromAPI({
       name: "default",

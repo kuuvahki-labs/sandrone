@@ -325,6 +325,18 @@ function subscriptionFromAPI(value: unknown): SubscriptionItem {
   const name = stringField(item.name);
   const displayName = stringField(item.display_name) || undefined;
   const kind = subscriptionKindFromAPI(item.type);
+  const hasProcessors = Array.isArray(item.processors);
+  const enabledProcessorCount = hasProcessors
+    ? arrayField(item.processors)
+      .map(processorFromAPI)
+      .filter((processor) => processor.type && processor.enabled !== false)
+      .length
+    : undefined;
+  const processorCount = enabledProcessorCount ?? optionalNumberField(item.processor_count);
+  const directRefs = uniqueStrings(arrayField(item.subscriptions).map(stringField).filter(Boolean));
+  const inputRefs = uniqueStrings(arrayField(item.inputs).map(collectionInputSourceName).filter(Boolean));
+  const sourceRefs = directRefs.length ? directRefs : inputRefs.length ? inputRefs : undefined;
+  const inputCount = optionalNumberField(item.input_count);
   return {
     kind,
     name,
@@ -337,6 +349,9 @@ function subscriptionFromAPI(value: unknown): SubscriptionItem {
     createdAt: stringField(item.created_at) || undefined,
     updatedAt: stringField(item.updated_at) || undefined,
     warning,
+    ...(processorCount !== undefined ? { processorCount } : {}),
+    ...(sourceRefs ? { sourceRefs } : {}),
+    ...(inputCount !== undefined ? { inputCount } : {}),
   };
 }
 

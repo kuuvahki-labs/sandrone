@@ -52,7 +52,7 @@ describe("React Router app subscription workflows", () => {
     renderApp("/subscriptions");
 
     const list = await screen.findByRole("list", { name: "订阅列表" });
-    expect(await within(list).findByText("↑ 1 KiB · ↓ 2 KiB · TOT 10 KiB")).toBeInTheDocument();
+    expect(await within(list).findByText("↑ 1 KiB ↓ 2 KiB TOT 10 KiB")).toBeInTheDocument();
     const trafficRequests = requests.filter((request) => request.url.includes("/v1/subscriptions/") && request.url.endsWith("/traffic"));
     expect(trafficRequests.map((request) => request.url.split("/v1/subscriptions/")[1])).toEqual([
       "provider/traffic",

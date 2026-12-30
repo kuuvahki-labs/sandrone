@@ -1,14 +1,12 @@
 import { useMemo, useState } from "react";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import DeleteOutlinedIcon from "@mui/icons-material/DeleteOutlined";
-import LinkIcon from "@mui/icons-material/Link";
 import SearchIcon from "@mui/icons-material/Search";
 import TransformOutlinedIcon from "@mui/icons-material/TransformOutlined";
 import Chip from "@mui/material/Chip";
 import InputAdornment from "@mui/material/InputAdornment";
 import List from "@mui/material/List";
 import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
 
 import { ManualCopyDialog } from "~/features/shares/components/manual-copy-dialog";
 import { ShareDetailsDialog, type ShareEditor } from "~/features/shares/components/share-details-dialog";
@@ -18,11 +16,16 @@ import type { ShareItem } from "~/features/shares/model/types";
 import { type Translator, useI18n } from "~/shared/i18n/context";
 import { EmptyState } from "~/shared/ui/feedback";
 import { Metric, MetricGroup, PageHeader } from "~/shared/ui/page";
+import { ShareTargetIcon } from "~/shared/ui/resource-icons";
 import {
   type DestinationListAction,
   DestinationListItem,
+  formatListMetaTitle,
+  formatShortDate,
+  renderListMeta,
+  StatusDotPill,
+  type StatusDotTone,
 } from "~/shared/ui/resource-list";
-import { hasSelectionWithin, selectContents } from "~/shared/ui/text-transfer";
 
 export interface SharesPageProps {
   items: ShareItem[];
@@ -141,43 +144,40 @@ export function SharesPage({ items, editor, loaded = true, onCopy, onCopyUrl, on
       </div>
       {filteredItems.length ? (
         <List aria-label={t("shares.list")} className="grid gap-3 p-0">
-          {filteredItems.map((item) => (
-            <DestinationListItem
-              actions={shareActions(item, {
-                onCopy: async (format) => {
-                  const copy = await onCopy(item, format);
-                  if (!copy.copied) setManualCopyUrl(copy.url);
-                },
-                onDelete: () => onDelete(item),
-              }, t)}
-              icon={<LinkIcon aria-hidden color="action" />}
-              key={item.id}
-              meta={(
-                <>
-                  {shareStatusChip(item, t)}
-                  {item.ageRecipient ? <Chip label="age X25519" size="small" variant="outlined" /> : null}
-                  <Typography
-                    className="block min-w-0 w-full basis-full cursor-text truncate select-text"
-                    component="code"
-                    title={item.publicUrl}
-                    variant="body2"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (!hasSelectionWithin(event.currentTarget)) {
-                        selectContents(event.currentTarget);
-                      }
-                    }}
-                  >
-                    {item.publicUrl}
-                  </Typography>
-                </>
-              )}
-              primaryLabel={t("shares.actions.viewDetails")}
-              subtitle={item.targetKind === "subscription" && item.targetFormat ? `${item.targetName} · ${item.targetFormat}` : item.targetName}
-              title={item.title}
-              onPrimaryAction={() => setSelectedId(item.id)}
-            />
-          ))}
+          {filteredItems.map((item) => {
+            const metaParts = shareMetaParts(item, t);
+            return (
+              <DestinationListItem
+                actions={shareActions(item, {
+                  onCopy: async (format) => {
+                    const copy = await onCopy(item, format);
+                    if (!copy.copied) setManualCopyUrl(copy.url);
+                  },
+                  onDelete: () => onDelete(item),
+                }, t)}
+                badges={(
+                  <>
+                    <StatusDotPill label={shareStatusLabel(item.status, t)} tone={shareStatusTone(item.status)} />
+                    {item.ageRecipient ? <Chip label="age X25519" size="small" variant="outlined" /> : null}
+                  </>
+                )}
+                icon={(
+                  <ShareTargetIcon
+                    active={item.status === "valid"}
+                    targetFormat={item.targetFormat}
+                    targetKind={item.targetKind}
+                    targetType={item.targetType}
+                  />
+                )}
+                key={item.id}
+                primaryLabel={t("shares.actions.viewDetails")}
+                subtitle={renderListMeta(metaParts)}
+                subtitleTitle={formatListMetaTitle(metaParts)}
+                title={item.title}
+                onPrimaryAction={() => setSelectedId(item.id)}
+              />
+            );
+          })}
         </List>
       ) : loaded ? (
         <EmptyState title={items.length ? t("filters.empty") : t("shares.empty")} />
@@ -211,6 +211,44 @@ function shareMatchesStatusFilter(item: ShareItem, filter: ShareStatusFilter): b
   return item.status === "upcoming" || item.status === "expired";
 }
 
+function shareMetaParts(item: ShareItem, t: Translator): Array<string | undefined> {
+  return [
+    shareTargetSummary(item),
+    item.targetKind === "subscription" && item.targetFormat
+      ? t("shares.meta.format", { format: item.targetFormat })
+      : undefined,
+    shareValiditySummary(item, t),
+  ];
+}
+
+function shareTargetSummary(item: ShareItem): string | undefined {
+  if (item.targetName && item.targetName !== item.title) {
+    return `→ ${item.targetName}`;
+  }
+  return undefined;
+}
+
+function shareValiditySummary(item: ShareItem, t: Translator): string | undefined {
+  if (!item.validFrom && !item.validUntil) {
+    return t("shares.meta.permanent");
+  }
+  if (item.validUntil) {
+    const untilTimestamp = Date.parse(item.validUntil);
+    if (item.status === "valid" && Number.isFinite(untilTimestamp)) {
+      const remainingMs = untilTimestamp - Date.now();
+      if (remainingMs > 0) {
+        return t("shares.meta.remainingDays", { count: Math.ceil(remainingMs / 86_400_000) });
+      }
+    }
+    const shortUntil = formatShortDate(item.validUntil);
+    if (shortUntil) {
+      return t("shares.meta.untilDate", { date: shortUntil });
+    }
+  }
+  const shortFrom = formatShortDate(item.validFrom);
+  return shortFrom ? t("shares.meta.fromDate", { date: shortFrom }) : undefined;
+}
+
 function shareActions(
   item: ShareItem,
   handlers: {
@@ -237,15 +275,11 @@ function shareActions(
   ];
 }
 
-function shareStatusChip(item: ShareItem, t: Translator) {
-  return <Chip color={shareStatusColor(item.status)} label={shareStatusLabel(item.status, t)} size="small" />;
-}
-
 function shareStatusLabel(status: ShareItem["status"], t: Translator): string {
   return t(`shares.status.${status}`);
 }
 
-function shareStatusColor(status: ShareItem["status"]): "info" | "success" | "warning" {
+function shareStatusTone(status: ShareItem["status"]): StatusDotTone {
   switch (status) {
     case "valid":
       return "success";

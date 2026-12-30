@@ -106,7 +106,7 @@ describe("SubscriptionPreviewPage", () => {
     const summary = screen.getByLabelText("预览统计");
     expect(Array.from(summary.querySelectorAll("strong"), (node) => node.textContent)).toEqual(["2 → 1", "1", "1"]);
     const warningRegion = screen.getByRole("region", { name: "预览警告" });
-    expect(within(warningRegion).getByText("1 组警告 · 2 条记录")).toBeInTheDocument();
+    expect(within(warningRegion).getByText("1 组警告，2 条记录")).toBeInTheDocument();
     expect(within(warningRegion).queryByText("2 个节点或位置受到影响")).not.toBeInTheDocument();
 
     await user.click(within(warningRegion).getByRole("button", { name: "展开预览警告" }));
@@ -179,20 +179,20 @@ describe("SubscriptionPreviewPage", () => {
     expect(screen.getByText("source-keep")).toBeInTheDocument();
     expect(screen.getByText("name")).toBeInTheDocument();
     expect(screen.getByText("keep -> source-keep")).toBeInTheDocument();
-    expect(screen.getAllByText((_, element) => element?.textContent === "ss · example.com:8388")).toHaveLength(1);
+    expect(screen.getAllByText((_, element) => element?.tagName.toLowerCase() === "p" && element?.textContent === "ss example.com:8388")).toHaveLength(1);
     const warningRegion = screen.getByRole("region", { name: "预览警告" });
     expect(within(warningRegion).getByText("警告")).toBeInTheDocument();
-    expect(within(warningRegion).getByText("2 组警告 · 2 条记录")).toBeInTheDocument();
-    expect(within(warningRegion).queryByText("quick_settings_warning · left unchanged")).not.toBeInTheDocument();
+    expect(within(warningRegion).getByText("2 组警告，2 条记录")).toBeInTheDocument();
+    expect(within(warningRegion).queryByText("quick_settings_warning: left unchanged")).not.toBeInTheDocument();
 
     await user.click(within(warningRegion).getByRole("button", { name: "展开预览警告" }));
 
     expect(within(warningRegion).getByText("keep")).toBeInTheDocument();
-    expect(within(warningRegion).getByText("quick_settings_warning · left unchanged")).toBeInTheDocument();
+    expect(within(warningRegion).getByText("quick_settings_warning: left unchanged")).toBeInTheDocument();
     expect(within(warningRegion).getByText("节点测活失败")).toBeInTheDocument();
     await user.click(within(warningRegion).getByRole("button", { name: /展开 节点测活失败 的 1 条同类警告/ }));
     expect(within(warningRegion).getByText("probe-dead")).toBeInTheDocument();
-    expect(within(warningRegion).getByText("probe_tcp_failed · probe result reported probe_tcp_failed")).toBeInTheDocument();
+    expect(within(warningRegion).getByText("probe_tcp_failed: probe result reported probe_tcp_failed")).toBeInTheDocument();
     expect(within(warningRegion).queryByRole("region", { name: "警告详情" })).not.toBeInTheDocument();
     await user.click(within(warningRegion).getByRole("button", { name: /keep/ }));
     const warningJson = within(warningRegion).getByRole("region", { name: "警告详情" });
@@ -529,7 +529,7 @@ describe("SubscriptionsPage", () => {
 
     const list = screen.getByRole("list", { name: "订阅列表" });
     expect(within(list).getByText("VIP 1")).toBeInTheDocument();
-    const trafficSummary = "↑ 1 KiB · ↓ 2 KiB · TOT 10 KiB · 1Y 3D";
+    const trafficSummary = "↑ 1 KiB ↓ 2 KiB TOT 10 KiB 1Y 3D";
     expect(within(list).getByText(trafficSummary)).toBeInTheDocument();
     const progress = within(list).getByRole("progressbar", { name: trafficSummary });
     expect(progress).toHaveAttribute("aria-valuenow", "30");
@@ -537,6 +537,58 @@ describe("SubscriptionsPage", () => {
     await user.click(within(list).getByRole("button", { name: "provider 更多操作" }));
     await user.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "服务面板" }));
     expect(open).toHaveBeenCalledWith("https://panel.example.test", "_blank", "noopener,noreferrer");
+  });
+
+  it("renders collection upstream source names, processor counts, single-line descriptions, and desktop quick actions", async () => {
+    const user = userEvent.setup();
+    const onPreview = vi.fn();
+    const onShare = vi.fn();
+    const onEdit = vi.fn();
+    const items = [
+      { kind: "remote" as const, name: "provider-a", displayName: "主力专线", title: "主力专线", label: "远程", status: "ready" as const, format: "uri-list", processorCount: 2, description: "第一行\n第二行" },
+      { kind: "remote" as const, name: "provider-b", displayName: "备用节点", title: "备用节点", label: "远程", status: "ready" as const, format: "mihomo" },
+      { kind: "remote" as const, name: "hk", title: "hk", label: "远程", status: "ready" as const, format: "auto" },
+      { kind: "remote" as const, name: "sg", title: "sg", label: "远程", status: "ready" as const, format: "auto" },
+      {
+        kind: "collection" as const,
+        name: "all",
+        displayName: "全量聚合",
+        title: "全量聚合",
+        label: "组合",
+        status: "ready" as const,
+        sourceRefs: ["provider-a", "provider-b", "hk", "sg"],
+        processorCount: 1,
+        description: "主力聚合",
+      },
+    ];
+
+    render(
+      <SubscriptionsPage
+        createActions={[createAction("远程", noop, "新建远程订阅")]}
+        items={items}
+        onCopy={noop}
+        onDelete={noop}
+        onEdit={onEdit}
+        onExport={noop}
+        onPreview={onPreview}
+        onShare={onShare}
+      />,
+    );
+
+    expect(screen.getByText("provider-a").tagName.toLowerCase()).toBe("code");
+    expect(screen.getByText("provider-a")).not.toHaveClass("bg-action-hover");
+    expect(screen.getByText("2 个处理器")).toBeInTheDocument();
+    expect(screen.getByText("第一行…")).toBeInTheDocument();
+    expect(screen.queryByText(/uri-list/)).not.toBeInTheDocument();
+    expect(screen.getByText("聚合 4 个源")).toBeInTheDocument();
+    expect(screen.getByText("1 个处理器")).toBeInTheDocument();
+    expect(screen.getByText("主力聚合")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "预览：全量聚合 (all)" }));
+    await user.click(screen.getByRole("button", { name: "分享：全量聚合 (all)" }));
+    expect(onPreview).toHaveBeenCalledWith(items[4]);
+    expect(onShare).toHaveBeenCalledWith(items[4]);
+    expect(onEdit).not.toHaveBeenCalled();
   });
 
   it("keeps collection sources collapsed by default above warnings and search, and filters by source when expanded", async () => {
@@ -637,7 +689,7 @@ describe("SubscriptionsPage", () => {
     expect(warningRegion.compareDocumentPosition(searchbox) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(filters.compareDocumentPosition(nodeList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    expect(within(sourcesRegion).getByText("1 / 3 个有效 · 1 个已失效")).toBeInTheDocument();
+    expect(within(sourcesRegion).getByText("1 / 3 个有效，1 个已失效")).toBeInTheDocument();
     expect(within(sourcesRegion).queryByText("1 / 2")).not.toBeInTheDocument();
 
     await user.click(within(sourcesRegion).getByRole("button", { name: "展开来源订阅" }));
@@ -645,7 +697,7 @@ describe("SubscriptionsPage", () => {
     expect(within(sourcesRegion).getByText("0 / 1")).toBeInTheDocument();
     expect(within(sourcesRegion).getByText("已失效")).toBeInTheDocument();
     expect(within(sourcesRegion).getByText("remote returned status 404")).toBeInTheDocument();
-    expect(screen.getByText("ss · hk.example.test:8388 · 主力订阅")).toBeInTheDocument();
+    expect(screen.getByText((_, element) => element?.tagName.toLowerCase() === "p" && element?.textContent === "ss hk.example.test:8388 主力订阅")).toBeInTheDocument();
 
     await user.click(within(sourcesRegion).getByRole("button", { name: "编辑：极速备用" }));
     expect(onOpenSource).toHaveBeenCalledWith(sourceItems[2]);

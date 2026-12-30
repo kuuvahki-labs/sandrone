@@ -171,8 +171,8 @@ function NodeIPInfoView({ info }: { info: NodeIPInfo }) {
   const location = [
     info.country ? `${info.country}${info.countryCode ? ` (${info.countryCode})` : ""}` : "",
     info.continent ? `${info.continent}${info.continentCode ? ` (${info.continentCode})` : ""}` : "",
-  ].filter(Boolean).join(" · ");
-  const network = [info.asn, info.asName, info.asDomain].filter(Boolean).join(" · ");
+  ].filter(Boolean).join(", ");
+  const network = [info.asn, info.asName, info.asDomain].filter(Boolean).join(", ");
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-sm">
       <dt className="text-text-secondary">{t("subscriptions.nodeTools.ip.address")}</dt>

@@ -107,5 +107,5 @@ function warningGroupContext(warnings: readonly IgnoredWarning[]): string {
     warning.field ? warning.code : "",
     warning.source ? `source: ${warning.source}` : "",
     warning.target ? `target: ${warning.target}` : "",
-  ].filter(Boolean).join(" · ")).join(" / ");
+  ].filter(Boolean).join(" ")).join(" / ");
 }

@@ -283,7 +283,7 @@ describe("config editor disclosure primitives", () => {
 
 const referenceOptions: ConfigReferenceOption[] = [
   { kind: "macro", value: "$nodes" },
-  { kind: "node", value: "HK Node", detail: "ss · hk.example:8388" },
+  { kind: "node", value: "HK Node", detail: "ss hk.example:8388" },
   { kind: "group", value: "Auto" },
   { kind: "builtin", value: "DIRECT" },
 ];
@@ -366,7 +366,7 @@ describe("ConfigTemplatePicker", () => {
     expect(radios).toHaveLength(3);
     expect(screen.getByRole("radio", { name: "Standard" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Standard" })).toHaveAccessibleDescription(
-      "Balanced defaults for daily use 4 groups · 3 rule sets · 48 rules",
+      "Balanced defaults for daily use 4 groups, 3 rule sets, 48 rules",
     );
     expect(screen.getByRole("radio", { name: "Minimal" })).not.toBeChecked();
     expect(screen.getByText("Balanced defaults for daily use")).toBeInTheDocument();
@@ -469,7 +469,7 @@ describe("ConfigTemplatePicker", () => {
     );
 
     expect(screen.getByRole("radio", { name: "Minimal" })).toHaveAccessibleDescription(
-      "A small starting point 代理组 2 · 规则集 1 · 规则 12",
+      "A small starting point 代理组 2, 规则集 1, 规则 12",
     );
   });
 });

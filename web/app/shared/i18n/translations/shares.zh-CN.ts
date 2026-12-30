@@ -44,6 +44,11 @@ export const shareZhCN = {
   "shares.messages.copyUnavailable": "无法自动复制，请手动复制链接",
   "shares.manualCopy.retry": "重试复制",
   "shares.manualCopy.title": "请手动复制链接",
+  "shares.meta.format": "格式 {format}",
+  "shares.meta.fromDate": "{date} 生效",
+  "shares.meta.permanent": "永久有效",
+  "shares.meta.remainingDays": "剩 {count} 天",
+  "shares.meta.untilDate": "至 {date}",
   "shares.qrcode.label": "{name} 的分享链接二维码",
   "shares.search": "搜索分享",
 } as const;

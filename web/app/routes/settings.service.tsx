@@ -7,7 +7,7 @@ import { useVersionInfo } from "~/features/settings/data/use-version-info";
 import { SettingsServicePage } from "~/features/settings/pages/settings-service-page";
 import { useSubscriptionResources } from "~/features/subscriptions/data/use-subscription-resources";
 import { useI18n } from "~/shared/i18n/context";
-import { resourceOptionText } from "~/shared/resources/labels";
+import { resourceOptionText, resourceTitle } from "~/shared/resources/labels";
 
 export default function SettingsServiceRoute() {
   const app = useSandrone();
@@ -20,8 +20,20 @@ export default function SettingsServiceRoute() {
   const version = useVersionInfo({ client: app.client });
   const defaultUserAgent = version.name && version.version ? `${version.name}/${version.version}` : "";
   const scheduledRefreshResources = [
-    ...subscriptions.items.map((item) => ({ kind: "subscription" as const, name: item.name, label: resourceOptionText(item) })),
-    ...files.items.map((item) => ({ kind: "file" as const, name: item.name, label: resourceOptionText(item) })),
+    ...subscriptions.items.map((item) => ({
+      kind: "subscription" as const,
+      name: item.name,
+      label: resourceOptionText(item),
+      title: resourceTitle(item),
+      resourceType: item.kind,
+    })),
+    ...files.items.map((item) => ({
+      kind: "file" as const,
+      name: item.name,
+      label: resourceOptionText(item),
+      title: resourceTitle(item),
+      resourceType: (!item.kind || item.kind === "static") && item.sourceType === "remote" ? "remote" : item.kind || "static",
+    })),
   ];
 
   return (

@@ -52,6 +52,7 @@ describe("share model codec", () => {
         id: "sh_123",
         name: "mobile",
         target_kind: "file",
+        target_type: "sing-box",
         target_name: "default.yaml",
         public_filename: "shadowrocket.conf",
         args: [{ key: "empty", value: "", enabled: true }, { key: "__proto__", value: "literal", enabled: true }],
@@ -77,6 +78,7 @@ describe("share model codec", () => {
       expect.objectContaining({
         id: "sh_123",
         targetKind: "file",
+        targetType: "sing-box",
         args: [{ key: "empty", value: "", enabled: true }, { key: "__proto__", value: "literal", enabled: true }],
         createdAt: "2026-07-01T01:02:03Z",
         updatedAt: "2026-07-02T04:05:06Z",

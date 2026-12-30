@@ -21,20 +21,20 @@ describe("warning list", () => {
 
     const toggle = screen.getByRole("button", { name: "展开预览警告" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getAllByText("1 组警告 · 2 条记录")).toHaveLength(1);
-    expect(screen.queryByRole("heading", { name: "parse_unknown_field · field preserved" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("1 组警告，2 条记录")).toHaveLength(1);
+    expect(screen.queryByRole("heading", { name: "parse_unknown_field: field preserved" })).not.toBeInTheDocument();
 
     await user.click(toggle);
 
     const collapse = screen.getByRole("button", { name: "收起预览警告" });
     expect(collapse).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("heading", { name: "parse_unknown_field · field preserved" })).toBeInTheDocument();
-    expect(screen.getAllByText("1 组警告 · 2 条记录")).toHaveLength(1);
+    expect(screen.getByRole("heading", { name: "parse_unknown_field: field preserved" })).toBeInTheDocument();
+    expect(screen.getAllByText("1 组警告，2 条记录")).toHaveLength(1);
 
     await user.click(collapse);
 
     expect(screen.getByRole("button", { name: "展开预览警告" })).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("heading", { name: "parse_unknown_field · field preserved" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "parse_unknown_field: field preserved" })).not.toBeInTheDocument();
   });
 
   it("keeps a single warning directly expandable with its exact JSON", async () => {
@@ -51,11 +51,11 @@ describe("warning list", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: "parse_unknown_field · field preserved in NodeIR Raw" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "parse_unknown_field: field preserved in NodeIR Raw" })).toBeInTheDocument();
     expect(screen.getByText("[vless]剩余流量：94.89 GB").parentElement?.parentElement).toHaveTextContent(
-      "node: [vless]剩余流量：94.89 GB · source: uri-list · field: uri.query.mode",
+      "node: [vless]剩余流量：94.89 GB source: uri-list field: uri.query.mode",
     );
-    expect(screen.getByText("1 组警告 · 1 条记录")).toBeInTheDocument();
+    expect(screen.getByText("1 组警告，1 条记录")).toBeInTheDocument();
 
     const warningButton = screen.getByRole("button", { name: /\[vless\]剩余流量：94.89 GB/ });
     expect(warningButton).toHaveAttribute("aria-expanded", "false");
@@ -96,7 +96,7 @@ describe("warning list", () => {
       />,
     );
 
-    expect(screen.getByText("2 组警告 · 3 条记录")).toBeInTheDocument();
+    expect(screen.getByText("2 组警告，3 条记录")).toBeInTheDocument();
     expect(screen.getByText("2 个节点或位置受到影响")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /node-b/ })).not.toBeInTheDocument();
 
@@ -136,16 +136,16 @@ describe("warning list", () => {
       />,
     );
 
-    expect(screen.getByText("1 组警告 · 2 条记录")).toBeInTheDocument();
+    expect(screen.getByText("1 组警告，2 条记录")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "节点测活失败" })).toBeInTheDocument();
     expect(screen.queryByText("node-a")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /展开 节点测活失败 的 2 条同类警告/ }));
 
     expect(screen.getByText("node-a")).toBeInTheDocument();
-    expect(screen.getByText("probe_timeout · probe_timeout: dial tcp 192.0.2.1:443: i/o timeout")).toBeInTheDocument();
+    expect(screen.getByText("probe_timeout: probe_timeout: dial tcp 192.0.2.1:443: i/o timeout")).toBeInTheDocument();
     expect(screen.getByText("node-b")).toBeInTheDocument();
-    expect(screen.getByText("probe_core_api_failed · probe_core_api_failed: read tcp 192.0.2.2:443: connection reset by peer")).toBeInTheDocument();
+    expect(screen.getByText("probe_core_api_failed: probe_core_api_failed: read tcp 192.0.2.2:443: connection reset by peer")).toBeInTheDocument();
   });
 
   it("ignores one stable warning class without persisting instance context", async () => {

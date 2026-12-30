@@ -55,7 +55,7 @@ function nodeOptions(
   return nodes.filter(strategy.includeNode).map((node) => ({
     kind: "node",
     value: node.name,
-    detail: [node.type, node.endpoint].filter(Boolean).join(" · "),
+    detail: [node.type, node.endpoint].filter(Boolean).join(" "),
   }));
 }
 

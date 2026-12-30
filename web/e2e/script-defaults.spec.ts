@@ -92,8 +92,9 @@ test("keeps script defaults in the original file editor and clients store only t
     await add.click();
     await page.getByRole("button", { name: "File", exact: true }).click();
     const select = page.getByRole("combobox", { name: "File", exact: true });
-    await select.selectOption("code.js");
-    await expect(select.getByRole("option", { name: "general.js", exact: true })).toHaveCount(0);
+    await select.click();
+    await expect(page.getByRole("option", { name: "general.js", exact: true })).toHaveCount(0);
+    await page.getByRole("option", { name: "code.js", exact: true }).click();
     if (override) await page.getByRole("textbox", { name: "Arguments", exact: true }).fill(override);
     const saved = page.waitForResponse((response) => response.url().endsWith("/v1/files") && response.request().method() === "POST");
     await page.getByRole("button", { name: "Save file", exact: true }).click();
