@@ -19,11 +19,12 @@
 列出文件摘要。请求没有正文。
 
 成功时返回 `200` 和 `{ "items": [...] }`。每项以 `kind: "file"` 标识资源，
-并可包含 `name`、`display_name`、`size`、`processors`、`created_at`、
-`updated_at`、`meta` 或存储解码 `warning`。其中：
+并可包含 `name`、`display_name`、`size`、`subscriptions`、`processors`、
+`created_at`、`updated_at`、`meta` 或存储解码 `warning`。其中：
 
 - `target` 是文件真实的 canonical `FileSpec.kind`；
-- `type` 只表示 `source.type`。
+- `type` 只表示 `source.type`；
+- `subscriptions` 来自 `config.subscriptions`（按声明顺序去重）。
 
 调用方必须用 `target` 判断 `static`、`script`、`mihomo`、`sing-box` 或
 `shadowrocket`，不能从 `type` 推断文件 kind。

@@ -463,3 +463,105 @@ func TestDeleteResourceRejectsEncodedBackslashName(t *testing.T) {
 	require.Contains(t, w.Body.String(), `"code": "invalid_argument"`)
 	require.Contains(t, w.Body.String(), "single path segment")
 }
+
+func TestResourceListEndpointsExposeEnrichedSummaryMetadata(t *testing.T) {
+	ctx := t.Context()
+	rt := testRuntime(t, app.Config{})
+
+	require.NoError(t, rt.Service.PutSubscription(ctx, domain.Subscription{
+		Name:   "provider-a",
+		Type:   domain.SubscriptionTypeRemote,
+		Format: "uri-list",
+		Remote: &domain.RemoteInput{URL: "https://nodes.example.invalid/a"},
+		Processors: []domain.ProcessorSpec{{
+			Name:  "Dedupe",
+			Type:  "dedupe",
+			Stage: domain.StageNodes,
+		}},
+	}))
+	require.NoError(t, rt.Service.PutSubscription(ctx, domain.Subscription{
+		Name: "bundle",
+		Type: domain.SubscriptionTypeCollection,
+		Inputs: []domain.NodeInput{
+			{Name: "provider-b", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "provider-b"}},
+			{Name: "provider-a", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "provider-a"}},
+			{Name: "provider-b-copy", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "provider-b"}},
+		},
+		Processors: []domain.ProcessorSpec{{
+			Type:   "rename",
+			Stage:  domain.StageNodes,
+			Params: domain.Parameters[jsontext.Value]{{Key: "mode", Value: jsontext.Value(`"prefix"`), Enabled: true}, {Key: "value", Value: jsontext.Value(`"hk-"`), Enabled: true}},
+		}},
+	}))
+
+	require.NoError(t, rt.Service.PutFile(ctx, domain.FileSpec{
+		Name:   "client.yaml",
+		Kind:   domain.FileKindMihomo,
+		Source: domain.FileSource{},
+		Config: &domain.FileConfig{
+			Subscriptions: []string{"provider-b", "provider-a", "provider-b"},
+			Settings: jsontext.Value(`{
+				"groups": [],
+				"rule_sets": [],
+				"rules": []
+			}`),
+		},
+	}))
+	require.NoError(t, rt.Service.PutFile(ctx, domain.FileSpec{
+		Name:   "adapter.js",
+		Kind:   domain.FileKindScript,
+		Source: domain.FileSource{Type: "inline", Content: "function main(input) { return input; }\n"},
+		Args: domain.Parameters[jsontext.Value]{
+			{Key: "profile", Value: jsontext.Value(`"secret-profile-value"`), Enabled: true},
+			{Key: "token", Value: jsontext.Value(`"secret-token-value"`), Enabled: false},
+			{Key: "env", Value: jsontext.Value(`"secret-env-value"`), Enabled: true},
+		},
+	}))
+
+	server := httpapi.New(rt)
+
+	w := httptest.NewRecorder()
+	server.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/subscriptions", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	var subscriptions domain.ResourceListResult
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &subscriptions))
+	require.Len(t, subscriptions.Items, 2)
+	require.Equal(t, "bundle", subscriptions.Items[0].Name)
+	require.Equal(t, 3, subscriptions.Items[0].InputCount)
+	require.Equal(t, []string{"provider-b", "provider-a"}, subscriptions.Items[0].Subscriptions)
+	require.Len(t, subscriptions.Items[0].Processors, 1)
+	require.Equal(t, "rename", subscriptions.Items[0].Processors[0].Type)
+
+	require.Equal(t, "provider-a", subscriptions.Items[1].Name)
+	require.Zero(t, subscriptions.Items[1].InputCount)
+	require.Empty(t, subscriptions.Items[1].Subscriptions)
+	require.Len(t, subscriptions.Items[1].Processors, 1)
+	require.Equal(t, "dedupe", subscriptions.Items[1].Processors[0].Type)
+
+	var rawSubs struct {
+		Items []map[string]any `json:"items"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &rawSubs))
+	_, hasInputCount := rawSubs.Items[1]["input_count"]
+	_, hasSubscriptions := rawSubs.Items[1]["subscriptions"]
+	require.False(t, hasInputCount)
+	require.False(t, hasSubscriptions)
+
+	w = httptest.NewRecorder()
+	server.Handler().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/files", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	filesWire := w.Body.String()
+	require.NotContains(t, filesWire, "arg_keys")
+	require.NotContains(t, filesWire, "secret-profile-value")
+	require.NotContains(t, filesWire, "secret-token-value")
+	require.NotContains(t, filesWire, "secret-env-value")
+
+	var files domain.ResourceListResult
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &files))
+	require.Len(t, files.Items, 2)
+	require.Equal(t, "adapter.js", files.Items[0].Name)
+	require.Empty(t, files.Items[0].Subscriptions)
+
+	require.Equal(t, "client.yaml", files.Items[1].Name)
+	require.Equal(t, []string{"provider-b", "provider-a"}, files.Items[1].Subscriptions)
+}

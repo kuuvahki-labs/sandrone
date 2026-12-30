@@ -85,6 +85,7 @@ func TestServiceListSharesUsesStoredFileShareNameForPresentation(t *testing.T) {
 	result, err := svc.ListShares(ctx)
 	require.NoError(t, err)
 	require.Equal(t, domain.SharePresentation{
+		TargetType:     "static",
 		PublicFilename: "shadowrocket.conf",
 	}, result.Presentations[share.ID])
 }
@@ -110,6 +111,7 @@ func TestServiceListSharesIncludesEveryRegisteredSubscriptionFormatPresentation(
 	result, err := svc.ListShares(ctx)
 	require.NoError(t, err)
 	require.Equal(t, domain.SharePresentation{
+		TargetType:     "local",
 		PublicFilename: "mobile.txt",
 		FormatFilenames: map[string]string{
 			"base64":               "mobile.txt",
@@ -632,6 +634,101 @@ func TestServiceCreateShareRejectsMissingTarget(t *testing.T) {
 	})
 	require.Error(t, err)
 	require.True(t, os.IsNotExist(err))
+}
+
+func TestServiceSharePresentationResolvesTargetTypesAndMissingTargets(t *testing.T) {
+	ctx := t.Context()
+	svc := service.New(service.WithFS(afero.NewMemMapFs()))
+
+	require.NoError(t, svc.PutFile(ctx, domain.FileSpec{
+		Name:   "singbox.json",
+		Kind:   domain.FileKindSingBox,
+		Source: domain.FileSource{},
+		Config: &domain.FileConfig{Settings: completeTypedSettings(t, map[string]any{})},
+	}))
+	require.NoError(t, svc.PutFile(ctx, domain.FileSpec{
+		Name:   "shadowrocket.conf",
+		Kind:   domain.FileKindShadowrocket,
+		Source: domain.FileSource{},
+		Config: &domain.FileConfig{Settings: completeTypedSettings(t, map[string]any{})},
+	}))
+	require.NoError(t, svc.PutFile(ctx, domain.FileSpec{
+		Name: "remote-static.txt",
+		Kind: domain.FileKindStatic,
+		Source: domain.FileSource{
+			Type:   "remote",
+			Remote: &domain.RemoteInput{URL: "https://example.invalid/static.txt"},
+		},
+	}))
+	require.NoError(t, svc.PutFile(ctx, domain.FileSpec{
+		Name: "remote-script.js",
+		Kind: domain.FileKindScript,
+		Source: domain.FileSource{
+			Type:   "remote",
+			Remote: &domain.RemoteInput{URL: "https://example.invalid/script.js"},
+		},
+	}))
+	require.NoError(t, svc.PutSubscription(ctx, domain.Subscription{
+		Name:    "local-nodes",
+		Type:    domain.SubscriptionTypeLocal,
+		Format:  "uri-list",
+		Content: "ss://aes-128-gcm:secret@example.com:8388#node-a",
+	}))
+	require.NoError(t, svc.PutSubscription(ctx, domain.Subscription{
+		Name: "bundle",
+		Type: domain.SubscriptionTypeCollection,
+		Inputs: []domain.NodeInput{
+			{Name: "local-nodes", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "local-nodes"}},
+		},
+	}))
+
+	cases := []struct {
+		id         string
+		targetKind string
+		targetName string
+		wantType   string
+	}{
+		{id: "sh-singbox", targetKind: "file", targetName: "singbox.json", wantType: "sing-box"},
+		{id: "sh-shadowrocket", targetKind: "file", targetName: "shadowrocket.conf", wantType: "shadowrocket"},
+		{id: "sh-remote-static", targetKind: "file", targetName: "remote-static.txt", wantType: "remote"},
+		{id: "sh-remote-script", targetKind: "file", targetName: "remote-script.js", wantType: "script"},
+		{id: "sh-local-sub", targetKind: "subscription", targetName: "local-nodes", wantType: "local"},
+		{id: "sh-collection-sub", targetKind: "subscription", targetName: "bundle", wantType: "collection"},
+	}
+	for _, tc := range cases {
+		created, err := svc.CreateShare(ctx, domain.ShareCreateRequest{
+			ID:         tc.id,
+			TargetKind: tc.targetKind,
+			TargetName: tc.targetName,
+		})
+		require.NoError(t, err)
+		require.Equal(t, tc.wantType, created.Presentation.TargetType, tc.id)
+		require.Equal(t, tc.wantType, svc.PresentShare(ctx, created.Share).TargetType, tc.id)
+	}
+
+	listed, err := svc.ListShares(ctx)
+	require.NoError(t, err)
+	for _, tc := range cases {
+		require.Equal(t, tc.wantType, listed.Presentations[tc.id].TargetType, tc.id)
+	}
+
+	require.NoError(t, svc.DeleteFile(ctx, "remote-static.txt"))
+	require.NoError(t, svc.DeleteSubscription(ctx, "bundle"))
+
+	listedAfterDelete, err := svc.ListShares(ctx)
+	require.NoError(t, err)
+	require.Empty(t, listedAfterDelete.Presentations["sh-remote-static"].TargetType)
+	require.Empty(t, listedAfterDelete.Presentations["sh-collection-sub"].TargetType)
+	require.Equal(t, "sing-box", listedAfterDelete.Presentations["sh-singbox"].TargetType)
+	require.Equal(t, "local", listedAfterDelete.Presentations["sh-local-sub"].TargetType)
+
+	deletedFileShare, err := svc.GetShare(ctx, "sh-remote-static")
+	require.NoError(t, err)
+	require.Empty(t, svc.PresentShare(ctx, *deletedFileShare).TargetType)
+
+	deletedSubShare, err := svc.GetShare(ctx, "sh-collection-sub")
+	require.NoError(t, err)
+	require.Empty(t, svc.PresentShare(ctx, *deletedSubShare).TargetType)
 }
 
 func requireInlineShareFilename(t *testing.T, headers map[string]string, expected string) string {

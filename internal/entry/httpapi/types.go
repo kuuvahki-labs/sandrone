@@ -65,6 +65,7 @@ type shareListResponse struct {
 
 type shareResponse struct {
 	domain.Share
+	TargetType      string            `json:"target_type,omitempty"`
 	PublicFilename  string            `json:"public_filename"`
 	FormatFilenames map[string]string `json:"format_filenames,omitempty"`
 }

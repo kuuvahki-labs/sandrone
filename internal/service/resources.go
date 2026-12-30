@@ -179,7 +179,8 @@ func (s *Service) CreateShare(ctx context.Context, req domain.ShareCreateRequest
 	if err := validateShareAgeRecipient(ageRecipient); err != nil {
 		return nil, err
 	}
-	if err := s.ensureShareTargetExists(ctx, req.TargetKind, req.TargetName); err != nil {
+	targetType, err := s.ensureShareTargetExists(ctx, req.TargetKind, req.TargetName)
+	if err != nil {
 		return nil, err
 	}
 	id := strings.TrimSpace(req.ID)
@@ -213,22 +214,30 @@ func (s *Service) CreateShare(ctx context.Context, req domain.ShareCreateRequest
 		return nil, err
 	}
 	s.logResource(ctx, "put", "share", share.ID)
+	presentation := PresentShare(share)
+	presentation.TargetType = targetType
 	return &domain.ShareCreateResult{
 		Share:        share,
-		Presentation: PresentShare(share),
+		Presentation: presentation,
 	}, nil
 }
 
-func (s *Service) ensureShareTargetExists(ctx context.Context, kind string, name string) error {
+func (s *Service) ensureShareTargetExists(ctx context.Context, kind string, name string) (string, error) {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "file":
-		_, err := s.loadFileDefinition(ctx, strings.TrimSpace(name))
-		return err
+		file, err := s.loadFileDefinition(ctx, strings.TrimSpace(name))
+		if err != nil {
+			return "", err
+		}
+		return fileShareTargetType(file.Kind, file.Source.Type), nil
 	case "subscription":
-		_, err := s.loadSubscription(ctx, strings.TrimSpace(name))
-		return err
+		sub, err := s.loadSubscription(ctx, strings.TrimSpace(name))
+		if err != nil {
+			return "", err
+		}
+		return strings.TrimSpace(string(sub.Type)), nil
 	default:
-		return domain.NewError(domain.CodeInvalidArgument, "unsupported share target kind")
+		return "", domain.NewError(domain.CodeInvalidArgument, "unsupported share target kind")
 	}
 }
 
@@ -240,9 +249,9 @@ func (s *Service) ListShares(ctx context.Context) (*domain.ShareListResult, erro
 	if err != nil {
 		return nil, err
 	}
-	presentations := make(map[string]domain.SharePresentation, len(shares))
-	for _, share := range shares {
-		presentations[share.ID] = PresentShare(share)
+	presentations, err := s.presentShares(ctx, shares)
+	if err != nil {
+		return nil, err
 	}
 	return &domain.ShareListResult{Shares: shares, Presentations: presentations}, nil
 }

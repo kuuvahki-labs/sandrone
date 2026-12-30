@@ -17,8 +17,9 @@
 
 成功时返回 `200` 和 `{ "items": [...] }`。每项以 `kind: "subscription"`
 标识资源，并可包含 `name`、`display_name`、`type`、`format`、`size`、
-`created_at`、`updated_at`、`meta` 或存储解码 `warning`。列表不物化节点，
-也不包含 preview 计数或 traffic。
+`processors`、`created_at`、`updated_at`、`meta` 或存储解码 `warning`；
+`collection` 订阅还会按已保存 `inputs` 返回非零 `input_count` 与按声明顺序去重的引用订阅名 `subscriptions`。
+列表不物化节点，也不包含 preview 计数或 traffic。
 
 ### `POST /v1/subscriptions`
 

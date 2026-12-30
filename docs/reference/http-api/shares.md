@@ -160,6 +160,7 @@ GET /s/mobile?arg.profile=home
     "args": [
       {"key": "profile", "value": "travel", "enabled": true, "comment": "旅行配置"}
     ],
+    "target_type": "collection",
     "public_filename": "mobile.yaml",
     "format_filenames": {
       "base64": "mobile.txt",
@@ -184,7 +185,7 @@ GET /s/mobile?arg.profile=home
 `public_filename` 是保存的默认格式对应的 canonical 文件名，创建、单项读取、更新和列表响应都会
 返回。
 订阅 share 还返回服务端为每个已注册输出格式推导的 `format_filenames`；
-文件 share 不返回该 map。它们都是管理响应的派生字段，不写入 share 存储。
+文件 share 不返回该 map。目标资源仍存在时，管理响应还会附带 `target_type`：订阅 share 为目标订阅的 `type`（`remote`、`local` 或 `collection`）；文件 share 在 `static` 且 `source.type` 为 `remote` 时返回 `"remote"`，其余返回目标文件的 canonical `kind`（`sing-box`、`mihomo`、`shadowrocket`、`script` 或 `static`）；目标资源已删除时省略该字段而不使管理查询失败。它们都是管理响应的派生字段，不写入 share 存储。
 
 管理对象还可能包含 `content_type`、`valid_from`、`valid_until`、
 `age_recipient` 等字段；零值时间与多数零值字段会从 JSON 省略。

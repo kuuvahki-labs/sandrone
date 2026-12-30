@@ -5,8 +5,16 @@ import (
 	"net/http"
 
 	"github.com/kuuvahki-labs/sandrone/internal/domain"
-	"github.com/kuuvahki-labs/sandrone/internal/service"
 )
+
+func toShareResponse(share domain.Share, presentation domain.SharePresentation) shareResponse {
+	return shareResponse{
+		Share:           share,
+		TargetType:      presentation.TargetType,
+		PublicFilename:  presentation.PublicFilename,
+		FormatFilenames: presentation.FormatFilenames,
+	}
+}
 
 func (s *Server) listShares(w http.ResponseWriter, r *http.Request) {
 	result, err := s.rt.Service.ListShares(r.Context())
@@ -16,12 +24,7 @@ func (s *Server) listShares(w http.ResponseWriter, r *http.Request) {
 	}
 	shares := make([]shareResponse, 0, len(result.Shares))
 	for _, share := range result.Shares {
-		presentation := result.Presentations[share.ID]
-		shares = append(shares, shareResponse{
-			Share:           share,
-			PublicFilename:  presentation.PublicFilename,
-			FormatFilenames: presentation.FormatFilenames,
-		})
+		shares = append(shares, toShareResponse(share, result.Presentations[share.ID]))
 	}
 	writeResult(w, shareListResponse{Shares: shares}, nil)
 }
@@ -50,11 +53,7 @@ func (s *Server) createShare(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{
-		"share": shareResponse{
-			Share:           result.Share,
-			PublicFilename:  result.Presentation.PublicFilename,
-			FormatFilenames: result.Presentation.FormatFilenames,
-		},
+		"share": toShareResponse(result.Share, result.Presentation),
 	})
 }
 
@@ -69,10 +68,10 @@ func (s *Server) getShare(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	presentation := service.PresentShare(*result)
-	writeJSON(w, http.StatusOK, map[string]any{"share": shareResponse{
-		Share: *result, PublicFilename: presentation.PublicFilename, FormatFilenames: presentation.FormatFilenames,
-	}})
+	presentation := s.rt.Service.PresentShare(r.Context(), *result)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"share": toShareResponse(*result, presentation),
+	})
 }
 
 func (s *Server) deleteShare(w http.ResponseWriter, r *http.Request) {
@@ -108,10 +107,10 @@ func (s *Server) updateShare(w http.ResponseWriter, r *http.Request) {
 		writeServiceError(w, err)
 		return
 	}
-	presentation := service.PresentShare(*share)
-	writeJSON(w, http.StatusOK, map[string]any{"share": shareResponse{
-		Share: *share, PublicFilename: presentation.PublicFilename, FormatFilenames: presentation.FormatFilenames,
-	}})
+	presentation := s.rt.Service.PresentShare(r.Context(), *share)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"share": toShareResponse(*share, presentation),
+	})
 }
 
 func (s *Server) publicShare(w http.ResponseWriter, r *http.Request) {

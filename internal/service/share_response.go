@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"mime"
 	"strings"
 	"unicode"
@@ -11,6 +12,80 @@ import (
 const maxShareFilenameBaseRunes = 128
 
 var subscriptionFilenameExtensions = []string{".txt", ".yaml", ".yml", ".json", ".conf"}
+
+func (s *Service) PresentShare(ctx context.Context, share domain.Share) domain.SharePresentation {
+	presentation := PresentShare(share)
+	if s.metaStore == nil {
+		return presentation
+	}
+	if targetType, err := s.ensureShareTargetExists(ctx, share.TargetKind, share.TargetName); err == nil {
+		presentation.TargetType = targetType
+	}
+	return presentation
+}
+
+func (s *Service) presentShares(ctx context.Context, shares []domain.Share) (map[string]domain.SharePresentation, error) {
+	var needFiles, needSubscriptions bool
+	for _, share := range shares {
+		switch strings.ToLower(strings.TrimSpace(share.TargetKind)) {
+		case "file":
+			needFiles = true
+		case "subscription":
+			needSubscriptions = true
+		}
+	}
+	var fileTypes map[string]string
+	if needFiles {
+		files, err := s.metaStore.ListFiles(ctx)
+		if err != nil && ctx.Err() != nil {
+			return nil, err
+		}
+		if err == nil {
+			fileTypes = make(map[string]string, len(files))
+			for _, item := range files {
+				if item.Warning == "" {
+					fileTypes[item.Name] = fileShareTargetType(domain.FileKind(item.Target), item.Type)
+				}
+			}
+		}
+	}
+	var subscriptionTypes map[string]string
+	if needSubscriptions {
+		subscriptions, err := s.metaStore.ListSubscriptions(ctx)
+		if err != nil && ctx.Err() != nil {
+			return nil, err
+		}
+		if err == nil {
+			subscriptionTypes = make(map[string]string, len(subscriptions))
+			for _, item := range subscriptions {
+				if item.Warning == "" {
+					subscriptionTypes[item.Name] = strings.TrimSpace(item.Type)
+				}
+			}
+		}
+	}
+	presentations := make(map[string]domain.SharePresentation, len(shares))
+	for _, share := range shares {
+		presentation := PresentShare(share)
+		targetName := strings.TrimSpace(share.TargetName)
+		switch strings.ToLower(strings.TrimSpace(share.TargetKind)) {
+		case "file":
+			presentation.TargetType = fileTypes[targetName]
+		case "subscription":
+			presentation.TargetType = subscriptionTypes[targetName]
+		}
+		presentations[share.ID] = presentation
+	}
+	return presentations, nil
+}
+
+func fileShareTargetType(kind domain.FileKind, sourceType string) string {
+	trimmedKind := domain.FileKind(strings.TrimSpace(string(kind)))
+	if (trimmedKind == "" || trimmedKind == domain.FileKindStatic) && strings.EqualFold(strings.TrimSpace(sourceType), "remote") {
+		return "remote"
+	}
+	return string(trimmedKind)
+}
 
 func PresentShare(share domain.Share) domain.SharePresentation {
 	switch normalizeFormat(share.TargetKind) {

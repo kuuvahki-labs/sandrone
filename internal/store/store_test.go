@@ -495,3 +495,116 @@ func TestMetaStorePreservesProcessorParameterDeclarations(t *testing.T) {
 		require.JSONEq(t, string(entry.Value), string(actual.Value))
 	}
 }
+
+func TestMetaStoreListSubscriptionsEnrichesProcessorsAndCollectionInputs(t *testing.T) {
+	ctx := t.Context()
+	meta := store.NewMetaStore(store.NewFSStore(afero.NewMemMapFs()))
+
+	renameProcessor := domain.ProcessorSpec{
+		Name:   "Prefix",
+		Type:   "rename",
+		Stage:  domain.StageNodes,
+		Params: domain.Parameters[jsontext.Value]{{Key: "mode", Value: jsontext.Value(`"prefix"`), Enabled: true}},
+	}
+	dedupeProcessor := domain.ProcessorSpec{
+		Type:  "dedupe",
+		Stage: domain.StageNodes,
+	}
+
+	require.NoError(t, meta.PutSubscription(ctx, domain.Subscription{
+		Name:       "remote-sub",
+		Type:       domain.SubscriptionTypeRemote,
+		Format:     "uri-list",
+		Inputs:     []domain.NodeInput{{Name: "ignored", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "stale"}}},
+		Processors: []domain.ProcessorSpec{renameProcessor},
+	}))
+	require.NoError(t, meta.PutSubscription(ctx, domain.Subscription{
+		Name:   "local-sub",
+		Type:   domain.SubscriptionTypeLocal,
+		Format: "uri-list",
+	}))
+	require.NoError(t, meta.PutSubscription(ctx, domain.Subscription{
+		Name: "bundle",
+		Type: domain.SubscriptionTypeCollection,
+		Inputs: []domain.NodeInput{
+			{Name: "first", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: " provider-b "}},
+			{Name: "second", Type: "ref", Ref: domain.ResourceRef{Kind: "subscription", Name: "provider-a"}},
+			{Name: "dup", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "provider-b"}},
+			{Name: "ref-without-kind", Type: "subscription", Ref: domain.ResourceRef{Name: " provider-c "}},
+			{Name: " fallback-name ", Type: "subscription"},
+			{Name: "file-ref", Type: "ref", Ref: domain.ResourceRef{Kind: "file", Name: "default.yaml"}},
+			{Name: "inline-nodes", Type: "inline"},
+			{Name: "blank-ref", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "   "}},
+		},
+		Processors: []domain.ProcessorSpec{dedupeProcessor},
+	}))
+
+	items, err := meta.ListSubscriptions(ctx)
+	require.NoError(t, err)
+	require.Len(t, items, 3)
+
+	byName := make(map[string]domain.ResourceSummary, len(items))
+	for _, item := range items {
+		byName[item.Name] = item
+	}
+
+	collection := byName["bundle"]
+	require.Equal(t, "collection", collection.Type)
+	require.Equal(t, 8, collection.InputCount)
+	require.Equal(t, []string{"provider-b", "provider-a", "provider-c", "fallback-name"}, collection.Subscriptions)
+	require.Equal(t, []domain.ProcessorSpec{dedupeProcessor}, collection.Processors)
+
+	remote := byName["remote-sub"]
+	require.Equal(t, "remote", remote.Type)
+	require.Zero(t, remote.InputCount)
+	require.Empty(t, remote.Subscriptions)
+	require.Len(t, remote.Processors, 1)
+	require.Equal(t, "rename", remote.Processors[0].Type)
+	require.Equal(t, "Prefix", remote.Processors[0].Name)
+
+	local := byName["local-sub"]
+	require.Equal(t, "local", local.Type)
+	require.Zero(t, local.InputCount)
+	require.Empty(t, local.Subscriptions)
+	require.Empty(t, local.Processors)
+}
+
+func TestMetaStoreListFilesEnrichesSubscriptions(t *testing.T) {
+	ctx := t.Context()
+	meta := store.NewMetaStore(store.NewFSStore(afero.NewMemMapFs()))
+
+	require.NoError(t, meta.PutFile(ctx, domain.FileSpec{
+		Name:   "client.yaml",
+		Kind:   domain.FileKindMihomo,
+		Source: domain.FileSource{},
+		Config: &domain.FileConfig{
+			Subscriptions: []string{" provider-b ", "provider-a", "provider-b", "", "   "},
+		},
+	}))
+	require.NoError(t, meta.PutFile(ctx, domain.FileSpec{
+		Name:   "adapter.js",
+		Kind:   domain.FileKindScript,
+		Source: domain.FileSource{Type: "inline", Content: "function main(input) { return input; }"},
+		Args: domain.Parameters[jsontext.Value]{
+			{Key: "region", Value: jsontext.Value(`"secret-region-value"`), Enabled: true},
+		},
+	}))
+
+	items, err := meta.ListFiles(ctx)
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+
+	byName := make(map[string]domain.ResourceSummary, len(items))
+	for _, item := range items {
+		byName[item.Name] = item
+	}
+
+	require.Equal(t, []string{"provider-b", "provider-a"}, byName["client.yaml"].Subscriptions)
+	require.Empty(t, byName["adapter.js"].Subscriptions)
+
+	encoded, err := json.Marshal(items)
+	require.NoError(t, err)
+	wire := string(encoded)
+	require.NotContains(t, wire, "arg_keys")
+	require.NotContains(t, wire, "secret-region-value")
+}

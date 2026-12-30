@@ -39,6 +39,11 @@ func (s *MetaStore) ListSubscriptions(ctx context.Context) ([]domain.ResourceSum
 		summary.Type = string(sub.Type)
 		summary.DisplayName = sub.DisplayName
 		summary.Format = sub.Format
+		summary.Processors = sub.Processors
+		if sub.Type == domain.SubscriptionTypeCollection {
+			summary.InputCount = len(sub.Inputs)
+			summary.Subscriptions = collectionSubscriptionNames(sub.Inputs)
+		}
 		summary.CreatedAt = sub.CreatedAt
 		summary.UpdatedAt = sub.UpdatedAt
 		summary.Meta = sub.Meta
@@ -62,6 +67,9 @@ func (s *MetaStore) ListFiles(ctx context.Context) ([]domain.ResourceSummary, er
 		summary.Type = file.Source.Type
 		summary.Target = string(file.Kind)
 		summary.DisplayName = file.DisplayName
+		if file.Config != nil && len(file.Config.Subscriptions) > 0 {
+			summary.Subscriptions = uniqueNonEmptyTrimmedStrings(file.Config.Subscriptions)
+		}
 		summary.CreatedAt = file.CreatedAt
 		summary.UpdatedAt = file.UpdatedAt
 		summary.Meta = file.Meta
@@ -257,4 +265,47 @@ func normalizeFileForStorage(file domain.FileSpec) domain.FileSpec {
 		file.Source.Content = ""
 	}
 	return file
+}
+
+func collectionSubscriptionNames(inputs []domain.NodeInput) []string {
+	if len(inputs) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(inputs))
+	for _, input := range inputs {
+		names = append(names, collectionInputSubscriptionName(input))
+	}
+	return uniqueNonEmptyTrimmedStrings(names)
+}
+
+func collectionInputSubscriptionName(input domain.NodeInput) string {
+	switch strings.TrimSpace(input.Ref.Kind) {
+	case "subscription":
+		return strings.TrimSpace(input.Ref.Name)
+	case "":
+		if strings.TrimSpace(input.Type) == "subscription" {
+			return cmp.Or(strings.TrimSpace(input.Ref.Name), strings.TrimSpace(input.Name))
+		}
+	}
+	return ""
+}
+
+func uniqueNonEmptyTrimmedStrings(values []string) []string {
+	var out []string
+	var seen map[string]struct{}
+	for _, raw := range values {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		if seen == nil {
+			seen = make(map[string]struct{}, len(values))
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	return out
 }

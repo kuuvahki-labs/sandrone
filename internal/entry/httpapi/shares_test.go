@@ -713,6 +713,126 @@ func TestPublicShareEndpointDoesNotRequireBearerToken(t *testing.T) {
 	require.Equal(t, http.StatusMethodNotAllowed, w.Code)
 }
 
+func TestHTTPShareEndpointsExposeTargetTypeAndHandleDeletedTargets(t *testing.T) {
+	ctx := t.Context()
+	rt := testRuntime(t, app.Config{})
+	require.NoError(t, rt.Service.PutFile(ctx, domain.FileSpec{
+		Name:   "client.json",
+		Kind:   domain.FileKindSingBox,
+		Source: domain.FileSource{},
+		Config: &domain.FileConfig{Settings: []byte(`{"groups":[],"rules":[],"rule_sets":[]}`)},
+	}))
+	require.NoError(t, rt.Service.PutFile(ctx, domain.FileSpec{
+		Name:   "mobile.conf",
+		Kind:   domain.FileKindShadowrocket,
+		Source: domain.FileSource{},
+		Config: &domain.FileConfig{Settings: []byte(`{"groups":[],"rules":[],"rule_sets":[]}`)},
+	}))
+	require.NoError(t, rt.Service.PutFile(ctx, domain.FileSpec{
+		Name: "remote.txt",
+		Kind: domain.FileKindStatic,
+		Source: domain.FileSource{
+			Type:   "remote",
+			Remote: &domain.RemoteInput{URL: "https://example.invalid/remote.txt"},
+		},
+	}))
+	require.NoError(t, rt.Service.PutSubscription(ctx, domain.Subscription{
+		Name:    "local-sub",
+		Type:    domain.SubscriptionTypeLocal,
+		Format:  "uri-list",
+		Content: "ss://aes-128-gcm:secret@example.com:8388#node-a",
+	}))
+	require.NoError(t, rt.Service.PutSubscription(ctx, domain.Subscription{
+		Name: "collection-sub",
+		Type: domain.SubscriptionTypeCollection,
+		Inputs: []domain.NodeInput{
+			{Name: "local-sub", Type: "subscription", Ref: domain.ResourceRef{Kind: "subscription", Name: "local-sub"}},
+		},
+	}))
+
+	handler := httpapi.New(rt).Handler()
+
+	type shareWire struct {
+		ID         string `json:"id"`
+		TargetKind string `json:"target_kind"`
+		TargetName string `json:"target_name"`
+		TargetType string `json:"target_type"`
+	}
+
+	createAndAssert := func(id, kind, name, wantType string) {
+		body, err := json.Marshal(map[string]any{
+			"id":          id,
+			"target_kind": kind,
+			"target_name": name,
+		})
+		require.NoError(t, err)
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/shares", bytes.NewReader(body)))
+		require.Equal(t, http.StatusCreated, w.Code, w.Body.String())
+		var created struct {
+			Share shareWire `json:"share"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &created))
+		require.Equal(t, wantType, created.Share.TargetType, id)
+
+		w = httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/shares/"+id, nil))
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+		var fetched struct {
+			Share shareWire `json:"share"`
+		}
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &fetched))
+		require.Equal(t, wantType, fetched.Share.TargetType, id)
+	}
+
+	createAndAssert("s-singbox", "file", "client.json", "sing-box")
+	createAndAssert("s-shadowrocket", "file", "mobile.conf", "shadowrocket")
+	createAndAssert("s-remote-file", "file", "remote.txt", "remote")
+	createAndAssert("s-local-sub", "subscription", "local-sub", "local")
+	createAndAssert("s-collection-sub", "subscription", "collection-sub", "collection")
+
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodPatch, "/v1/shares/s-singbox", bytes.NewBufferString(`{"target_name":"mobile.conf"}`)))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var patched struct {
+		Share shareWire `json:"share"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &patched))
+	require.Equal(t, "shadowrocket", patched.Share.TargetType)
+
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/v1/files/remote.txt", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/v1/subscriptions/collection-sub", nil))
+	require.Equal(t, http.StatusOK, w.Code)
+
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/shares/s-remote-file", nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	require.NotContains(t, w.Body.String(), `"target_type"`)
+
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/v1/shares", nil))
+	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	var list struct {
+		Shares []map[string]any `json:"shares"`
+	}
+	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &list))
+	byID := make(map[string]map[string]any, len(list.Shares))
+	for _, item := range list.Shares {
+		id, _ := item["id"].(string)
+		byID[id] = item
+	}
+	require.Equal(t, "shadowrocket", byID["s-singbox"]["target_type"])
+	require.Equal(t, "shadowrocket", byID["s-shadowrocket"]["target_type"])
+	require.Equal(t, "local", byID["s-local-sub"]["target_type"])
+	_, hasDeletedFileType := byID["s-remote-file"]["target_type"]
+	_, hasDeletedSubType := byID["s-collection-sub"]["target_type"]
+	require.False(t, hasDeletedFileType)
+	require.False(t, hasDeletedSubType)
+}
+
 func requireInlineHTTPFilename(t *testing.T, header http.Header, expected string) {
 	t.Helper()
 	disposition := header.Get("Content-Disposition")

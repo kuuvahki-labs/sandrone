@@ -69,6 +69,7 @@ type ShareCreateResult struct {
 }
 
 type SharePresentation struct {
+	TargetType      string            `json:"target_type,omitempty" yaml:"target_type,omitempty"`
 	PublicFilename  string            `json:"public_filename" yaml:"public_filename"`
 	FormatFilenames map[string]string `json:"format_filenames,omitempty" yaml:"format_filenames,omitempty"`
 }
